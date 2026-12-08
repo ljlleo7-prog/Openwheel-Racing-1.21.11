@@ -129,7 +129,8 @@ public final class OWRLapProfiles extends SavedData {
 
     public enum Origin {
         PLAYER,
-        AI
+        AI,
+        SAFETY_CAR
     }
 
     public record BestLapProfile(String dimensionId, UUID trackId, UUID routeId, UUID driverId, String driverName, Origin origin,

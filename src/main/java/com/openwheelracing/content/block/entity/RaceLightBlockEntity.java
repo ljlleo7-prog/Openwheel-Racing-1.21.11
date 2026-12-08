@@ -95,6 +95,7 @@ public class RaceLightBlockEntity extends BlockEntity implements MenuProvider {
         if (!(level instanceof ServerLevel serverLevel) || serverLevel.getGameTime() % FLAG_FLASH_HALF_PERIOD_TICKS != 0L) return;
         if (type == RaceLightType.FLAG && serverLevel.getGameTime() % 40L == 0L) validateOrDetectRoute();
         RaceSignal signal = resolveSignal(OWRRaceControlState.get(serverLevel));
+        if (signal == RaceSignal.WARNING) signal = RaceSignal.OFF;
         if (type == RaceLightType.FLAG && signal != RaceSignal.OFF
                 && serverLevel.getGameTime() / FLAG_FLASH_HALF_PERIOD_TICKS % 2L != 0L) {
             signal = RaceSignal.OFF;

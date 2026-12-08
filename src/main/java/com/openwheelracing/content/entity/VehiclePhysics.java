@@ -1,9 +1,12 @@
 package com.openwheelracing.content.entity;
 
+import com.openwheelracing.content.car.PedalProfile;
 import com.openwheelracing.content.car.PrototypeCarSetup;
 
 public final class VehiclePhysics {
+    static final double CAR_CONTACT_RESTITUTION = 0.05;
     static final double BASE_GRIP_ENVELOPE = 1.06;
+    private static final double SLIDING_GRIP_RETENTION = 0.88;
     static final double MIN_TRACTION_CONTROL_OUTPUT_FRACTION = 0.30;
     public static final double KINETIC_SCRUB_SPEED_THRESHOLD = 0.75;
     public static final double KMH_PER_BLOCK_PER_TICK = 72.0;
@@ -83,6 +86,35 @@ public final class VehiclePhysics {
         return speedKmhToBlocksPerTick(gearTopSpeedKmh(gear, setup));
     }
 
+    public static double predictedEraPedalGrip(PrototypeCarSetup setup, double speedKmh, boolean braking) {
+        double speed = Math.max(0.0, speedKmh) / 3.6;
+        double weight = CAR_MASS_KG * GRAVITY;
+        double downforce = 0.5 * 1.225 * 7.0 * setup.clACoefficient()
+            * VehiclePhysicsPreset.ERA.downforceMultiplier() * speed * speed;
+        double mu = ASPHALT_MU_LONGITUDINAL * setup.tyreMuCoefficient()
+            * VehiclePhysicsPreset.ERA.tyreGripMultiplier();
+        double rearAeroShare = 1.0 - clamp(0.45 + setup.frontAeroBalanceAdjustment(), 0.35, 0.65);
+        double front = mu * (weight * 0.46 + downforce * (1.0 - rearAeroShare));
+        double rear = mu * (weight * 0.54 + downforce * rearAeroShare);
+        var profile = new PedalProfile(braking ? setup.brakeProfile() : setup.throttleProfile());
+        return eraPedalReferenceGrip(profile.reference(braking), front, rear, braking,
+            braking ? setup.brakeFrontBias() : 0.46);
+    }
+
+    static double eraPedalReferenceGrip(PedalProfile.Reference reference,
+                                        double front, double rear, boolean braking, double frontShare) {
+        // Convert the selected axle's measurement to total braking or rear-wheel drive force.
+        return switch (reference) {
+            case ALL -> (front + rear) * (braking ? 1.0 : 1.0 - frontShare);
+            case FRONT -> front / frontShare * (braking ? 1.0 : 1.0 - frontShare);
+            case REAR -> rear / (braking ? 1.0 - frontShare : 1.0);
+        };
+    }
+
+    static double longitudinalGripRemaining(double longitudinalLimit, double lateralLimit, double lateralForce) {
+        return softCombinedLongitudinalLimit(longitudinalLimit, lateralForce, longitudinalLimit, lateralLimit, 1.0, 1.0);
+    }
+
     public static double brakingDistanceMeters(double initialSpeedMetersPerSecond, double surfaceGrip) {
         double normalLoad = CAR_MASS_KG * GRAVITY;
         double availableBrakeForce = ASPHALT_MU_LONGITUDINAL * surfaceGrip * normalLoad;
@@ -95,7 +127,7 @@ public final class VehiclePhysics {
             return 1.0;
         }
         double excess = normalizedDemand - 1.0;
-        double slidingRetention = 1.0 - 0.12 * (1.0 - Math.exp(-square(excess / 0.45)));
+        double slidingRetention = 1.0 - (1.0 - SLIDING_GRIP_RETENTION) * (1.0 - Math.exp(-square(excess / 0.45)));
         return slidingRetention / normalizedDemand;
     }
 
@@ -141,19 +173,18 @@ public final class VehiclePhysics {
         return localX * bodyLongitudinalForce - localZ * bodyLateralForce;
     }
 
-    static BodyAcceleration minecraftBodyAcceleration(double velocityLongitudinal, double velocityLateral,
-                                                       double yawRate, double forceLongitudinal,
-                                                       double forceLateral, double massKg) {
-        return new BodyAcceleration(
-            forceLongitudinal / massKg - yawRate * velocityLateral,
-            forceLateral / massKg + yawRate * velocityLongitudinal);
+    static PlanarForce rotateVelocityIntoNewHeading(double longitudinal, double lateral, double yawDelta) {
+        double cos = Math.cos(yawDelta);
+        double sin = Math.sin(yawDelta);
+        return new PlanarForce(longitudinal * cos - lateral * sin, lateral * cos + longitudinal * sin);
+    }
+
+    /** Momentum change is expressed as the equivalent velocity change of a baseline prototype. */
+    static double collisionDamageSeverity(double normalizedMomentumChange, double deadZone, double scale) {
+        return Math.max(0, normalizedMomentumChange - deadZone) * scale;
     }
 
     /** Remaining motion is already collision-clipped; friction scales with the blocked fraction. */
-    static double barrierDamageSeverity(double normalSpeed) {
-        return Math.max(0, normalSpeed - .28) * 10;
-    }
-
     static double blockSlideRetention(double incomingSpeed, double survivingSpeed) {
         if (incomingSpeed <= 1.0E-9) return 1.0;
         if (survivingSpeed <= 1.0E-9) return 0.0;
@@ -227,7 +258,9 @@ public final class VehiclePhysics {
                                                                        boolean capAtClassicTelemetryLimit) {
         double surfaceSpeed = wheelAngularSpeed * Math.max(0.0, wheelRadius);
         double reference = Math.max(3.0, Math.abs(patchLongitudinalSpeed));
-        double relativeDifference = (Math.abs(surfaceSpeed) - Math.abs(patchLongitudinalSpeed)) / reference;
+        double relativeDifference = Math.abs(patchLongitudinalSpeed) > 0.5
+            ? (Math.signum(patchLongitudinalSpeed) * surfaceSpeed - Math.abs(patchLongitudinalSpeed)) / reference
+            : (Math.abs(surfaceSpeed) - Math.abs(patchLongitudinalSpeed)) / reference;
         boolean directionMismatch = Math.abs(surfaceSpeed) > 0.5
             && Math.abs(patchLongitudinalSpeed) > 0.5
             && Math.signum(surfaceSpeed) != Math.signum(patchLongitudinalSpeed);
@@ -243,13 +276,98 @@ public final class VehiclePhysics {
                                                   double wheelRadius,
                                                   double fallbackChassisSpeed,
                                                   boolean wheelSpeedsInitialized) {
+        return Math.abs(signedDrivenAxleSpeedMetersPerSecond(leftWheelAngularSpeed, rightWheelAngularSpeed,
+            wheelRadius, fallbackChassisSpeed, wheelSpeedsInitialized));
+    }
+
+    static double signedDrivenAxleSpeedMetersPerSecond(double leftWheelAngularSpeed, double rightWheelAngularSpeed,
+                                                       double wheelRadius, double fallbackChassisSpeed,
+                                                       boolean wheelSpeedsInitialized) {
         if (!wheelSpeedsInitialized
                 || !Double.isFinite(leftWheelAngularSpeed)
                 || !Double.isFinite(rightWheelAngularSpeed)) {
-            return Math.max(0.0, Math.abs(fallbackChassisSpeed));
+            return fallbackChassisSpeed;
         }
         double differentialCarrierAngularSpeed = (leftWheelAngularSpeed + rightWheelAngularSpeed) * 0.5;
-        return Math.abs(differentialCarrierAngularSpeed) * Math.max(0.0, wheelRadius);
+        return differentialCarrierAngularSpeed * Math.max(0.0, wheelRadius);
+    }
+
+    static double dynamicBackdrivenRpm(double shaftRpm, double rollingRpm, boolean clutchSlipping) {
+        return clutchSlipping ? 0.0 : Math.min(shaftRpm, rollingRpm);
+    }
+
+    static double governedDriveForce(double requestedForce, double axleSpeed, double speedLimit,
+                                     double wheelRadius, double wheelInertia, double dt) {
+        double remainingSpeed = Math.max(0.0, speedLimit - axleSpeed);
+        double taper = smoothstep(remainingSpeed / Math.max(0.1, speedLimit * 0.05));
+        // Both driven wheels share axle torque. Limit the speed gained from that torque
+        // over a substep even if neither tyre can return any reaction torque.
+        double inertiaLimit = remainingSpeed * (2.0 * wheelInertia) / (wheelRadius * wheelRadius * dt);
+        return Math.min(requestedForce * taper, inertiaLimit);
+    }
+
+    static double reverseGearTravelSpeed(double longitudinalSpeed) {
+        return Math.max(0.0, -longitudinalSpeed);
+    }
+
+    static double slippingClutchRpm(double currentRpm, double targetRpm, double dt) {
+        double rise = 3_500.0 * dt;
+        double fall = 7_000.0 * dt;
+        return currentRpm + clamp(targetRpm - currentRpm, -fall, rise);
+    }
+
+    static double slippingClutchDriveForce(double powerWatts, double engineRpm, double redlineRpm,
+                                           double gearTopSpeed, double minimumPowerSpeed) {
+        double coupledWheelSpeed = gearTopSpeed * engineRpm / redlineRpm;
+        return powerWatts / Math.max(minimumPowerSpeed, coupledWheelSpeed);
+    }
+
+    static double unassistedBrakingSlip(double rollingSlip, double brakeForce, double lateralForce,
+                                         double longitudinalLimit, double lateralLimit) {
+        double lateralUse = lateralForce / Math.max(1.0, lateralLimit);
+        double longitudinalUse = brakeForce / Math.max(1.0, longitudinalLimit);
+        double demand = Math.hypot(longitudinalUse, lateralUse);
+        // Excess brake torque slows the wheel toward lock once the contact patch saturates.
+        double lockBlend = smoothstep((demand - 1.0) / 0.25);
+        double slip = clamp(Math.abs(rollingSlip), 0.0, 1.0);
+        return slip + (1.0 - slip) * lockBlend;
+    }
+
+    static double longitudinalSlidingBlend(double slipRatio) {
+        return smoothstep((Math.abs(slipRatio) - 0.20) / 0.80);
+    }
+
+    static PlanarForce slidingTyreForce(double longitudinalScrub, double lateralScrub,
+                                       double longitudinalLimit, double lateralLimit) {
+        double magnitude = Math.hypot(longitudinalScrub, lateralScrub);
+        if (magnitude < 1.0E-6) {
+            return new PlanarForce(0.0, 0.0);
+        }
+        // In a slide, friction follows contact-patch scrub with the existing kinetic grip retention.
+        return new PlanarForce(SLIDING_GRIP_RETENTION * longitudinalLimit * longitudinalScrub / magnitude,
+            -SLIDING_GRIP_RETENTION * lateralLimit * lateralScrub / magnitude);
+    }
+
+    static double cornerExitTractionTarget(double envelope, double steeringAngle, double lateralUse) {
+        double lateralDemand = Math.max(0.0, lateralUse);
+        double reserved = Math.sqrt(Math.max(0.0, square(envelope) - square(lateralDemand)));
+        double cornerBlend = smoothstep(Math.abs(steeringAngle) / Math.toRadians(6.0))
+            * smoothstep(lateralDemand) * 0.35;
+        return reserved + (envelope - reserved) * cornerBlend;
+    }
+
+    static double lowSpeedDriveSlipAllowance(double speedMetersPerSecond) {
+        return 0.035 * (1.0 - smoothstep((speedMetersPerSecond - 8.0) / 12.0));
+    }
+
+    static double lowSpeedDrivenSlip(double rollingSlip, double driveForce, double lateralForce,
+                                     double longitudinalLimit, double lateralLimit, double slipAllowance) {
+        double driveUse = Math.max(0.0, driveForce) / Math.max(1.0, longitudinalLimit);
+        double lateralUse = lateralForce / Math.max(1.0, lateralLimit);
+        double combinedUse = Math.hypot(driveUse, lateralUse);
+        // The target moves along the tyre curve as propulsion approaches the combined grip limit.
+        double nearLimit = smoothstep((combinedUse - 0.75) / 0.35);
+        return rollingSlip + slipAllowance * nearLimit * Math.min(1.0, driveUse);
     }
 
     static double brakingWheelAngularTarget(double wheelLongitudinalSpeed, double wheelRadius,
@@ -277,6 +395,13 @@ public final class VehiclePhysics {
             reactionDelta = relativeSpeed;
         }
         return drivenSpeed - reactionDelta;
+    }
+
+    static double wheelspinReactionForce(double kineticForce, double wheelAngularSpeed, double requestedForce,
+                                         double patchSpeed, double radius, double inertia, double dt) {
+        double excess = wheelAngularSpeed - patchSpeed / radius;
+        double forceToSynchronize = Math.max(0.0, requestedForce + excess * inertia / (radius * dt));
+        return Math.min(Math.max(0.0, kineticForce), forceToSynchronize);
     }
 
     static double tractionControlledDriveRequest(double request, double limit, double strength) {
@@ -333,7 +458,7 @@ public final class VehiclePhysics {
                                             double yawRate, double wheelbase,
                                             double brakeInput, double throttleInput,
                                             double brakingAdjustment, double neutralAdjustment,
-                                            double throttleAdjustment) {
+                                            double throttleAdjustment, boolean eraBalance) {
         double steeringDirection = Math.signum(steeringAngle);
         if (steeringDirection == 0.0 || Math.abs(longitudinalSpeed) < 2.0) {
             return frontYawMoment + rearYawMoment;
@@ -347,13 +472,6 @@ public final class VehiclePhysics {
         double throttleScale = clamp(throttleAdjustment, 0.0, 1.5);
         double nonBrakingYawAssist = 1.0 - smoothstep(clamp(brakeInput, 0.0, 1.0) / 0.05);
 
-        // A locked/saturated front axle should wash wide rather than keep winding yaw into
-        // the corner. Preserve the opposite-signed part because it is arresting a spin.
-        double frontTurnIn = Math.max(0.0, frontYawMoment * steeringDirection);
-        double adjustedFront = frontYawMoment
-            - steeringDirection * frontTurnIn
-                * Math.min(0.45, 0.20 * brakingScale) * brakeUse * steeringUse;
-
         // Power oversteer comes from easing the rear axle's counter-yaw only while the car
         // is below its kinematic yaw target. The relief vanishes at/above target yaw, so it
         // cannot continue feeding an established spin.
@@ -365,7 +483,7 @@ public final class VehiclePhysics {
         double rearCounterYaw = Math.max(0.0, -rearYawMoment * steeringDirection);
         double lowSpeedRotation = lowSpeedCornerRotationBlend(longitudinalSpeed);
         double coastRelief = 0.20 + 0.30 * lowSpeedRotation;
-        double throttleRelief = 0.35 + 0.15 * lowSpeedRotation;
+        double throttleRelief = (eraBalance ? 0.25 : 0.35) + 0.15 * lowSpeedRotation;
         double counterYawRelief = (coastRelief * neutralScale
             + throttleRelief * throttleScale * throttleUse) * nonBrakingYawAssist;
         double rawTurnInMoment = (frontYawMoment + rearYawMoment) * steeringDirection;
@@ -374,14 +492,15 @@ public final class VehiclePhysics {
             + steeringDirection * rearCounterYaw * counterYawRelief * steeringUse
                 * smoothstep(yawDeficit) * turnInGate;
         double availableTyreMoment = Math.abs(frontYawMoment) + Math.abs(rearYawMoment);
-        double adjustedMoment = adjustedFront + adjustedRear;
-
-        // Braking softens turn-in but deliberately retains steering authority. Stability
-        // comes from the separate signed yaw-error recovery below, not from locking the
-        // chassis to zero turn-in moment.
-        double remainingTurnIn = Math.max(0.0, adjustedMoment * steeringDirection);
-        double turnInReduction = Math.min(0.80, 0.45 * brakingScale) * brakeUse;
-        adjustedMoment -= steeringDirection * remainingTurnIn * turnInReduction;
+        double adjustedMoment = frontYawMoment + adjustedRear;
+        if (!eraBalance) {
+            double frontTurnIn = Math.max(0.0, frontYawMoment * steeringDirection);
+            double frontReduction = Math.min(0.45, 0.20 * brakingScale) * brakeUse * steeringUse;
+            adjustedMoment -= steeringDirection * frontTurnIn * frontReduction;
+            double turnIn = Math.max(0.0, adjustedMoment * steeringDirection);
+            double turnInReduction = Math.min(0.80, 0.45 * brakingScale) * brakeUse;
+            adjustedMoment -= steeringDirection * turnIn * turnInReduction;
+        }
 
         double signedBrakingYawTarget = steeringDirection * desiredYawRate * 0.85;
         double sameDirectionExcess = yawAlongSteering - Math.abs(signedBrakingYawTarget);
@@ -515,11 +634,23 @@ public final class VehiclePhysics {
     }
 
     static double dynamicFrontBrakeShare(double frontNormalLoad, double rearNormalLoad,
-                                         double steeringUse, double baseFrontBias) {
+                                         double steeringUse, double baseFrontBias, double aeroLoadFraction) {
         double loadShare = Math.max(0.0, frontNormalLoad)
             / Math.max(1.0, Math.max(0.0, frontNormalLoad) + Math.max(0.0, rearNormalLoad));
-        return clamp(Math.max(baseFrontBias, loadShare + 0.04 * clamp(steeringUse, 0.0, 1.0)),
-            baseFrontBias, 0.70);
+        double mechanicalLoadFraction = 1.0 - clamp(aeroLoadFraction, 0.0, 1.0);
+        double frontBiasFloor = loadShare + Math.max(0.0, baseFrontBias - loadShare) * mechanicalLoadFraction;
+        double trailBrakeBias = loadShare + 0.04 * clamp(steeringUse, 0.0, 1.0) * mechanicalLoadFraction;
+        return clamp(Math.max(frontBiasFloor, trailBrakeBias), 0.0, 0.70);
+    }
+
+    static double unassistedKeyboardBrakeRequest(double pedal, double hardwareLimit, double tyreLimit) {
+        // Leave enough pedal range to cross the peak without commanding several times the available grip.
+        return pedal * Math.min(hardwareLimit, 1.12 * tyreLimit);
+    }
+
+    static double postPeakLateralGrip(double pacejkaPhase) {
+        double postPeak = smoothstep((Math.abs(pacejkaPhase) - Math.PI * 0.5) / Math.toRadians(20.0));
+        return 1.0 - (1.0 - SLIDING_GRIP_RETENTION) * postPeak;
     }
 
     static BrakeAxleRequests balanceBrakeRequests(double serviceBrakeDemand, double rearPowertrainBrake,
@@ -549,9 +680,45 @@ public final class VehiclePhysics {
             brakeForce, lateralForce, longitudinalLimit, lateralLimit, 1.0, envelope);
     }
 
+    static double lowSpeedRearAbsStrength(double speedMetersPerSecond) {
+        return 1.0 - smoothstep((speedMetersPerSecond - 8.0) / 12.0);
+    }
+
+    static double highSpeedRearBrakeScale(double speed, double leftBrake, double rightBrake,
+                                          double leftLongLimit, double rightLongLimit,
+                                          double leftLateralUse, double rightLateralUse) {
+        // A common rear-circuit reduction preserves steering grip without adding split-brake yaw.
+        double cornering = smoothstep((Math.max(leftLateralUse, rightLateralUse) - 0.04) / 0.24);
+        double strength = smoothstep((speed - 25.0) / 25.0) * cornering;
+        double leftAvailable = softCombinedLongitudinalLimit(leftBrake, leftLateralUse, leftLongLimit, 1.0, 1.0, 0.94);
+        double rightAvailable = softCombinedLongitudinalLimit(rightBrake, rightLateralUse, rightLongLimit, 1.0, 1.0, 0.94);
+        double leftScale = leftBrake > 1.0 ? leftAvailable / leftBrake : 1.0;
+        double rightScale = rightBrake > 1.0 ? rightAvailable / rightBrake : 1.0;
+        double axleScale = Math.min(leftScale, rightScale);
+        return 1.0 - strength * (1.0 - axleScale);
+    }
+
+    static double rearBrakeRequestWithLowSpeedAbs(double totalRequest, double driveRequest,
+                                                  double lateralForce, double longitudinalLimit, double lateralLimit,
+                                                  double absStrength) {
+        return driveRequest + softCombinedLongitudinalLimit(totalRequest - driveRequest,
+            lateralForce, longitudinalLimit, lateralLimit, absStrength, BASE_GRIP_ENVELOPE);
+    }
+
     static double absLimitedRearRequest(double totalRequest, double driveRequest,
                                         double lateralForce, double longitudinalLimit,
                                         double lateralLimit, double envelope) {
+        return absLimitedRearRequest(totalRequest, driveRequest, lateralForce, longitudinalLimit, lateralLimit,
+            envelope, false);
+    }
+
+    static double absLimitedRearRequest(double totalRequest, double driveRequest,
+                                        double lateralForce, double longitudinalLimit, double lateralLimit,
+                                        double envelope, boolean reverseGear) {
+        if (reverseGear) {
+            return driveRequest + absLimitedBrakeForce(totalRequest - driveRequest, lateralForce,
+                longitudinalLimit, lateralLimit, envelope);
+        }
         double positiveDrive = Math.max(0.0, driveRequest);
         double totalDecelerationRequest = Math.min(0.0, totalRequest - positiveDrive);
         return positiveDrive + absLimitedBrakeForce(
@@ -604,6 +771,12 @@ public final class VehiclePhysics {
             && gap <= Math.max(0.0, maximumGap) + allowedTolerance + 1.0E-9;
     }
 
+    static double advanceSteeringAngle(double currentAngle, double targetAngle, double rate,
+                                       double steeringLock, double dt) {
+        double gain = -Math.expm1(-rate * dt / Math.max(Math.toRadians(0.25), steeringLock));
+        return currentAngle + (targetAngle - currentAngle) * gain;
+    }
+
     static double steeringLockForInputSource(boolean keyboardInput, double mechanicalLock,
                                              double keyboardSpeedLock) {
         return keyboardInput ? Math.max(0.0, keyboardSpeedLock) : Math.max(0.0, mechanicalLock);
@@ -622,6 +795,10 @@ public final class VehiclePhysics {
         double finiteAngle = Double.isFinite(steeringAngleRadians) ? steeringAngleRadians : 0.0;
         double lock = Math.max(0.0, mechanicalLockRadians);
         return clamp(finiteAngle, -lock, lock);
+    }
+
+    static double regenerationRollingFraction(double wheelSurfaceSpeed, double patchSpeed) {
+        return Math.clamp(wheelSurfaceSpeed * Math.signum(patchSpeed) / Math.max(1.0, Math.abs(patchSpeed)), 0.0, 1.0);
     }
 
     record ErsWheelPower(double propulsionWatts, double regenerativeBrakingWatts) {}
@@ -670,11 +847,53 @@ public final class VehiclePhysics {
         return Math.max(0.0, rollingResistance * normalLoad * Math.max(0.0, speedMetersPerSecond) * TYRE_ROLLING_RESISTANCE_HEAT_FRACTION);
     }
 
+    static int tyreSmokeParticleCount(double rollingSpeed, double lateralSpeed, double wheelSurfaceSpeed,
+                                     double treadTemperatureC) {
+        double heat = clamp((treadTemperatureC - 110.0) / 30.0, 0.0, 1.0);
+        int residualParticles = treadTemperatureC >= 135.0 ? 1 : 0;
+        return Math.min(8, scrubSmokeParticleCount(rollingSpeed, lateralSpeed, wheelSurfaceSpeed, heat) + residualParticles);
+    }
+
+    private static int scrubSmokeParticleCount(double rollingSpeed, double lateralSpeed, double wheelSurfaceSpeed, double heat) {
+        double thresholdScale = 1.0 - 0.65 * heat;
+        double longitudinalExcess = Math.abs(wheelSurfaceSpeed - rollingSpeed)
+            - thresholdScale * Math.max(3.0, Math.abs(rollingSpeed) * 0.24);
+        double lateralExcess = Math.abs(lateralSpeed)
+            - thresholdScale * Math.max(3.5, Math.abs(rollingSpeed) * 0.12);
+        double scrub = Math.max(longitudinalExcess, lateralExcess);
+        return scrub > 0.0 ? 1 + (int) (7.0 * clamp(scrub / 10.0, 0.0, 1.0)) : 0;
+    }
+
+    static int eraTyreSmokeParticleCount(double rollingSpeed, double lateralSpeed, double wheelSurfaceSpeed,
+                                         double treadTemperatureC, double longitudinalForce, double lateralForce) {
+        double heat = clamp((treadTemperatureC - 110.0) / 30.0, 0.0, 1.0);
+        double longitudinalSlip = wheelSurfaceSpeed - rollingSpeed;
+        double longitudinalPower = Math.max(0.0, longitudinalForce * longitudinalSlip);
+        double lateralPower = Math.max(0.0, -lateralForce * lateralSpeed);
+        // The outer tread can flash-heat before the circumference-average temperature rises.
+        double longitudinalSmoke = smoothstep((longitudinalPower - interpolate(heat, 0, 1, 12_000, 5_000)) / 28_000);
+        double lateralSmoke = smoothstep((lateralPower - interpolate(heat, 0, 1, 24_000, 10_000)) / 42_000);
+        int scrubParticles = scrubSmokeParticleCount(rollingSpeed, lateralSpeed, wheelSurfaceSpeed, heat);
+        int residualParticles = treadTemperatureC >= 135.0 ? 1 : 0;
+        return Math.min(8, residualParticles + (int) Math.round(scrubParticles * Math.max(longitudinalSmoke, lateralSmoke)));
+    }
+
     public static double tyreLongitudinalScrubHeatPowerWatts(double longitudinalReactionForce,
                                                              double longitudinalScrubSpeed) {
         double kineticScrubSpeed = Math.max(0.0,
             Math.abs(longitudinalScrubSpeed) - KINETIC_SCRUB_SPEED_THRESHOLD);
         return Math.abs(longitudinalReactionForce) * kineticScrubSpeed;
+    }
+
+    static double tyreBrakeScrubHeatPowerWatts(double longitudinalForce, double rollingSpeed, double wheelSurfaceSpeed) {
+        if (longitudinalForce * rollingSpeed >= 0.0) {
+            return 0.0;
+        }
+        double brakingScrub = (rollingSpeed - wheelSurfaceSpeed) * Math.signum(rollingSpeed);
+        double brakingSlip = brakingScrub / Math.max(3.0, Math.abs(rollingSpeed));
+        // Normal braking already has a deformation heat term. Add contact friction as the tyre slides.
+        double sliding = smoothstep((brakingSlip - 0.20) / 0.60);
+        return sliding * tyreLongitudinalScrubHeatPowerWatts(longitudinalForce, brakingScrub);
     }
 
     public static double tyreLateralNearSaturation(double lateralForce, double normalLoad) {
@@ -819,7 +1038,8 @@ public final class VehiclePhysics {
         double frictionPower = groundContact ? Math.max(0.0, frictionHeatPowerWatts) * Math.max(0.0, compoundHeatGain) : 0.0;
         double brakePower = groundContact ? Math.max(0.0, brakeHeatPowerWatts) : 0.0;
         double surfacePower = frictionPower * TYRE_SURFACE_FRICTION_HEAT_FRACTION + brakePower * (1.0 - TYRE_BRAKE_TO_CARCASS_HEAT_FRACTION);
-        double carcassPower = frictionPower * TYRE_CARCASS_FRICTION_HEAT_FRACTION + brakePower * TYRE_BRAKE_TO_CARCASS_HEAT_FRACTION;
+        double carcassBrakePower = brakePower * TYRE_BRAKE_TO_CARCASS_HEAT_FRACTION;
+        double carcassPower = frictionPower * TYRE_CARCASS_FRICTION_HEAT_FRACTION + carcassBrakePower;
         double transientTransfer = TYRE_EXPOSURE_TRANSFER_FLOOR + (1.0 - TYRE_EXPOSURE_TRANSFER_FLOOR) * nextExposure;
         double conductionPower = (surfaceTemperatureC - carcassTemperatureC) * TYRE_CARCASS_TRANSFER_WATTS_PER_C * transientTransfer;
         surfacePower -= conductionPower;
@@ -832,7 +1052,8 @@ public final class VehiclePhysics {
         double carcassCooling = tyreCoolingDeltaC(carcassTemperatureC, speedMetersPerSecond, dt, ambient)
             * TYRE_CARCASS_COOLING_FRACTION * Math.max(0.0, carcassCoolingMultiplier);
         double surface = clamp(surfaceTemperatureC + surfacePower * dt / TYRE_SURFACE_HEAT_CAPACITY_J_PER_C - surfaceCooling, ambient, 145.0);
-        double carcass = clamp(carcassTemperatureC + carcassPower * dt / TYRE_CARCASS_HEAT_CAPACITY_J_PER_C - carcassCooling, ambient, 145.0);
+        double carcassEnergyChange = carcassPower * dt - carcassCooling * TYRE_CARCASS_HEAT_CAPACITY_J_PER_C;
+        double carcass = clamp(carcassTemperatureC + carcassEnergyChange / TYRE_CARCASS_HEAT_CAPACITY_J_PER_C, ambient, 145.0);
         return new TyreThermalState(surface, carcass, nextExposure);
     }
 
@@ -870,9 +1091,6 @@ public final class VehiclePhysics {
     }
 
     record WheelPatchVelocity(double longitudinal, double lateral) {
-    }
-
-    record BodyAcceleration(double longitudinal, double lateral) {
     }
 
     record CollisionResponse(double firstVelocityX, double firstVelocityZ,

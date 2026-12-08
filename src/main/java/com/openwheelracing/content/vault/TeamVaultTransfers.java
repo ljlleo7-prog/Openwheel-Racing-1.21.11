@@ -1,0 +1,227 @@
+package com.openwheelracing.content.vault;
+
+import com.google.gson.JsonObject;
+import com.openwheelracing.OpenwheelRacing;
+import com.openwheelracing.content.item.PrototypeCarItem;
+import com.openwheelracing.registry.OWRDataComponents;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.Base64;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.resources.RegistryOps;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.world.item.ItemStack;
+
+/** Moves one physical item between player data and the website using a persisted, replayable operation. */
+public final class TeamVaultTransfers {
+    public enum Result {
+        NONE, DEPOSITED, CHECKED_OUT, REJECTED, PENDING, INVENTORY_FULL, UNSUPPORTED, SAVE_FAILED
+    }
+
+    private static final String OPERATION = "OWRTeamVaultOperation";
+    private static final String SAVE_MARKER = "OWRTeamVaultSaveMarker";
+    private static final int MAX_PAYLOAD_LENGTH = 262_144;
+    private static final Set<ServerPlayer> IN_FLIGHT = new HashSet<>();
+
+    private TeamVaultTransfers() {}
+
+    public static boolean pending(ServerPlayer player) {
+        return player.getPersistentData().contains(OPERATION);
+    }
+
+    public static boolean supported(ItemStack stack) {
+        return family(stack) != null;
+    }
+
+    public static void deposit(ServerPlayer player, Consumer<Result> done) {
+        if (pending(player)) {
+            resume(player, done);
+            return;
+        }
+
+        var inventory = player.getInventory();
+        int slot = inventory.getSelectedSlot();
+        ItemStack original = inventory.getItem(slot);
+        String family = family(original);
+        if (family == null) {
+            done.accept(Result.UNSUPPORTED);
+            return;
+        }
+
+        ItemStack staged = original.copyWithCount(1);
+        UUID id = identity(staged, family);
+        if (id == null) id = UUID.randomUUID();
+        if (family.equals("car")) {
+            PrototypeCarItem.assignRegistryId(staged, id);
+        } else {
+            staged.set(OWRDataComponents.PART_REGISTRY_ID.get(), id);
+            staged.set(DataComponents.MAX_STACK_SIZE, 1);
+        }
+
+        CompoundTag operation = operation("deposit", family);
+        operation.putString("id", id.toString());
+        try {
+            operation.putString("item", encode(player, staged));
+        } catch (IOException | RuntimeException ex) {
+            done.accept(Result.UNSUPPORTED);
+            return;
+        }
+
+        inventory.setItem(slot, original.getCount() == 1 ? ItemStack.EMPTY : original.copyWithCount(original.getCount() - 1));
+        player.getPersistentData().put(OPERATION, operation);
+        if (!persist(player)) {
+            inventory.setItem(slot, original);
+            player.getPersistentData().remove(OPERATION);
+            done.accept(Result.SAVE_FAILED);
+            return;
+        }
+        player.inventoryMenu.broadcastChanges();
+        resume(player, done);
+    }
+
+    public static void checkout(ServerPlayer player, String family, UUID itemId, Consumer<Result> done) {
+        if (pending(player)) {
+            resume(player, done);
+            return;
+        }
+        if (player.getInventory().getFreeSlot() < 0) {
+            done.accept(Result.INVENTORY_FULL);
+            return;
+        }
+        var operation = operation("checkout", family);
+        if (itemId != null) operation.putString("id", itemId.toString());
+        player.getPersistentData().put(OPERATION, operation);
+        if (!persist(player)) {
+            player.getPersistentData().remove(OPERATION);
+            done.accept(Result.SAVE_FAILED);
+            return;
+        }
+        resume(player, done);
+    }
+
+    public static void resume(ServerPlayer player, Consumer<Result> done) {
+        var pending = player.getPersistentData().getCompound(OPERATION);
+        if (pending.isEmpty()) {
+            done.accept(Result.NONE);
+            return;
+        }
+        if (!IN_FLIGHT.add(player)) {
+            done.accept(Result.PENDING);
+            return;
+        }
+        CompoundTag operation = pending.get();
+        JsonObject request = new JsonObject();
+        for (String key : operation.keySet()) request.addProperty(key, operation.getStringOr(key, ""));
+        var server = player.level().getServer();
+        TeamVaultClient.transfer(player.getUUID(), request).thenAccept(reply -> server.execute(() -> {
+            IN_FLIGHT.remove(player);
+            if (server.getPlayerList().getPlayer(player.getUUID()) != player) return;
+            if (!player.getPersistentData().getCompound(OPERATION).map(operation::equals).orElse(false)) return;
+            done.accept(finish(player, operation, reply));
+        }));
+    }
+
+    private static Result finish(ServerPlayer player, CompoundTag operation, JsonObject reply) {
+        if (reply == null) return Result.PENDING;
+        String action = operation.getStringOr("action", "");
+        String family = operation.getStringOr("family", "");
+        ItemStack delivered = ItemStack.EMPTY;
+        Result result;
+        try {
+            if (!operation.getStringOr("operation", "").equals(reply.get("operation").getAsString())
+                || !action.equals(reply.get("action").getAsString())) return Result.PENDING;
+            String outcome = reply.get("outcome").getAsString();
+            if (outcome.equals("rejected")) {
+                result = Result.REJECTED;
+                if (action.equals("deposit")) delivered = decode(player, operation.getStringOr("item", ""));
+            } else if (action.equals("deposit") && outcome.equals("deposited")) {
+                result = Result.DEPOSITED;
+            } else if (action.equals("checkout") && outcome.equals("checked_out")) {
+                result = Result.CHECKED_OUT;
+                delivered = decode(player, reply.get("item").getAsString());
+                if (family.equals("car") && !operation.getStringOr("id", "").equals(reply.get("id").getAsString()))
+                    return Result.PENDING;
+                if (!family.equals(family(delivered)) || !UUID.fromString(reply.get("id").getAsString()).equals(identity(delivered, family)))
+                    return Result.PENDING;
+            } else return Result.PENDING;
+        } catch (IOException | RuntimeException ex) {
+            return Result.PENDING;
+        }
+
+        var inventory = player.getInventory();
+        int slot = delivered.isEmpty() ? -1 : inventory.getFreeSlot();
+        if (!delivered.isEmpty() && slot < 0) return Result.INVENTORY_FULL;
+        if (slot >= 0) inventory.setItem(slot, delivered);
+        player.getPersistentData().remove(OPERATION);
+        if (!persist(player)) {
+            if (slot >= 0) inventory.setItem(slot, ItemStack.EMPTY);
+            player.getPersistentData().put(OPERATION, operation);
+            return Result.SAVE_FAILED;
+        }
+        player.inventoryMenu.broadcastChanges();
+        return result;
+    }
+
+    private static CompoundTag operation(String action, String family) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("operation", UUID.randomUUID().toString());
+        tag.putString("action", action);
+        tag.putString("family", family);
+        return tag;
+    }
+
+    private static boolean persist(ServerPlayer player) {
+        // The operation marker and player inventory are written in the same player data file.
+        // Confirm the write before publishing a deposit or treating an item delivery as complete.
+        String marker = UUID.randomUUID().toString();
+        player.getPersistentData().putString(SAVE_MARKER, marker);
+        var storage = player.level().getServer().getPlayerList().getPlayerIo();
+        storage.save(player);
+        return storage.load(new NameAndId(player.getGameProfile()))
+            .flatMap(tag -> tag.getCompound("NeoForgeData"))
+            .flatMap(tag -> tag.getString(SAVE_MARKER)).filter(marker::equals).isPresent();
+    }
+
+    private static String family(ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        var key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (!key.getNamespace().equals(OpenwheelRacing.MODID)) return null;
+        if (key.getPath().equals("prototype_car_spawn")) return "car";
+        return TeamVaultClient.COMPONENTS.contains(key.getPath()) && !key.getPath().equals("unclassified")
+            ? key.getPath() : null;
+    }
+
+    private static UUID identity(ItemStack stack, String family) {
+        return stack.get(family.equals("car") ? OWRDataComponents.CAR_REGISTRY_ID.get() : OWRDataComponents.PART_REGISTRY_ID.get());
+    }
+
+    private static String encode(ServerPlayer player, ItemStack stack) throws IOException {
+        var ops = RegistryOps.create(NbtOps.INSTANCE, player.registryAccess());
+        CompoundTag root = new CompoundTag();
+        root.put("stack", ItemStack.SINGLE_ITEM_CODEC.encodeStart(ops, stack).getOrThrow());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        NbtIo.writeCompressed(root, bytes);
+        String encoded = Base64.getEncoder().encodeToString(bytes.toByteArray());
+        if (encoded.length() > MAX_PAYLOAD_LENGTH) throw new IOException("Vault item payload exceeds size limit");
+        return encoded;
+    }
+
+    private static ItemStack decode(ServerPlayer player, String encoded) throws IOException {
+        if (encoded.length() > MAX_PAYLOAD_LENGTH) throw new IOException("Vault item payload exceeds size limit");
+        var bytes = new ByteArrayInputStream(Base64.getDecoder().decode(encoded));
+        var root = NbtIo.readCompressed(bytes, NbtAccounter.create(2_097_152));
+        var ops = RegistryOps.create(NbtOps.INSTANCE, player.registryAccess());
+        return ItemStack.SINGLE_ITEM_CODEC.parse(ops, root.get("stack")).getOrThrow();
+    }
+}

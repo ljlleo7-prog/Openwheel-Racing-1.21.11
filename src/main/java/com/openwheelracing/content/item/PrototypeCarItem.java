@@ -10,6 +10,7 @@ import com.openwheelracing.content.entity.OpenwheelCarEntity;
 import com.openwheelracing.registry.OWRDataComponents;
 import com.openwheelracing.registry.OWREntities;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
@@ -28,6 +29,11 @@ import net.minecraft.world.phys.Vec3;
 public class PrototypeCarItem extends Item {
     public PrototypeCarItem(Properties properties) {
         super(properties);
+    }
+
+    public static void assignRegistryId(ItemStack stack, UUID registryId) {
+        stack.set(OWRDataComponents.CAR_REGISTRY_ID.get(), registryId);
+        stack.set(DataComponents.MAX_STACK_SIZE, 1);
     }
 
     public static PrototypeCarSetup getSetup(ItemStack stack) {
@@ -150,6 +156,7 @@ public class PrototypeCarItem extends Item {
             OpenwheelCarEntity car = new OpenwheelCarEntity(OWREntities.PROTOTYPE_CAR.get(), level);
             car.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
             car.setYRot(player.getYRot());
+            car.setCarRegistryId(stack.get(OWRDataComponents.CAR_REGISTRY_ID.get()));
             car.setSetup(getSetup(stack));
             car.applyTyres(getSetup(stack).grip(), getTyreType(stack));
             car.setComponentDamage(getComponentDamage(stack));
@@ -160,9 +167,9 @@ public class PrototypeCarItem extends Item {
             car.setLiveryTexture(getLiveryTexture(stack));
             car.setErsMode(getErsMode(stack));
             car.setErsEnergyJoules(OpenwheelCarEntity.ersCapacityJoules() * getErsEnergyPercent(stack) / 100.0);
-            level.addFreshEntity(car);
+            if (!level.addFreshEntity(car)) return InteractionResult.FAIL;
 
-            if (!player.getAbilities().instabuild) {
+            if (!player.getAbilities().instabuild || stack.has(OWRDataComponents.CAR_REGISTRY_ID.get())) {
                 stack.shrink(1);
             }
         }
@@ -173,6 +180,11 @@ public class PrototypeCarItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
         PrototypeCarSetup setup = getSetup(stack);
+        var registryId = stack.get(OWRDataComponents.CAR_REGISTRY_ID.get());
+        if (registryId != null) {
+            tooltip.accept(Component.translatable("tooltip.openwheelracing.team_vault.registry_id", registryId.toString())
+                .withStyle(ChatFormatting.GRAY));
+        }
         tooltip.accept(Component.translatable("tooltip.openwheelracing.prototype_car.single_seat").withStyle(ChatFormatting.GRAY));
         tooltip.accept(Component.translatable("tooltip.openwheelracing.prototype_car.power", setup.power()).withStyle(ChatFormatting.RED));
         if (stack.getOrDefault(OWRDataComponents.TYRES_FITTED.get(), true)) tooltip.accept(TyreItem.tyreDescription(getTyreType(stack), setup.grip()));

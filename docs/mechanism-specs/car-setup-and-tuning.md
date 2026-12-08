@@ -69,3 +69,65 @@ For each value, define range, effect, UI label, and downside.
 Tyre replacement uses [independent jack and tyre states](physical-pit-service.md),
 not a compulsory four-stage procedure. Raising/lowering preserves fitted tyres;
 removal returns the actual set; installation requires an empty raised car.
+
+## ERA slipstream and dirty air
+
+ERA driving samples the strongest unobstructed wake from another moving car.
+At full strength the wake cuts aerodynamic drag by 20%, downforce by 10%,
+and air cooling at the tread and carcass by 10%. An aligned follower 20 m back
+retains about 91% of its clean-air downforce, close to the FIA's initial 2026
+estimate. Drag and cooling reductions are simulation calibrations. Rolling
+resistance and tyre heat generation are unchanged.
+[FIA 2026 wake management overview](https://www.fia.com/news/f1s-new-era-everything-you-need-know-about-how-fia-making-formula-1-more-competitive-more)
+DRS and setup coefficients compose with these multipliers. CLASSIC and DYNAMIC
+retain clean-air behavior. Accepted client driving computes its own wake; AI uses
+the same solver on the server. Client wake geometry uses the shared remote-car pose.
+
+A same-direction leader produces full distance strength within 8 blocks of its
+centre, then fading faster with distance to zero at 40 blocks. Wake half-width is 1.5 + 0.05 times
+longitudinal distance, with a linear lateral fade. Vertical separation fades to
+zero at 1.5 blocks; heading-of-motion alignment fades between dot products 0.8
+and 1. Speed strength ramps from zero at 10 m/s to full at 30 m/s using the slower
+car. Cars ahead of the leader, stopped cars and recovery/service cars produce no
+wake. Solid collision shapes between cars block it. Multiple wakes use the
+strongest value rather than stacking. Unit tests cover caps, range, offset,
+height, opposing motion and speed fades. Remote latency can still affect the
+estimated wake; live multiplayer balance remains to be assessed.
+
+
+## ERA pedal profiles
+
+The pause-menu Openwheel Setup provides separate brake-pressure and throttle-limit curves at
+60 km/h intervals from 0 to 360 km/h. Each curve can reference all four tires, the
+front axle, or the rear axle. The graph uses predicted dry-track grip. While driving,
+each percentage is applied to the live grip remaining after lateral tire force,
+including the effects of load, temperature, wear, and track conditions.
+Axle references are converted to total brake demand using brake distribution, or
+to rear-drive demand using the car's static weight distribution. Reset sets all
+points to 97%, with all four tires as the brake reference and the rear axle for
+throttle. The configured curves apply in ERA only.
+
+When enabled, ABS limits each wheel's brake request to its available longitudinal
+grip, and TC limits each driven wheel's propulsion request to its available grip.
+With the corresponding assist off, the driver can set points above 100% to
+request wheelspin or lockup.
+
+Done in the profile editor returns to Openwheel Setup. Done there saves the curves
+to the client's controls configuration and applies them to the driver's current car.
+
+The throttle override works in ERA and CLASSIC. While held, it bypasses traction-control
+cuts and any fitted ERA throttle curve. The RPM limiter stays active. With the car nearly stopped in first
+gear, simultaneous brake and throttle use the front brakes to hold the car
+while the rear tires spin.
+After release, residual rear wheelspin produces a forward contact force and
+an opposing torque on the wheels until they regain rolling grip.
+
+## ERS overtake power
+
+Attack defaults to 300 kW. In a running Grand Prix Race, crossing the finish
+line within one second after another participant unlocks up to 350 kW until
+the driver's next finish crossing. The Race Director's attack limit still
+applies. The cockpit displays Overtake Active while the higher limit is available.
+
+Braking recovery is scaled by each rear wheel's rolling speed relative to its
+contact patch's travel speed. A locked rear wheel contributes no recovery.

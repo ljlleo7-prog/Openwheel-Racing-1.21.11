@@ -8,7 +8,8 @@ import net.minecraft.network.codec.StreamCodec;
 
 /** Driver-adjustable setup. Tyre compound remains here for save compatibility, but is selected by the fitted tyre. */
 public record PrototypeCarSetup(int power, int grip, int aero, int gearing,
-                                int frontWing, int rearWing, int antiRoll, int brakeBias) {
+                                int frontWing, int rearWing, int antiRoll, int brakeBias,
+                                long brakeProfile, long throttleProfile) {
     public static final int FRONT_WING_MIN = 3;
     public static final int FRONT_WING_MAX = 7;
     public static final int REAR_WING_MIN = 9;
@@ -26,7 +27,9 @@ public record PrototypeCarSetup(int power, int grip, int aero, int gearing,
         Codec.INT.optionalFieldOf("front_wing", DEFAULT.frontWing()).forGetter(PrototypeCarSetup::frontWing),
         Codec.INT.optionalFieldOf("rear_wing", DEFAULT.rearWing()).forGetter(PrototypeCarSetup::rearWing),
         Codec.INT.optionalFieldOf("anti_roll", DEFAULT.antiRoll()).forGetter(PrototypeCarSetup::antiRoll),
-        Codec.INT.optionalFieldOf("brake_bias", DEFAULT.brakeBias()).forGetter(PrototypeCarSetup::brakeBias)
+        Codec.INT.optionalFieldOf("brake_bias", DEFAULT.brakeBias()).forGetter(PrototypeCarSetup::brakeBias),
+        Codec.LONG.optionalFieldOf("brake_profile", 0L).forGetter(PrototypeCarSetup::brakeProfile),
+        Codec.LONG.optionalFieldOf("throttle_profile", 0L).forGetter(PrototypeCarSetup::throttleProfile)
     ).apply(instance, PrototypeCarSetup::new));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, PrototypeCarSetup> STREAM_CODEC = StreamCodec.composite(
@@ -34,13 +37,21 @@ public record PrototypeCarSetup(int power, int grip, int aero, int gearing,
         ByteBufCodecs.INT, PrototypeCarSetup::aero, ByteBufCodecs.INT, PrototypeCarSetup::gearing,
         ByteBufCodecs.INT, PrototypeCarSetup::frontWing, ByteBufCodecs.INT, PrototypeCarSetup::rearWing,
         ByteBufCodecs.INT, PrototypeCarSetup::antiRoll, ByteBufCodecs.INT, PrototypeCarSetup::brakeBias,
+        ByteBufCodecs.LONG, PrototypeCarSetup::brakeProfile, ByteBufCodecs.LONG, PrototypeCarSetup::throttleProfile,
         PrototypeCarSetup::new);
+
+    public PrototypeCarSetup(int power, int grip, int aero, int gearing,
+                             int frontWing, int rearWing, int antiRoll, int brakeBias) {
+        this(power, grip, aero, gearing, frontWing, rearWing, antiRoll, brakeBias, 0L, 0L);
+    }
 
     public PrototypeCarSetup(int power, int grip, int aero, int gearing) {
         this(power, grip, aero, gearing, 3 + aero, 9 + (int) Math.round(aero * 1.5), DEFAULT.antiRoll(), DEFAULT.brakeBias());
     }
 
     public PrototypeCarSetup {
+        brakeProfile = new PedalProfile(brakeProfile).packed();
+        throttleProfile = new PedalProfile(throttleProfile).packed();
         power = 1; grip = clamp(grip, 4); aero = clamp(aero, 4); gearing = clamp(gearing, 2);
         frontWing = clamp(frontWing, FRONT_WING_MIN, FRONT_WING_MAX);
         rearWing = clamp(rearWing, REAR_WING_MIN, REAR_WING_MAX);
@@ -65,18 +76,22 @@ public record PrototypeCarSetup(int power, int grip, int aero, int gearing,
     public double fuelUseMultiplier() { return 0.75 + power * 0.25; }
     public double tyreWearMultiplier() { return 0.93 + (grip - DEFAULT.grip()) * 0.18; }
 
+    public PrototypeCarSetup withPedalProfiles(long brake, long throttle) {
+        return new PrototypeCarSetup(power, grip, aero, gearing, frontWing, rearWing, antiRoll, brakeBias, brake, throttle);
+    }
+
     public PrototypeCarSetup withTyreCompound(int compound) {
-        return new PrototypeCarSetup(power, compound, aero, gearing, frontWing, rearWing, antiRoll, brakeBias);
+        return new PrototypeCarSetup(power, compound, aero, gearing, frontWing, rearWing, antiRoll, brakeBias, brakeProfile, throttleProfile);
     }
 
     public PrototypeCarSetup withTuning(int slot, int value) {
         return switch (slot) {
             case 0 -> this;
-            case 1 -> new PrototypeCarSetup(power, grip, aero, gearing, value, rearWing, antiRoll, brakeBias);
-            case 2 -> new PrototypeCarSetup(power, grip, aero, gearing, frontWing, value, antiRoll, brakeBias);
-            case 3 -> new PrototypeCarSetup(power, grip, aero, value, frontWing, rearWing, antiRoll, brakeBias);
-            case 4 -> new PrototypeCarSetup(power, grip, aero, gearing, frontWing, rearWing, value, brakeBias);
-            case 5 -> new PrototypeCarSetup(power, grip, aero, gearing, frontWing, rearWing, antiRoll, value);
+            case 1 -> new PrototypeCarSetup(power, grip, aero, gearing, value, rearWing, antiRoll, brakeBias, brakeProfile, throttleProfile);
+            case 2 -> new PrototypeCarSetup(power, grip, aero, gearing, frontWing, value, antiRoll, brakeBias, brakeProfile, throttleProfile);
+            case 3 -> new PrototypeCarSetup(power, grip, aero, value, frontWing, rearWing, antiRoll, brakeBias, brakeProfile, throttleProfile);
+            case 4 -> new PrototypeCarSetup(power, grip, aero, gearing, frontWing, rearWing, value, brakeBias, brakeProfile, throttleProfile);
+            case 5 -> new PrototypeCarSetup(power, grip, aero, gearing, frontWing, rearWing, antiRoll, value, brakeProfile, throttleProfile);
             default -> this;
         };
     }

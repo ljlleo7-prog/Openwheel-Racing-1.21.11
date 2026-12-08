@@ -15,7 +15,7 @@ final class AcceptedClientMotion {
     private AcceptedMotionClock clock = new AcceptedMotionClock();
     private UUID driver;
     private int epoch, lastSequence, lastQueued;
-    private boolean active, engaged;
+    private boolean active, engaged, postContactGrace;
     private String decision = "not started";
     private long accepted, lastRejectedAt, lastSyncAt;
     private int rejectionStreak, lastSyncEpoch = -1;
@@ -44,7 +44,7 @@ final class AcceptedClientMotion {
         }
         if (!active) { active = true; engaged = true; lastSequence = frame.sequence() - 1; lastQueued = lastSequence; }
         if (!VehiclePhysics.isNewerSequence(frame.sequence(), lastQueued)) return;
-        if (frame.sequence() - lastQueued != 1 || queue.size() >= 64) { reject("movement stream gap"); return; }
+        if (frame.sequence() - lastQueued != 1 || queue.size() >= 128) { reject("movement stream gap"); return; }
         queue.addLast(frame); lastQueued = frame.sequence();
     }
 
@@ -58,7 +58,8 @@ final class AcceptedClientMotion {
             var motion = frame.motion();
             var before = car.position();
             var delta = frame.position().subtract(before);
-            if (delta.horizontalDistance() > 6.25 || Math.abs(delta.y) > 8
+            double maxHorizontalDelta = postContactGrace ? 50.0 : 6.25;
+            if (delta.horizontalDistance() > maxHorizontalDelta || Math.abs(delta.y) > 8
                     || motion.velocity().horizontalDistance() > 6.25 || Math.abs(motion.velocity().y) > 8
                     || motion.position().distanceToSqr(frame.position()) > 1e-10
                     || Math.abs(net.minecraft.util.Mth.wrapDegrees(motion.yaw() - frame.yaw())) > 0.001) {
@@ -86,6 +87,7 @@ final class AcceptedClientMotion {
             if (!car.clientMotionAreaLoaded(delta)) { reject("unloaded or out-of-border movement"); return; }
             var interval = clock.accept(frame.sequence(), car.level().getGameTime(), nanos.getAsLong());
             boolean contact = car.applyAcceptedClientMotion(frame, interval.start(), interval.end());
+            postContactGrace = false;
             lastSequence = frame.sequence(); accepted++; decision = "accepted";
             if (contact) { carContactBoundary(); return; }
         }
@@ -97,6 +99,7 @@ final class AcceptedClientMotion {
         rejectionStreak = rejectedPosition != null && rejectedPosition.distanceToSqr(car.position()) < 16
             && now - lastRejectedAt < 2_000_000_000L ? rejectionStreak + 1 : 1;
         rejectedPosition = car.position(); lastRejectedAt = now;
+        postContactGrace = false;
         car.stopRejectedClientMotion();
         queue.clear(); epoch++; lastQueued = lastSequence;
         lastSyncEpoch = epoch; lastSyncAt = now;
@@ -110,7 +113,7 @@ final class AcceptedClientMotion {
 
     private void synchronize() {
         long now = nanos.getAsLong();
-        if (lastSyncEpoch == epoch && now - lastSyncAt < 500_000_000L) return;
+        if (lastSyncEpoch == epoch && now - lastSyncAt < 1_500_000_000L) return;
         lastSyncEpoch = epoch; lastSyncAt = now;
         if (car.getControllingPassenger() instanceof ServerPlayer player) {
             VehicleRollbackNetwork.send(player, new VehicleRollbackNetwork.Update(car.getId(), epoch, epoch,
@@ -121,6 +124,7 @@ final class AcceptedClientMotion {
 
     void carContactBoundary() {
         queue.clear(); lastQueued = lastSequence; epoch++;
+        postContactGrace = true;
         clock.resumeAfterHold();
         decision = "car contact";
         rejectionStreak = 0; rejectedPosition = null;
@@ -139,6 +143,7 @@ final class AcceptedClientMotion {
 
     void serverOperation(boolean release) {
         engaged = true;
+        postContactGrace = false;
         queue.clear(); lastQueued = lastSequence; epoch++;
         rejectionStreak = 0; rejectedPosition = null;
         car.stopRejectedClientMotion();
@@ -159,6 +164,7 @@ final class AcceptedClientMotion {
     void reset() {
         if (!active && driver == null && queue.isEmpty()) return;
         rejectionStreak = 0; rejectedPosition = null;
+        postContactGrace = false;
         queue.clear(); active = false; driver = null; epoch++;
         clock = new AcceptedMotionClock();
     }

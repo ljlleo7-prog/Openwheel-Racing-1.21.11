@@ -1,0 +1,171 @@
+package com.openwheelracing.client.screen;
+
+import com.openwheelracing.client.input.WheelInputSettings;
+import com.openwheelracing.content.car.PedalProfile;
+import com.openwheelracing.content.car.PrototypeCarSetup;
+import com.openwheelracing.content.entity.VehiclePhysics;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+final class PedalProfileScreen extends Screen {
+    private static final int MUTED = 0xFFABB9C9;
+    private static final int TEXT = 0xFFE8EDF2;
+    private static final int CURVE = 0xFF62D7FE;
+    private final Screen parent;
+    private final WheelInputSettings settings;
+    private PrototypeCarSetup draft;
+    private boolean braking = true;
+    private int selectedPoint;
+    private int x;
+    private int y;
+    private int panelWidth;
+    private int graphHeight;
+
+    PedalProfileScreen(Screen parent, WheelInputSettings settings) {
+        super(text("title"));
+        this.parent = parent;
+        this.settings = settings;
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        PrototypeCarSetup preview = player != null
+            && player.getVehicle() instanceof com.openwheelracing.content.entity.OpenwheelCarEntity car
+            ? car.getSetup() : PrototypeCarSetup.DEFAULT;
+        draft = preview.withPedalProfiles(settings.localBrakeProfile, settings.localThrottleProfile);
+    }
+
+    @Override
+    protected void init() {
+        panelWidth = Math.min(440, width - 16);
+        graphHeight = Math.max(24, Math.min(110, height - 152));
+        int panelHeight = graphHeight + 144;
+        x = (width - panelWidth) / 2;
+        y = Math.max(0, (height - panelHeight) / 2);
+        int referenceY = y + graphHeight + 50;
+        int controls = referenceY + 22;
+
+        Button brakeTab = addRenderableWidget(Button.builder(text("brake"), button -> selectProfile(true))
+            .bounds(x + 12, y + 25, 88, 18).build());
+        Button throttleTab = addRenderableWidget(Button.builder(text("throttle"), button -> selectProfile(false))
+            .bounds(x + 104, y + 25, 88, 18).build());
+        brakeTab.active = !braking;
+        throttleTab.active = braking;
+
+        int referenceWidth = (panelWidth - 24) / 3;
+        for (PedalProfile.Reference reference : PedalProfile.Reference.values()) {
+            Button button = addRenderableWidget(Button.builder(
+                text("reference." + reference.name().toLowerCase(java.util.Locale.ROOT)), ignored -> {
+                    setProfile(profile().withReference(reference));
+                    rebuildWidgets();
+                }).bounds(x + 12 + reference.ordinal() * referenceWidth, referenceY, referenceWidth - 2, 18).build());
+            button.active = profile().reference(braking) != reference;
+        }
+
+        int pointWidth = (panelWidth - 24) / PedalProfile.POINTS;
+        for (int index = 0; index < PedalProfile.POINTS; index++) {
+            int point = index;
+            Button button = addRenderableWidget(Button.builder(Component.literal(Integer.toString(point * PedalProfile.STEP_KMH)),
+                ignored -> {
+                    selectedPoint = point;
+                    rebuildWidgets();
+                }).bounds(x + 12 + index * pointWidth, controls, pointWidth - 2, 17).build());
+            button.active = point != selectedPoint;
+        }
+        addRenderableWidget(new PointSlider(x + 12, controls + 22, panelWidth - 24));
+        addRenderableWidget(Button.builder(text("factory"), ignored -> { setProfile(PedalProfile.FACTORY); rebuildWidgets(); })
+            .bounds(x + 12, controls + 46, 72, 18).build());
+        addRenderableWidget(Button.builder(text("done"), ignored -> saveAndReturn())
+            .bounds(x + panelWidth - 84, controls + 46, 72, 18).build());
+    }
+
+    private void selectProfile(boolean brake) {
+        braking = brake;
+        rebuildWidgets();
+    }
+
+    private PedalProfile profile() {
+        return new PedalProfile(braking ? draft.brakeProfile() : draft.throttleProfile());
+    }
+
+    private void setProfile(PedalProfile profile) {
+        draft = braking ? draft.withPedalProfiles(profile.packed(), draft.throttleProfile())
+            : draft.withPedalProfiles(draft.brakeProfile(), profile.packed());
+    }
+
+    private void saveAndReturn() {
+        settings.localBrakeProfile = draft.brakeProfile();
+        settings.localThrottleProfile = draft.throttleProfile();
+        onClose();
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.setScreen(parent);
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // The parent may already have drawn the frame's blur.
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        graphics.fill(0, 0, width, height, 0xFF171D25);
+        graphics.fill(x, y, x + panelWidth, y + graphHeight + 144, 0xFF252E39);
+        graphics.drawString(font, title, x + 12, y + 10, TEXT, false);
+        int right = x + panelWidth - 12;
+        Component legend = text("grip");
+        graphics.drawString(font, legend, right - font.width(legend), y + 10, MUTED, false);
+        Component limitLegend = text("target");
+        graphics.drawString(font, limitLegend, right - font.width(limitLegend), y + 30, CURVE, false);
+        drawGraph(graphics, x + 14, y + 46, panelWidth - 28, graphHeight - 2);
+        super.render(graphics, mouseX, mouseY, partialTick);
+    }
+
+    private void drawGraph(GuiGraphics graphics, int left, int top, int graphWidth, int height) {
+        int bottom = top + height;
+        graphics.fill(left, top, left + graphWidth + 1, bottom + 1, 0xFF151E28);
+        PedalProfile profile = profile();
+        double max = VehiclePhysics.predictedEraPedalGrip(draft, 360, braking) * 1.5;
+        int previousGrip = bottom;
+        int previousDemand = bottom;
+        for (int px = 0; px <= graphWidth; px++) {
+            double speed = 360.0 * px / graphWidth;
+            double grip = VehiclePhysics.predictedEraPedalGrip(draft, speed, braking);
+            int gripY = bottom - (int) Math.round(height * grip / max);
+            int demandY = bottom - (int) Math.round(height * grip * profile.fractionAt(speed) / max);
+            if (px > 0) {
+                graphics.vLine(left + px, Math.min(previousGrip, gripY), Math.max(previousGrip, gripY), MUTED);
+                graphics.vLine(left + px, Math.min(previousDemand, demandY), Math.max(previousDemand, demandY), CURVE);
+            }
+            previousGrip = gripY;
+            previousDemand = demandY;
+        }
+    }
+
+    private static Component text(String key, Object... args) {
+        return Component.translatable("gui.openwheelracing.pedal." + key, args);
+    }
+
+    private final class PointSlider extends AbstractSliderButton {
+        PointSlider(int x, int y, int width) {
+            super(x, y, width, 18, Component.empty(), (profile().percentAt(selectedPoint) - 1.0) / (PedalProfile.MAX_PERCENT - 1));
+            updateMessage();
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(text("point", selectedPoint * PedalProfile.STEP_KMH, percent()));
+        }
+
+        @Override
+        protected void applyValue() {
+            setProfile(profile().withPoint(selectedPoint, percent()));
+        }
+
+        private int percent() {
+            return 1 + (int) Math.round(value * (PedalProfile.MAX_PERCENT - 1));
+        }
+    }
+}

@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.openwheelracing.content.ai.BasicAiDriverIdentity;
@@ -12,10 +13,14 @@ import com.openwheelracing.content.ai.BasicAiFleetManager;
 import com.openwheelracing.content.ai.BasicAiStatus;
 import com.openwheelracing.content.ai.BasicAiTrafficMode;
 import com.openwheelracing.content.ai.OWRAiTrainingData;
+import com.openwheelracing.content.block.PhotogateBlock;
+import com.openwheelracing.content.block.PhotogateSettings;
+import com.openwheelracing.network.PhotogateSettingsPayload;
 import com.openwheelracing.content.car.CarLivery;
 import com.openwheelracing.content.car.CarLiveryColors;
 import com.openwheelracing.content.race.OWRRaceControlState;
 import com.openwheelracing.content.race.RaceFlagMode;
+import com.openwheelracing.content.race.RaceSignal;
 import com.openwheelracing.content.race.OWRGrandPrixRegistry;
 import com.openwheelracing.content.race.OWRLapRecords;
 import com.openwheelracing.content.race.BoPProfileState;
@@ -42,6 +47,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -71,6 +77,35 @@ public final class OWRCommands {
         com.openwheelracing.content.weather.WeatherCommands.register(event.getDispatcher());
     }
 
+    private static int toggleAllPhotogates(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        var server = source.getServer();
+        boolean enabled = PhotogateSettings.get(server).toggle(server);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            PhotogateSettingsPayload.send(player);
+        }
+        source.sendSuccess(() -> Component.translatable(enabled
+            ? "command.openwheelracing.photogate.global_enabled"
+            : "command.openwheelracing.photogate.global_disabled"), true);
+        return 1;
+    }
+
+    private static int togglePhotogate(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource();
+        ServerLevel level = source.getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        var state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof PhotogateBlock gate)) {
+            source.sendFailure(Component.translatable("command.openwheelracing.photogate.missing"));
+            return 0;
+        }
+        boolean enabled = gate.toggle(level, pos, state);
+        source.sendSuccess(() -> Component.translatable(enabled
+            ? "command.openwheelracing.photogate.enabled"
+            : "command.openwheelracing.photogate.disabled", pos.getX(), pos.getY(), pos.getZ()), true);
+        return 1;
+    }
+
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("owrnetstatus").executes(context -> {
             var player = context.getSource().getPlayerOrException();
@@ -81,8 +116,14 @@ public final class OWRCommands {
             context.getSource().sendSuccess(() -> Component.literal(car.rollbackDiagnostics()), false);
             return 1;
         }));
+        dispatcher.register(physicsPresetCommand("owrphysics")
+            .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR)));
         dispatcher.register(Commands.literal("owr")
             .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
+            .then(Commands.literal("photogate")
+                .then(Commands.literal("toggle")
+                    .then(Commands.literal("all").executes(OWRCommands::toggleAllPhotogates))
+                    .then(Commands.argument("pos", BlockPosArgument.blockPos()).executes(OWRCommands::togglePhotogate))))
             .then(Commands.literal("regulation")
                 .then(Commands.literal("wheel")
                     .then(Commands.literal("allow")
@@ -91,14 +132,7 @@ public final class OWRCommands {
                         .executes(context -> setWheelInputAllowed(context, false)))
                     .then(Commands.literal("status")
                         .executes(OWRCommands::showWheelInputStatus))))
-            .then(Commands.literal("physics")
-                .then(Commands.literal("preset")
-                    .then(Commands.literal("classic")
-                        .executes(context -> setVehiclePhysicsPreset(context, VehiclePhysicsPreset.CLASSIC)))
-                    .then(Commands.literal("dynamic")
-                        .executes(context -> setVehiclePhysicsPreset(context, VehiclePhysicsPreset.DYNAMIC)))
-                    .then(Commands.literal("status")
-                        .executes(OWRCommands::showVehiclePhysicsPreset))))
+            .then(physicsPresetCommand("physics"))
             .then(Commands.literal("bop")
                 .then(Commands.literal("set")
                     .then(Commands.argument("player", EntityArgument.player())
@@ -158,6 +192,11 @@ public final class OWRCommands {
                         .then(Commands.argument("player", EntityArgument.player())
                             .then(Commands.argument("code", StringArgumentType.word())
                                 .executes(OWRCommands::registerGrandPrixEntry)))))
+                .then(Commands.literal("register_saved")
+                    .then(Commands.argument("gp", StringArgumentType.string())
+                        .then(Commands.argument("driver", StringArgumentType.string())
+                            .then(Commands.argument("code", StringArgumentType.string())
+                                .executes(OWRCommands::registerSavedGrandPrixEntry)))))
                 .then(Commands.literal("register_ai")
                     .then(Commands.argument("gp", StringArgumentType.string())
                         .then(Commands.argument("driver", StringArgumentType.string())
@@ -201,6 +240,7 @@ public final class OWRCommands {
                         .then(Commands.literal("hide").executes(OWRCommands::hideAiLine)))
                     .then(Commands.literal("status").executes(OWRCommands::showAiFleetStatus))))
             .then(Commands.literal("steward")
+                .then(stewardFlags())
                 .then(Commands.literal("list")
                     .executes(OWRCommands::listTracks))
                 .then(Commands.literal("active")
@@ -324,6 +364,67 @@ public final class OWRCommands {
     }
 
     private static String signed(int value) { return value >= 0 ? "+" + value : Integer.toString(value); }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> stewardFlags() {
+        var flag = Commands.literal("flag");
+        for (RaceFlagMode mode : RaceFlagMode.values()) {
+            flag.then(Commands.literal(mode.key()).executes(context -> setStewardFlag(context, mode)));
+        }
+        flag.then(Commands.literal("sc").executes(context -> setStewardFlag(context, RaceFlagMode.SAFETY_CAR)));
+        flag.then(Commands.literal("vsc").executes(context -> setStewardFlag(context, RaceFlagMode.VIRTUAL_SAFETY_CAR)));
+        flag.then(Commands.literal("chequered").executes(context -> setStewardFlag(context, RaceFlagMode.CHECKERED)));
+        flag.then(Commands.literal("auto_checkered")
+            .executes(context -> {
+                send(context, "Automatic final-lap flag: " + (OWRRaceControlState.get(context.getSource().getLevel()).isAutoCheckered() ? "on" : "off"));
+                return 1;
+            })
+            .then(Commands.literal("on").executes(context -> setAutoCheckered(context, true)))
+            .then(Commands.literal("off").executes(context -> setAutoCheckered(context, false))));
+        for (RaceSignal signal : List.of(RaceSignal.BLUE, RaceSignal.WARNING, RaceSignal.OFF)) {
+            String name = signal == RaceSignal.OFF ? "clear" : signal.key();
+            flag.then(Commands.literal(name).then(Commands.argument("player", EntityArgument.player())
+                .executes(context -> {
+                    ServerPlayer target = EntityArgument.getPlayer(context, "player");
+                    OWRRaceControlState.get(target.level()).setDriverSignal(target.getUUID(), signal);
+                    OWRNetwork.sendRaceFlag(target, target.level(), false);
+                    send(context, "Driver flag " + name + ": " + target.getScoreboardName());
+                    return 1;
+                })));
+        }
+        return flag;
+    }
+
+    private static int setAutoCheckered(CommandContext<CommandSourceStack> context, boolean enabled) {
+        ServerLevel level = context.getSource().getLevel();
+        OWRRaceControlState.get(level).setAutoCheckered(enabled);
+        com.openwheelracing.content.race.RaceAutoFlagService.updateCheckered(level);
+        send(context, "Automatic final-lap flag: " + (enabled ? "on" : "off"));
+        return 1;
+    }
+
+    private static int setStewardFlag(CommandContext<CommandSourceStack> context, RaceFlagMode mode) {
+        ServerLevel level = context.getSource().getLevel();
+        OWRRaceControlState state = OWRRaceControlState.get(level);
+        state.clearSectorSignals();
+        state.setGlobalFlag(mode);
+        OWRNetwork.broadcastRaceFlag(level, state.getGlobalFlag(), true);
+        send(context, "Circuit flag: " + mode.key());
+        return 1;
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> physicsPresetCommand(String name) {
+        return Commands.literal(name)
+            .executes(OWRCommands::showVehiclePhysicsPreset)
+            .then(Commands.literal("preset")
+                .then(Commands.literal("classic")
+                    .executes(context -> setVehiclePhysicsPreset(context, VehiclePhysicsPreset.CLASSIC)))
+                .then(Commands.literal("dynamic")
+                    .executes(context -> setVehiclePhysicsPreset(context, VehiclePhysicsPreset.DYNAMIC)))
+                .then(Commands.literal("era")
+                    .executes(context -> setVehiclePhysicsPreset(context, VehiclePhysicsPreset.ERA)))
+                .then(Commands.literal("status")
+                    .executes(OWRCommands::showVehiclePhysicsPreset)));
+    }
 
     private static int setVehiclePhysicsPreset(CommandContext<CommandSourceStack> context,
                                                VehiclePhysicsPreset preset) {
@@ -860,6 +961,55 @@ public final class OWRCommands {
             send(context, "GP registration refused: " + exception.getMessage() + ".");
             return 0;
         }
+    }
+
+    private static int registerSavedGrandPrixEntry(CommandContext<CommandSourceStack> context) {
+        var source = context.getSource();
+        var level = source.getLevel();
+        var registry = OWRGrandPrixRegistry.get(source.getServer());
+        String gpName = StringArgumentType.getString(context, "gp");
+        String name = StringArgumentType.getString(context, "driver").trim();
+        try {
+            var weekend = registry.weekend(gpName).orElseThrow(() -> new IllegalArgumentException("Create the GP weekend first"));
+            requireWeekendDimension(context, weekend);
+            var online = source.getServer().getPlayerList().getPlayerByName(name);
+            var candidates = new java.util.LinkedHashMap<UUID, String>();
+            if (online != null) candidates.put(online.getUUID(), online.getScoreboardName());
+            var definitions = TrackDefinitionsData.get(level);
+            var track = definitions.get(weekend.trackId()).orElseThrow(() -> new IllegalArgumentException("The GP track is unavailable"));
+            var records = OWRLapRecords.getIfPresent(level);
+            boolean singleCircuit = definitions.tracksInDimension(weekend.dimensionId()).size() == 1;
+            if (records != null) for (var lap : records.allLaps()) {
+                if (lap.driverName().equalsIgnoreCase(name) && lap.dimensionId().equals(weekend.dimensionId())
+                    && (singleCircuit || track.startFinish().map(line -> nearFinish(BlockPos.of(lap.startFinishPos()), line)).orElse(false))) {
+                    candidates.putIfAbsent(lap.driverId(), lap.driverName());
+                }
+            }
+            if (candidates.isEmpty()) return registerGrandPrixAiEntry(context);
+            if (candidates.size() != 1) throw new IllegalArgumentException("Multiple eligible driver IDs match " + name);
+            var driver = candidates.entrySet().iterator().next();
+            var result = registry.register(gpName, driver.getKey(), driver.getValue(),
+                StringArgumentType.getString(context, "code"), level.getGameTime());
+            send(context, result.registered() ? "Registered " + driver.getValue() + " in " + gpName + "."
+                : "GP registration refused: display code already assigned.");
+            return result.registered() ? 1 : 0;
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            send(context, "GP registration refused: " + exception.getMessage() + ".");
+            return 0;
+        }
+    }
+
+    private static boolean nearFinish(BlockPos position, TrackDefinition.StartFinishLine line) {
+        var left = line.left();
+        var right = line.right();
+        double dx = right.x() - left.x(), dy = right.y() - left.y(), dz = right.z() - left.z();
+        double x = position.getX() + 0.5 - left.x(), y = position.getY() + 0.5 - left.y(), z = position.getZ() + 0.5 - left.z();
+        double lengthSquared = dx * dx + dy * dy + dz * dz;
+        double fraction = lengthSquared > 0 ? Math.clamp((x * dx + y * dy + z * dz) / lengthSquared, 0.0, 1.0) : 0.0;
+        x -= dx * fraction;
+        y -= dy * fraction;
+        z -= dz * fraction;
+        return x * x + y * y + z * z <= 4.0;
     }
 
     private static int registerGrandPrixAiEntry(CommandContext<CommandSourceStack> context) {

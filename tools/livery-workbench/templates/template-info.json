@@ -1,0 +1,19 @@
+{
+  "size": 1024,
+  "modelSha256": "65d9dee71303192b1bbb7c5d4ef582628b823e98430bc184100c38596ae42a05",
+  "paintableTexels": 346500,
+  "reservedWhiteTexel": [
+    0,
+    0
+  ],
+  "unusedTexels": 702075,
+  "palette": {
+    "Chassis": "#d6dce3",
+    "Wheel_Front_Left": "#65b5ee",
+    "Wheel_Front_Right": "#52cbb7",
+    "Wheel_Rear_Left": "#f3ab63",
+    "Wheel_Rear_Right": "#b696e9",
+    "Left-FW-Endplate": "#efce67",
+    "Right-FW-Endplate": "#ed91ae"
+  }
+}

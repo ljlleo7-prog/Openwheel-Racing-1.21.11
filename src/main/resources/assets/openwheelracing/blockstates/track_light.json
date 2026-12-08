@@ -1,0 +1,96 @@
+{
+  "variants": {
+    "facing=north,range=1": {
+      "model": "openwheelracing:block/track_light_range_1"
+    },
+    "facing=north,range=2": {
+      "model": "openwheelracing:block/track_light_range_2"
+    },
+    "facing=north,range=3": {
+      "model": "openwheelracing:block/track_light_range_3"
+    },
+    "facing=north,range=4": {
+      "model": "openwheelracing:block/track_light"
+    },
+    "facing=east,range=1": {
+      "model": "openwheelracing:block/track_light_range_1",
+      "y": 90
+    },
+    "facing=east,range=2": {
+      "model": "openwheelracing:block/track_light_range_2",
+      "y": 90
+    },
+    "facing=east,range=3": {
+      "model": "openwheelracing:block/track_light_range_3",
+      "y": 90
+    },
+    "facing=east,range=4": {
+      "model": "openwheelracing:block/track_light",
+      "y": 90
+    },
+    "facing=south,range=1": {
+      "model": "openwheelracing:block/track_light_range_1",
+      "y": 180
+    },
+    "facing=south,range=2": {
+      "model": "openwheelracing:block/track_light_range_2",
+      "y": 180
+    },
+    "facing=south,range=3": {
+      "model": "openwheelracing:block/track_light_range_3",
+      "y": 180
+    },
+    "facing=south,range=4": {
+      "model": "openwheelracing:block/track_light",
+      "y": 180
+    },
+    "facing=west,range=1": {
+      "model": "openwheelracing:block/track_light_range_1",
+      "y": 270
+    },
+    "facing=west,range=2": {
+      "model": "openwheelracing:block/track_light_range_2",
+      "y": 270
+    },
+    "facing=west,range=3": {
+      "model": "openwheelracing:block/track_light_range_3",
+      "y": 270
+    },
+    "facing=west,range=4": {
+      "model": "openwheelracing:block/track_light",
+      "y": 270
+    },
+    "facing=up,range=1": {
+      "model": "openwheelracing:block/track_light_range_1",
+      "x": 270
+    },
+    "facing=up,range=2": {
+      "model": "openwheelracing:block/track_light_range_2",
+      "x": 270
+    },
+    "facing=up,range=3": {
+      "model": "openwheelracing:block/track_light_range_3",
+      "x": 270
+    },
+    "facing=up,range=4": {
+      "model": "openwheelracing:block/track_light",
+      "x": 270
+    },
+    "facing=down,range=1": {
+      "model": "openwheelracing:block/track_light_range_1",
+      "x": 90
+    },
+    "facing=down,range=2": {
+      "model": "openwheelracing:block/track_light_range_2",
+      "x": 90
+    },
+    "facing=down,range=3": {
+      "model": "openwheelracing:block/track_light_range_3",
+      "x": 90
+    },
+    "facing=down,range=4": {
+      "model": "openwheelracing:block/track_light",
+      "x": 90
+    }
+  }
+}

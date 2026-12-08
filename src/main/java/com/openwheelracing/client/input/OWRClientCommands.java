@@ -1,6 +1,7 @@
 package com.openwheelracing.client.input;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.openwheelracing.content.entity.OpenwheelCarEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -9,11 +10,15 @@ import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 
 public final class OWRClientCommands {
     private static com.openwheelracing.content.entity.OpenwheelCarEntity handlingCaptureCar;
+    private static OpenwheelCarEntity physicsCaptureCar;
     private OWRClientCommands() {
     }
 
     public static void register(RegisterClientCommandsEvent event) {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
+        dispatcher.register(Commands.literal("owrphysicslog")
+            .then(Commands.literal("start").executes(context -> startPhysicsCapture(context.getSource())))
+            .then(Commands.literal("stop").executes(context -> stopPhysicsCapture(context.getSource()))));
         dispatcher.register(Commands.literal("owrhandling")
             .then(Commands.literal("start").executes(context -> handlingCapture(context.getSource(), "start")))
             .then(Commands.literal("mark").executes(context -> handlingCapture(context.getSource(), "mark")))
@@ -58,6 +63,15 @@ public final class OWRClientCommands {
 
     public static void tickHandlingCapture() {
         var mc = Minecraft.getInstance();
+        if (physicsCaptureCar != null && (physicsCaptureCar.level() != mc.level || physicsCaptureCar.isRemoved())) {
+            try {
+                physicsCaptureCar.stopPhysicsTelemetry();
+            } catch (java.io.IOException exception) {
+                com.mojang.logging.LogUtils.getLogger().error("Unable to close local physics capture", exception);
+            } finally {
+                physicsCaptureCar = null;
+            }
+        }
         if (handlingCaptureCar != null && (handlingCaptureCar.level() != mc.level || handlingCaptureCar.isRemoved())) {
             try {
                 var path = handlingCaptureCar.saveHandlingTrace(
@@ -67,6 +81,45 @@ public final class OWRClientCommands {
             } catch (java.io.IOException | IllegalStateException exception) {
                 com.mojang.logging.LogUtils.getLogger().error("Unable to save handling capture on vehicle/world removal", exception);
             } finally { handlingCaptureCar = null; }
+        }
+    }
+
+    private static int startPhysicsCapture(CommandSourceStack source) {
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || !(mc.player.getVehicle() instanceof OpenwheelCarEntity car)) {
+            source.sendFailure(Component.translatable("command.openwheelracing.net.car_required"));
+            return 0;
+        }
+        if (physicsCaptureCar != null && physicsCaptureCar.isPhysicsTelemetryActive()) {
+            source.sendFailure(Component.literal("Physics logging is already active."));
+            return 0;
+        }
+        try {
+            var path = car.startClientPhysicsTelemetry(mc.gameDirectory.toPath().resolve("logs").resolve("openwheelracing-physics"));
+            physicsCaptureCar = car;
+            source.sendSuccess(() -> Component.literal("Physics logging started at " + path.toAbsolutePath()), false);
+            return 1;
+        } catch (java.io.IOException exception) {
+            source.sendFailure(Component.literal("Physics logging failed: " + exception.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int stopPhysicsCapture(CommandSourceStack source) {
+        if (physicsCaptureCar == null || !physicsCaptureCar.isPhysicsTelemetryActive()) {
+            source.sendFailure(Component.literal("Physics logging is not active."));
+            return 0;
+        }
+        long samples = physicsCaptureCar.getPhysicsTelemetrySampleCount();
+        try {
+            var path = physicsCaptureCar.stopPhysicsTelemetry();
+            source.sendSuccess(() -> Component.literal("Saved " + samples + " physics samples to " + path.toAbsolutePath()), false);
+            return 1;
+        } catch (java.io.IOException exception) {
+            source.sendFailure(Component.literal("Physics logging failed: " + exception.getMessage()));
+            return 0;
+        } finally {
+            physicsCaptureCar = null;
         }
     }
 

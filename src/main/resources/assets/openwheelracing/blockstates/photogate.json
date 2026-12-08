@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "openwheelracing:block/photogate"
+    },
+    "facing=east": {
+      "model": "openwheelracing:block/photogate",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "openwheelracing:block/photogate",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "openwheelracing:block/photogate",
+      "y": 270
+    }
+  }
+}

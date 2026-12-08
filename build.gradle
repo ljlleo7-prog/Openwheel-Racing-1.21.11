@@ -7,7 +7,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.142'
 }
 
-version = '1.21.3'
+version = '27.0.5'
 group = 'com.openwheelracing'
 
 // Mojang ships Java 21 to end users in 1.20.5+, so every Gradle Java task should use Java 21.
@@ -23,6 +23,11 @@ java {
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 sourceSets {
+    liveryRuntime {
+        java.srcDir 'src/liveryRuntime/java'
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
     lapTimingTest {
         java.srcDir 'src/lapTimingTest/java'
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
@@ -60,6 +65,21 @@ neoForge {
             client()
         }
 
+        liveryBenchmarkClient {
+            client()
+            jvmArgument '-XX:StartFlightRecording=filename=livery.jfr,settings=profile,dumponexit=true'
+            gameDirectory = layout.buildDirectory.dir('livery/runtime-client')
+            systemProperty 'openwheelracing.liveryBenchmark', 'client'
+            programArguments.addAll '--username', 'LiveryProbe', '--width', '1280', '--height', '720'
+        }
+
+        liveryBenchmarkServer {
+            server()
+            gameDirectory = layout.buildDirectory.dir('livery/runtime-server')
+            systemProperty 'openwheelracing.liveryBenchmark', 'server'
+            programArgument '--nogui'
+        }
+
         server {
             server()
             programArgument '--nogui'
@@ -67,6 +87,12 @@ neoForge {
 
         gameTestServer {
             type = 'gameTestServer'
+        }
+
+        trackLightTestServer {
+            type = 'gameTestServer'
+            gameDirectory = layout.buildDirectory.dir('track-light-gametest')
+            programArguments.addAll '--tests', 'openwheelracing:track_light_projection'
         }
 
         lapCaptureTestServer {
@@ -88,6 +114,18 @@ neoForge {
             programArguments.addAll '--tests', 'openwheelracing:*recovery'
         }
 
+        safetyCarTestServer {
+            type = 'gameTestServer'
+            gameDirectory = layout.buildDirectory.dir('safety-car-gametest')
+            programArguments.addAll '--tests', 'openwheelracing:safety_car_handling'
+        }
+
+        safetyCarTimingTestServer {
+            type = 'gameTestServer'
+            gameDirectory = layout.buildDirectory.dir('safety-car-timing-gametest')
+            programArguments.addAll '--tests', 'openwheelracing:safety_car_timing'
+        }
+
         barrierScrapeTestServer {
             type = 'gameTestServer'
             gameDirectory = layout.buildDirectory.dir('barrier-scrape-gametest')
@@ -104,6 +142,12 @@ neoForge {
             type = 'gameTestServer'
             gameDirectory = layout.buildDirectory.dir('shared-car-gametest')
             programArguments.addAll '--tests', 'openwheelracing:shared_car_authority'
+        }
+
+        teamVaultTestServer {
+            type = 'gameTestServer'
+            gameDirectory = layout.buildDirectory.dir('team-vault-gametest')
+            programArguments.addAll '--tests', 'openwheelracing:team_vault_transfer'
         }
 
         blockRollbackTestServer {
@@ -135,6 +179,7 @@ neoForge {
     mods {
         openwheelracing {
             sourceSet sourceSets.main
+            sourceSet sourceSets.liveryRuntime
         }
     }
 }

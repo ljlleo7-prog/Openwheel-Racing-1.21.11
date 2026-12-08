@@ -4,6 +4,7 @@ import com.openwheelracing.OpenwheelRacing;
 import com.openwheelracing.content.block.entity.CarAssemblyWorkstationBlockEntity;
 import com.openwheelracing.content.block.entity.CarPartsReplacementWorkstationBlockEntity;
 import com.openwheelracing.content.block.entity.CarWorkstationType;
+import com.openwheelracing.content.block.entity.PhotogateBlockEntity;
 import com.openwheelracing.content.block.entity.RaceDirectorBlockEntity;
 import com.openwheelracing.content.block.entity.RaceMonitorType;
 import com.openwheelracing.content.block.entity.RefineryBlockEntity;
@@ -61,6 +62,10 @@ public final class OWRBlockEntities {
         () -> new BlockEntityType<>((pos, state) -> new RaceLightBlockEntity(pos, state, RaceLightType.START), Set.of(OWRBlocks.STARTING_LIGHT.get())));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RaceLightBlockEntity>> PIT_LIGHT = BLOCK_ENTITIES.register("pit_light",
         () -> new BlockEntityType<>((pos, state) -> new RaceLightBlockEntity(pos, state, RaceLightType.PIT), Set.of(OWRBlocks.PIT_LIGHT.get())));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PhotogateBlockEntity>> PHOTOGATE = BLOCK_ENTITIES.register("photogate",
+        () -> new BlockEntityType<>(PhotogateBlockEntity::new, Set.of(OWRBlocks.PHOTOGATE.get()))
+    );
 
     private OWRBlockEntities() {
     }

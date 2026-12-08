@@ -7,7 +7,9 @@ import com.openwheelracing.content.menu.CarPartsReplacementMenu;
 import com.openwheelracing.content.menu.RaceDirectorMenu;
 import com.openwheelracing.content.menu.RefineryMenu;
 import com.openwheelracing.content.menu.RaceLightMenu;
+import com.openwheelracing.content.menu.TeamVaultMenu;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.bus.api.IEventBus;
@@ -42,6 +44,9 @@ public final class OWRMenus {
     );
     public static final DeferredHolder<MenuType<?>, MenuType<RaceLightMenu>> RACE_LIGHT = MENUS.register("race_light",
         () -> IMenuTypeExtension.create(RaceLightMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<TeamVaultMenu>> TEAM_VAULT = MENUS.register("team_vault",
+        () -> IMenuTypeExtension.create((id, inventory, data) -> new TeamVaultMenu(id, ContainerLevelAccess.NULL)));
 
     public static DeferredHolder<MenuType<?>, MenuType<RaceDirectorMenu>> typeFor(RaceMonitorType monitorType) {
         return switch (monitorType) {

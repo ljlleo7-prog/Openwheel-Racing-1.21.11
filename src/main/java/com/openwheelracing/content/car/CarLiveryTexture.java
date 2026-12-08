@@ -20,8 +20,12 @@ public record CarLiveryTexture(String id) {
 
     /** Picture atlases opt in explicitly; unversioned textures retain face-color sampling. */
     public boolean isPicture() {
-        return id.startsWith("picture_v1_");
+        return id.startsWith("picture_v1_") || isIndependent();
     }
+
+    public boolean isIndependent() { return id.startsWith("picture_v2_"); }
+
+    public int atlasSize() { return isIndependent() ? 1024 : 512; }
 
     public boolean isPresent() {
         return !id.isEmpty();

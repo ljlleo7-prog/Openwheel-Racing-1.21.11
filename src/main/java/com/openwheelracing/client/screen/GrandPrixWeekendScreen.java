@@ -18,6 +18,11 @@ public final class GrandPrixWeekendScreen extends Screen {
     private static final int WIDTH = 620;
     private static final int HEIGHT = 390;
     private static final int SESSION_ROWS = 10;
+    private static final int ENTRY_ROWS = 3;
+    private static final int ENTRY_COLUMNS = 3;
+    private static final int ENTRY_PAGE_SIZE = ENTRY_ROWS * ENTRY_COLUMNS;
+    private static final int ENTRY_COLUMN_WIDTH = 118;
+    private int entryPage;
     private final RaceDirectorScreen parent;
     private GrandPrixWeekendInfo info;
     private Page page = Page.SETUP;
@@ -47,6 +52,7 @@ public final class GrandPrixWeekendScreen extends Screen {
         parent.applySnapshotFromWeekend(snapshot);
         info = snapshot == null ? GrandPrixWeekendInfo.empty() : snapshot.grandPrixWeekend();
         selectedSession = Math.min(selectedSession, info.sessions().size() - 1);
+        entryPage = Math.min(entryPage, lastEntryPage());
         selectedEntry = Math.min(selectedEntry, info.entries().size() - 1);
         if (!(getFocused() instanceof EditBox)) rebuildWidgets();
     }
@@ -119,6 +125,17 @@ public final class GrandPrixWeekendScreen extends Screen {
         addSmallSetupButton(left + 18, top + 275, "screen.openwheelracing.gp_weekend.move_up", () -> moveSession(-1), editable && selectedSession > 0);
         addSmallSetupButton(left + 98, top + 275, "screen.openwheelracing.gp_weekend.move_down", () -> moveSession(1), editable && selectedSession >= 0 && selectedSession < info.sessions().size() - 1);
         addSmallSetupButton(left + 178, top + 275, "screen.openwheelracing.gp_weekend.remove_session", this::removeSession, editable && selectedSession >= 0);
+
+        Button previousEntries = addRenderableWidget(Button.builder(Component.literal("<"), button -> {
+            entryPage--;
+            rebuildWidgets();
+        }).bounds(left + 294, top + 296, 18, 15).build());
+        previousEntries.active = entryPage > 0;
+        Button nextEntries = addRenderableWidget(Button.builder(Component.literal(">"), button -> {
+            entryPage++;
+            rebuildWidgets();
+        }).bounds(left + 348, top + 296, 18, 15).build());
+        nextEntries.active = entryPage < lastEntryPage();
 
         driverNameBox = edit(x, top + 281, 142, 16, 40, driverName, "screen.openwheelracing.gp_weekend.player_name");
         driverCodeBox = edit(x + 150, top + 281, 74, 16, 8, driverCode, "screen.openwheelracing.gp_weekend.driver_code");
@@ -286,9 +303,12 @@ public final class GrandPrixWeekendScreen extends Screen {
                 return true;
             }
         }
-        if (mouseX >= left + 18 && mouseX < left + 370 && mouseY >= top + 314) {
-            int index = (int) ((mouseY - (top + 314)) / 14);
-            if (index >= 0 && index < Math.min(3, info.entries().size())) {
+        if (mouseX >= left + 14 && mouseX < left + 14 + ENTRY_COLUMNS * ENTRY_COLUMN_WIDTH
+            && mouseY >= top + 312 && mouseY < top + 312 + ENTRY_ROWS * 14) {
+            int column = (int) ((mouseX - left - 14) / ENTRY_COLUMN_WIDTH);
+            int row = (int) ((mouseY - top - 312) / 14);
+            int index = entryPage * ENTRY_PAGE_SIZE + row * ENTRY_COLUMNS + column;
+            if (index < info.entries().size()) {
                 selectedEntry = index;
                 driverNameBox.setValue(info.entries().get(index).driverName());
                 driverCodeBox.setValue(info.entries().get(index).displayCode());
@@ -317,6 +337,10 @@ public final class GrandPrixWeekendScreen extends Screen {
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
+    private int lastEntryPage() {
+        return Math.max(0, (info.entries().size() - 1) / ENTRY_PAGE_SIZE);
+    }
+
     private void drawSetup(GuiGraphics graphics, int left, int top) {
         if (!info.present()) {
             graphics.drawCenteredString(font, Component.translatable("screen.openwheelracing.gp_weekend.none"), left + WIDTH / 2, top + 102, 0xFF9AA6B2);
@@ -335,11 +359,15 @@ public final class GrandPrixWeekendScreen extends Screen {
             graphics.drawString(font, session.format(), left + 235, y, 0xFF9FB1C4, false);
         }
         graphics.drawString(font, Component.translatable("screen.openwheelracing.gp_weekend.roster"), left + 18, top + 300, 0xFFE8EDF2, false);
-        for (int index = 0; index < Math.min(3, info.entries().size()); index++) {
+        graphics.drawCenteredString(font, (entryPage + 1) + "/" + (lastEntryPage() + 1), left + 330, top + 300, 0xFFC9D1D9);
+        int offset = entryPage * ENTRY_PAGE_SIZE;
+        for (int slot = 0; slot < ENTRY_PAGE_SIZE && offset + slot < info.entries().size(); slot++) {
+            int index = offset + slot;
             GrandPrixWeekendInfo.EntryInfo entry = info.entries().get(index);
-            int y = top + 314 + index * 14;
-            if (index == selectedEntry) graphics.fill(left + 14, y - 2, left + 370, y + 11, 0x663B82B8);
-            graphics.drawString(font, entry.displayCode() + "  " + fit(entry.driverName(), 240), left + 20, y, 0xFFC9D1D9, false);
+            int x = left + 14 + slot % ENTRY_COLUMNS * ENTRY_COLUMN_WIDTH;
+            int y = top + 314 + slot / ENTRY_COLUMNS * 14;
+            if (index == selectedEntry) graphics.fill(x, y - 2, x + ENTRY_COLUMN_WIDTH - 2, y + 11, 0x663B82B8);
+            graphics.drawString(font, fit(entry.displayCode() + "  " + entry.driverName(), ENTRY_COLUMN_WIDTH - 8), x + 4, y, 0xFFC9D1D9, false);
         }
         graphics.drawString(font, Component.translatable("screen.openwheelracing.gp_weekend.session_editor"), left + 386, top + 87, 0xFFE8EDF2, false);
         drawFieldLabel(graphics, "screen.openwheelracing.gp_weekend.session_name", left + 382, top + 97, 224);

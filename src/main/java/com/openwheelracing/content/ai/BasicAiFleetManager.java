@@ -1,6 +1,8 @@
 package com.openwheelracing.content.ai;
 
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
+import com.openwheelracing.content.entity.VehiclePhysicsPreset;
+import com.openwheelracing.content.entity.VehiclePhysicsPresetState;
 import com.openwheelracing.content.car.CarComponentDamage;
 import com.openwheelracing.content.car.PrototypeCarSetup;
 import com.openwheelracing.content.race.OWRRaceControlState;
@@ -673,14 +675,15 @@ public final class BasicAiFleetManager {
 
     private static AiTrackPlan trackPlan(ServerLevel level, SurveyRouteModel route, OpenwheelCarEntity car, BasicAiGripModel.State grip) {
         OWRLapProfiles profiles = OWRLapProfiles.get(level);
+        VehiclePhysicsPreset preset = VehiclePhysicsPresetState.current(level);
         PlanCache cached = PLAN_CACHE.get(car.getUUID());
-        if (cached != null && cached.routeId().equals(route.routeId()) && cached.profileRevision() == profiles.revision()
+        if (cached != null && cached.preset() == preset && cached.routeId().equals(route.routeId()) && cached.profileRevision() == profiles.revision()
             && Math.abs(cached.capability().lateralAcceleration(40.0) - grip.lateralAcceleration(40.0)) <= grip.lateralAcceleration(40.0) * 0.08
             && Math.abs(cached.capability().brakeAcceleration(40.0) - grip.brakeAcceleration(40.0)) <= grip.brakeAcceleration(40.0) * 0.08) {
             return cached.plan();
         }
         AiTrackPlan plan = AiTrackPlanCompiler.compile(route, profiles.matching(route.trackId(), route.routeId()), grip);
-        PLAN_CACHE.put(car.getUUID(), new PlanCache(route.routeId(), profiles.revision(), grip, plan));
+        PLAN_CACHE.put(car.getUUID(), new PlanCache(route.routeId(), profiles.revision(), preset, grip, plan));
         return plan;
     }
 
@@ -693,8 +696,9 @@ public final class BasicAiFleetManager {
     }
 
     private static BasicAiGripModel.State gripState(OpenwheelCarEntity car, long tick) {
+        VehiclePhysicsPreset preset = VehiclePhysicsPresetState.current(car.level());
         GripCache cached = GRIP_CACHE.get(car.getUUID());
-        if (cached != null && tick < cached.refreshAt()) {
+        if (cached != null && cached.preset() == preset && tick < cached.refreshAt()) {
             return cached.state();
         }
         PrototypeCarSetup setup = car.getSetup();
@@ -705,21 +709,21 @@ public final class BasicAiFleetManager {
         double powerFactor = CarComponentDamage.chassisPowerMultiplier(car.getChassisDamagePercent())
             * CarComponentDamage.enginePowerMultiplier(car.getEngineDamagePercent());
         double dragFactor = CarComponentDamage.chassisDragMultiplier(car.getChassisDamagePercent());
-        BasicAiGripModel.State state = buildGripState(car, car.getTyreTemperatureCelsius(), setup, worstWheelDamage, frontAero, rearAero, powerFactor, dragFactor);
+        BasicAiGripModel.State state = buildGripState(car, preset, car.getTyreTemperatureCelsius(), setup, worstWheelDamage, frontAero, rearAero, powerFactor, dragFactor);
         double planningTemperature = (car.getTyreWorkingTemperatureMinCelsius() + car.getTyreWorkingTemperatureMaxCelsius()) * 0.5;
-        BasicAiGripModel.State planningState = buildGripState(car, planningTemperature, setup, worstWheelDamage, frontAero, rearAero, powerFactor, dragFactor);
-        GRIP_CACHE.put(car.getUUID(), new GripCache(state, planningState, tick + 10L + Math.floorMod(car.getId(), 10)));
+        BasicAiGripModel.State planningState = buildGripState(car, preset, planningTemperature, setup, worstWheelDamage, frontAero, rearAero, powerFactor, dragFactor);
+        GRIP_CACHE.put(car.getUUID(), new GripCache(state, planningState, preset, tick + 10L + Math.floorMod(car.getId(), 10)));
         return state;
     }
 
-    private static BasicAiGripModel.State buildGripState(OpenwheelCarEntity car, double temperature, PrototypeCarSetup setup,
+    private static BasicAiGripModel.State buildGripState(OpenwheelCarEntity car, VehiclePhysicsPreset preset, double temperature, PrototypeCarSetup setup,
                                                          double worstWheelDamage, double frontAero, double rearAero,
                                                          double powerFactor, double dragFactor) {
         return BasicAiGripModel.build(new BasicAiGripModel.Input(
             temperature, car.getTyreWorkingTemperatureMinCelsius(), car.getTyreWorkingTemperatureMaxCelsius(),
             car.getTyreWearPercent(), worstWheelDamage, setup.tyreMuCoefficient(), car.getAiCurrentSurfaceGrip(),
             setup.clACoefficient(), frontAero, rearAero, setup.powerMultiplier(), powerFactor,
-            setup.cdACoefficient(), dragFactor));
+            setup.cdACoefficient(), dragFactor), preset);
     }
 
     private static void updateLowSpeedTimer(OpenwheelCarEntity car, long tick) {
@@ -958,10 +962,11 @@ public final class BasicAiFleetManager {
     private record LineCache(int revision, BasicAiRacingLineProfile profile) {
     }
 
-    private record GripCache(BasicAiGripModel.State state, BasicAiGripModel.State planningState, long refreshAt) {
+    private record GripCache(BasicAiGripModel.State state, BasicAiGripModel.State planningState, VehiclePhysicsPreset preset, long refreshAt) {
     }
 
-    private record PlanCache(UUID routeId, int profileRevision, BasicAiGripModel.State capability, AiTrackPlan plan) {
+    private record PlanCache(UUID routeId, int profileRevision, VehiclePhysicsPreset preset,
+                             BasicAiGripModel.State capability, AiTrackPlan plan) {
     }
 
     private record LapTrialState(int laps) {

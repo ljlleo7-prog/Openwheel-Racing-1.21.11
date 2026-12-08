@@ -8,7 +8,9 @@ import java.nio.file.Path;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class ServerLiveryTextures {
-    private static final int MAX_SYNC_BYTES = 1_048_576;
+    private static final int MAX_SYNC_BYTES = 8_388_608;
+    private record Revision(long bytes, java.nio.file.attribute.FileTime modified) {}
+    private static final java.util.Map<ServerPlayer, java.util.Map<String, Revision>> DELIVERED = new java.util.WeakHashMap<>();
 
     private ServerLiveryTextures() {
     }
@@ -23,11 +25,12 @@ public final class ServerLiveryTextures {
 
     public static void save(net.minecraft.server.MinecraftServer server, String id, byte[] pngBytes) throws IOException {
         String safe = CarLiveryTexture.sanitize(id);
-        if (safe.isEmpty() || pngBytes.length == 0 || pngBytes.length > MAX_SYNC_BYTES) {
+        if (safe.isEmpty() || pngBytes.length > MAX_SYNC_BYTES || !com.openwheelracing.network.LiveryTransfer.pngDimensionsMatch(safe, pngBytes)) {
             return;
         }
         Files.createDirectories(directory(server));
         Files.write(file(server, safe), pngBytes);
+        DELIVERED.values().forEach(textures -> textures.remove(safe));
     }
 
     public static byte[] read(net.minecraft.server.MinecraftServer server, String id) {
@@ -56,9 +59,17 @@ public final class ServerLiveryTextures {
             return;
         }
         String id = car.getLiveryTexture().id();
+        Revision revision;
+        try {
+            var attributes = Files.readAttributes(file(server, id), java.nio.file.attribute.BasicFileAttributes.class);
+            revision = new Revision(attributes.size(), attributes.lastModifiedTime());
+        } catch (IOException ignored) { return; }
+        var delivered = DELIVERED.computeIfAbsent(player, ignored -> new java.util.HashMap<>());
+        if (revision.equals(delivered.get(id))) return;
         byte[] bytes = read(server, id);
         if (bytes.length > 0) {
             OWRNetwork.sendLiveryTexture(player, id, bytes);
+            delivered.put(id, revision);
         }
     }
 }

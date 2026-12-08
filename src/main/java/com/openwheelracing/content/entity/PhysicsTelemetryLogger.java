@@ -15,7 +15,7 @@ import net.minecraft.world.level.storage.LevelResource;
 final class PhysicsTelemetryLogger implements AutoCloseable {
     private static final int CACHE_FLUSH_CHARS = 64 * 1024;
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
-    private static final String HEADER = "tick,speed_kmh,velocity_long_mps,velocity_lat_mps,yaw_rate_radps,steer_input,steer_deg,throttle,brake,brake_direction,longitudinal_load_transfer_n,front_yaw_moment_nm,rear_yaw_moment_nm,downforce_n,abs_enabled,tc_enabled,abs_envelope,tc_envelope,"
+    private static final String HEADER = "tick,speed_kmh,velocity_long_mps,velocity_lat_mps,yaw_rate_radps,steer_input,steer_deg,throttle,brake,brake_direction,longitudinal_load_transfer_n,front_yaw_moment_nm,rear_yaw_moment_nm,downforce_n,abs_enabled,tc_enabled,abs_envelope,tc_envelope,preset,keyboard,grounded,pedal_throttle,pedal_brake,"
         + wheelHeader("fl") + ',' + wheelHeader("fr") + ',' + wheelHeader("rl") + ',' + wheelHeader("rr") + '\n';
 
     private final Path path;
@@ -31,6 +31,10 @@ final class PhysicsTelemetryLogger implements AutoCloseable {
 
     static PhysicsTelemetryLogger start(MinecraftServer server, UUID carId) throws IOException {
         Path directory = server.getWorldPath(LevelResource.ROOT).resolve("openwheelracing").resolve("physics-logs");
+        return start(directory, carId);
+    }
+
+    static PhysicsTelemetryLogger start(Path directory, UUID carId) throws IOException {
         Files.createDirectories(directory);
         String fileName = "car-physics-" + FILE_TIME.format(LocalDateTime.now()) + '-' + carId.toString().substring(0, 8) + ".csv";
         Path path = directory.resolve(fileName);
@@ -70,11 +74,16 @@ final class PhysicsTelemetryLogger implements AutoCloseable {
         append(cache, car.tcEnabled());
         append(cache, car.absEnvelope());
         append(cache, car.tcEnvelope());
+        cache.append(car.preset().name()).append(',');
+        append(cache, car.keyboard());
+        append(cache, car.grounded());
+        append(cache, car.pedalThrottle());
+        append(cache, car.pedalBrake());
         append(cache, fl);
         append(cache, fr);
         append(cache, rl);
-        appendLast(cache, rr);
-        cache.append('\n');
+        append(cache, rr);
+        cache.setCharAt(cache.length() - 1, '\n');
         samples++;
         if (cache.length() >= CACHE_FLUSH_CHARS) {
             flushCache(false);
@@ -104,7 +113,12 @@ final class PhysicsTelemetryLogger implements AutoCloseable {
     private static String wheelHeader(String wheel) {
         return wheel + "_load_n," + wheel + "_mu_long," + wheel + "_mu_lat," + wheel + "_long_limit_n," + wheel + "_lat_limit_n,"
             + wheel + "_raw_long_request_n," + wheel + "_assisted_long_request_n," + wheel + "_raw_lateral_state_n," + wheel + "_long_force_n," + wheel + "_lat_force_n," + wheel + "_demand," + wheel + "_slip_angle_deg,"
-            + wheel + "_angular_speed_radps," + wheel + "_surface_temp_c," + wheel + "_carcass_temp_c";
+            + wheel + "_angular_speed_radps," + wheel + "_surface_temp_c," + wheel + "_carcass_temp_c,"
+            + wheel + "_ambient_c," + wheel + "_long_scrub_work_w," + wheel + "_lat_scrub_work_w,"
+            + wheel + "_tread_scrub_heat_w," + wheel + "_rolling_heat_w," + wheel + "_flex_heat_w,"
+            + wheel + "_brake_heat_w," + wheel + "_tread_to_carcass_w,"
+            + wheel + "_tread_air_loss_w," + wheel + "_road_loss_w," + wheel + "_carcass_air_loss_w,"
+            + wheel + "_grain," + wheel + "_blister," + wheel + "_pickup";
     }
 
     private static void append(StringBuilder target, WheelSample wheel) {
@@ -123,24 +137,25 @@ final class PhysicsTelemetryLogger implements AutoCloseable {
         append(target, wheel.angularSpeed());
         append(target, wheel.surfaceTemperature());
         append(target, wheel.carcassTemperature());
-    }
-
-    private static void appendLast(StringBuilder target, WheelSample wheel) {
-        append(target, wheel.load());
-        append(target, wheel.muLong());
-        append(target, wheel.muLat());
-        append(target, wheel.longLimit());
-        append(target, wheel.latLimit());
-        append(target, wheel.rawLongRequest());
-        append(target, wheel.longRequest());
-        append(target, wheel.rawLateralState());
-        append(target, wheel.longForce());
-        append(target, wheel.latForce());
-        append(target, wheel.demand());
-        append(target, wheel.slipAngleDegrees());
-        append(target, wheel.angularSpeed());
-        append(target, wheel.surfaceTemperature());
-        target.append(Double.toString(wheel.carcassTemperature()));
+        ThermalSample heat = wheel.thermal();
+        if (heat == null) {
+            target.append("NaN,".repeat(14));
+        } else {
+            append(target, heat.ambient());
+            append(target, heat.longScrub());
+            append(target, heat.latScrub());
+            append(target, heat.treadScrubHeat());
+            append(target, heat.rollingHeat());
+            append(target, heat.flexHeat());
+            append(target, heat.brakeHeat());
+            append(target, heat.treadToCarcass());
+            append(target, heat.treadAirLoss());
+            append(target, heat.roadLoss());
+            append(target, heat.carcassAirLoss());
+            append(target, heat.grain());
+            append(target, heat.blister());
+            append(target, heat.pickup());
+        }
     }
 
     private static void append(StringBuilder target, double value) {
@@ -160,13 +175,18 @@ final class PhysicsTelemetryLogger implements AutoCloseable {
                      double brakeDirection, double longitudinalLoadTransfer,
                      double frontYawMoment, double rearYawMoment, double downforce,
                      boolean absEnabled, boolean tcEnabled,
-                     double absEnvelope, double tcEnvelope) {
+                     double absEnvelope, double tcEnvelope, VehiclePhysicsPreset preset,
+                     boolean keyboard, boolean grounded, double pedalThrottle, double pedalBrake) {
     }
 
     record WheelSample(double load, double muLong, double muLat, double longLimit, double latLimit,
                        double rawLongRequest, double longRequest, double rawLateralState,
                        double longForce, double latForce, double demand,
                        double slipAngleDegrees, double angularSpeed, double surfaceTemperature,
-                       double carcassTemperature) {
+                       double carcassTemperature, ThermalSample thermal) {
     }
+    record ThermalSample(double ambient, double longScrub, double latScrub, double treadScrubHeat,
+                         double rollingHeat, double flexHeat, double brakeHeat, double treadToCarcass,
+                         double treadAirLoss, double roadLoss, double carcassAirLoss,
+                         double grain, double blister, double pickup) {}
 }

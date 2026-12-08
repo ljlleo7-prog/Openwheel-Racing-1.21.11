@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "openwheelracing:track_light_projection",
+  "environment": "minecraft:default",
+  "structure": "openwheelracing:track_light_test",
+  "max_ticks": 1270,
+  "sky_access": true
+}

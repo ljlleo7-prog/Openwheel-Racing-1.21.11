@@ -53,6 +53,9 @@ public final class PerformanceRules {
             for (int i = 66; i < 70; i++) if (state[i] < 0 || state[i] > 100) return false;
         }
         if (state.length >= 80 && (state[78] < 0 || state[78] > 1 || state[79] < 0 || state[79] > 1)) return false;
+        for (int i = 80; i < state.length; i++) {
+            if (state[i] < 0.0 || state[i] > 1.0) return false;
+        }
         return true;
     }
 }

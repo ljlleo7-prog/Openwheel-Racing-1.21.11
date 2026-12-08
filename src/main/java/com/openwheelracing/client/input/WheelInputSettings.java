@@ -12,6 +12,8 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 
 public class WheelInputSettings {
+    public long localBrakeProfile;
+    public long localThrottleProfile;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String CONFIG_FILE = "openwheelracing-wheel.json";
     private static final int CURRENT_VERSION = 2;

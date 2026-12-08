@@ -5,13 +5,17 @@ import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.world.phys.Vec3;
 
 final class CarEngineSoundCluster {
-    private final CarEngineSoundInstance[] samples = new CarEngineSoundInstance[CarEngineSoundInstance.sampleCount()];
+    private static final int RETRY_INTERVAL_TICKS = 10;
+
+    private int ticksUntilRetry;
+    private final CarEngineSoundInstance[] samples;
     private OpenwheelCarEntity car;
     private Vec3 listenerPosition;
 
     private CarEngineSoundCluster(OpenwheelCarEntity car, Vec3 listenerPosition) {
         this.car = car;
         this.listenerPosition = listenerPosition;
+        samples = new CarEngineSoundInstance[CarEngineSoundInstance.sampleCount(car)];
         for (int i = 0; i < samples.length; i++) {
             samples[i] = CarEngineSoundInstance.rpmSample(car, listenerPosition, i);
         }
@@ -22,6 +26,7 @@ final class CarEngineSoundCluster {
         for (CarEngineSoundInstance sample : cluster.samples) {
             soundManager.play(sample);
         }
+        cluster.ticksUntilRetry = RETRY_INTERVAL_TICKS - 1;
         return cluster;
     }
 
@@ -40,11 +45,22 @@ final class CarEngineSoundCluster {
     }
 
     void update(SoundManager soundManager) {
+        boolean retry = ticksUntilRetry == 0;
+        ticksUntilRetry = retry ? RETRY_INTERVAL_TICKS - 1 : ticksUntilRetry - 1;
+        int available = 0;
         for (int i = 0; i < samples.length; i++) {
-            if (samples[i].isStopped()) {
-                samples[i] = CarEngineSoundInstance.rpmSample(car, listenerPosition, i);
-                soundManager.play(samples[i]);
+            CarEngineSoundInstance sample = samples[i];
+            if (retry && (sample.isStopped() || !soundManager.isActive(sample))) {
+                sample = CarEngineSoundInstance.rpmSample(car, listenerPosition, i);
+                samples[i] = sample;
+                soundManager.play(sample);
             }
+            if (!sample.isStopped() && soundManager.isActive(sample)) {
+                available |= 1 << i;
+            }
+        }
+        for (CarEngineSoundInstance sample : samples) {
+            sample.setAvailableSamples(available);
         }
     }
 

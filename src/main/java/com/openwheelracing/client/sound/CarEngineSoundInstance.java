@@ -28,21 +28,36 @@ final class CarEngineSoundInstance extends AbstractTickableSoundInstance {
     private static final float CLASSIC_CLUTCH_RPM_DROP = 12_000.0f;
     private static final float CLASSIC_LAUNCH_RPM = 4_000.0f;
     private static final int CLASSIC_CLUTCH_RELEASE_TICKS = 12;
+    private static final float[] F1_SAMPLE_RPMS = {5_250f, 7_425f, 9_970f, 11_360f};
     private static final Sample[] SAMPLES = {
-        new Sample(5_250f, OWRSoundEvents.CAR_ENGINE_RPM_5250),
-        new Sample(7_425f, OWRSoundEvents.CAR_ENGINE_RPM_7425),
-        new Sample(9_970f, OWRSoundEvents.CAR_ENGINE_RPM_9970),
-        new Sample(11_360f, OWRSoundEvents.CAR_ENGINE_RPM_11360)
+        new Sample(F1_SAMPLE_RPMS[0], OWRSoundEvents.CAR_ENGINE_RPM_5250),
+        new Sample(F1_SAMPLE_RPMS[1], OWRSoundEvents.CAR_ENGINE_RPM_7425),
+        new Sample(F1_SAMPLE_RPMS[2], OWRSoundEvents.CAR_ENGINE_RPM_9970),
+        new Sample(F1_SAMPLE_RPMS[3], OWRSoundEvents.CAR_ENGINE_RPM_11360)
     };
 
+    private static final float SAFETY_CAR_VOLUME_GAIN = (float) Math.pow(10.0, 2.0 / 20.0);
+    private static final float F1_VOLUME_GAIN = (float) Math.pow(10.0, -2.0 / 20.0);
+    private static final float MIN_ENGINE_GAIN = 0.65f;
+    private static final float POWER_GAIN_BLEND = 0.45f;
     private static final float SAMPLE_KEEPALIVE_GAIN = 0.015f;
 
+    private static final Sample[] SAFETY_CAR_SAMPLES = {
+        new Sample(1_750f, OWRSoundEvents.SAFETY_CAR_V8_LOW),
+        new Sample(5_570f, OWRSoundEvents.SAFETY_CAR_V8_HIGH)
+    };
+    // Both samples can play at their matching pitch throughout this overlap.
+    private static final float SAFETY_CAR_BLEND_START_RPM = 2_800f;
+    private static final float SAFETY_CAR_BLEND_END_RPM = 3_450f;
+
+    private int availableSamples;
     private final int sampleIndex;
     private final float sampleRpm;
     private OpenwheelCarEntity car;
     private Vec3 listenerPosition;
     private Vec3 previousSourcePosition;
     private float engineRpm;
+    private float engineGain;
     private int lastSynchronizedRpm;
     private float rpmVelocity;
     private int ticksSinceRpmSample = 1;
@@ -52,11 +67,12 @@ final class CarEngineSoundInstance extends AbstractTickableSoundInstance {
     private VehiclePhysicsPreset lastPreset;
 
     private CarEngineSoundInstance(OpenwheelCarEntity car, Vec3 listenerPosition, int sampleIndex) {
-        super(SAMPLES[sampleIndex].sound.get(), SoundSource.PLAYERS, RandomSource.create());
+        super(samplesFor(car)[sampleIndex].sound.get(), SoundSource.PLAYERS, RandomSource.create());
         this.car = car;
         this.listenerPosition = listenerPosition;
         this.sampleIndex = sampleIndex;
-        this.sampleRpm = SAMPLES[sampleIndex].rpm;
+        this.sampleRpm = samplesFor(car)[sampleIndex].rpm;
+        availableSamples = (1 << sampleCount(car)) - 1;
         looping = true;
         delay = 0;
         attenuation = Attenuation.LINEAR;
@@ -67,6 +83,7 @@ final class CarEngineSoundInstance extends AbstractTickableSoundInstance {
         z = car.getZ();
         previousSourcePosition = new Vec3(x, y, z);
         engineRpm = car.getRpm();
+        engineGain = powerGain(car.getEngineSoundPowerFraction());
         lastSynchronizedRpm = car.getRpm();
         lastGear = car.getGear();
         lastPreset = VehiclePhysicsPresetState.clientPreset();
@@ -76,8 +93,12 @@ final class CarEngineSoundInstance extends AbstractTickableSoundInstance {
         return new CarEngineSoundInstance(car, listenerPosition, sampleIndex);
     }
 
-    static int sampleCount() {
-        return SAMPLES.length;
+    static int sampleCount(OpenwheelCarEntity car) {
+        return samplesFor(car).length;
+    }
+
+    private static Sample[] samplesFor(OpenwheelCarEntity car) {
+        return car.isSafetyCar() ? SAFETY_CAR_SAMPLES : SAMPLES;
     }
 
     void replaceCar(OpenwheelCarEntity car) {
@@ -92,6 +113,7 @@ final class CarEngineSoundInstance extends AbstractTickableSoundInstance {
         z = car.getZ();
         previousSourcePosition = new Vec3(x, y, z);
         engineRpm = car.getRpm();
+        engineGain = powerGain(car.getEngineSoundPowerFraction());
         lastSynchronizedRpm = car.getRpm();
         rpmVelocity = 0.0f;
         ticksSinceRpmSample = 1;
@@ -99,6 +121,10 @@ final class CarEngineSoundInstance extends AbstractTickableSoundInstance {
         shiftCutTicks = 0;
         classicClutchReleaseTicks = 0;
         lastPreset = VehiclePhysicsPresetState.clientPreset();
+    }
+
+    void setAvailableSamples(int availableSamples) {
+        this.availableSamples = availableSamples;
     }
 
     void updateListener(Vec3 listenerPosition) {
@@ -134,7 +160,9 @@ final class CarEngineSoundInstance extends AbstractTickableSoundInstance {
         if (preset != lastPreset) {
             resetPrediction(gear, synchronizedRpm, preset);
         }
-        if (preset.isDynamic()) {
+        if (car.isSafetyCar() || preset == VehiclePhysicsPreset.ERA) {
+            trackSynchronizedRpm(gear, synchronizedRpm);
+        } else if (preset.isDynamic() || gear < 0) {
             updateDynamicRpm(gear, synchronizedRpm);
         } else {
             updateClassicRpm(gear, speedKmh);
@@ -142,16 +170,34 @@ final class CarEngineSoundInstance extends AbstractTickableSoundInstance {
 
         float distance = (float) listenerPosition.distanceTo(new Vec3(x, y, z));
         float shiftGain = shiftCutTicks > 0 ? 0.28f : 1.0f;
-        float baseVolume = baseVolume(speedKmh, engineRpm) * CarSoundPhysics.attenuation(distance) * shiftGain;
-        volume = baseVolume * crossfadeGain(engineRpm, sampleIndex);
-        pitch = CarSoundPhysics.doppler(samplePitch(engineRpm, sampleRpm), new Vec3(x, y, z), previousSourcePosition, listenerPosition);
+        engineGain = speedKmh <= 0.5f ? MIN_ENGINE_GAIN
+            : Mth.lerp(POWER_GAIN_BLEND, engineGain, powerGain(car.getEngineSoundPowerFraction()));
+        float baseVolume = baseVolume(speedKmh, engineRpm) * engineGain * CarSoundPhysics.attenuation(distance) * shiftGain;
+        float sampleGain;
+        float playbackPitch;
+        if (car.isSafetyCar()) {
+            float highGain = smoothstep(Mth.clamp((engineRpm - SAFETY_CAR_BLEND_START_RPM)
+                / (SAFETY_CAR_BLEND_END_RPM - SAFETY_CAR_BLEND_START_RPM), 0.0f, 1.0f));
+            sampleGain = Integer.bitCount(availableSamples) == 1 ? 1.0f
+                : Math.max(SAMPLE_KEEPALIVE_GAIN, sampleIndex == 0 ? 1.0f - highGain : highGain);
+            playbackPitch = Mth.clamp(engineRpm / sampleRpm, 0.5f, 2.0f);
+        } else {
+            sampleGain = Math.max(SAMPLE_KEEPALIVE_GAIN,
+                CarSoundPhysics.crossfadeGain(engineRpm, sampleIndex, availableSamples, F1_SAMPLE_RPMS));
+            playbackPitch = samplePitch(engineRpm, sampleRpm);
+        }
+        // Apply the gain to the previous audible level, including Minecraft's per-source cap.
+        float previousVolume = Math.min(1.0f, baseVolume * sampleGain);
+        float vehicleGain = car.isSafetyCar() ? SAFETY_CAR_VOLUME_GAIN : F1_VOLUME_GAIN;
+        volume = Math.min(1.0f, previousVolume * vehicleGain);
+        pitch = CarSoundPhysics.doppler(playbackPitch, new Vec3(x, y, z), previousSourcePosition, listenerPosition);
         if (shiftCutTicks > 0) {
             shiftCutTicks--;
         }
     }
 
     private void resetPrediction(int gear, int synchronizedRpm, VehiclePhysicsPreset preset) {
-        engineRpm = Mth.clamp(synchronizedRpm, IDLE_RPM, REDLINE_RPM);
+        engineRpm = Mth.clamp(synchronizedRpm, car.getIdleRpm(), car.getRedlineRpm());
         lastSynchronizedRpm = synchronizedRpm;
         rpmVelocity = 0.0f;
         ticksSinceRpmSample = 1;
@@ -159,6 +205,17 @@ final class CarEngineSoundInstance extends AbstractTickableSoundInstance {
         shiftCutTicks = 0;
         classicClutchReleaseTicks = 0;
         lastPreset = preset;
+    }
+
+    private void trackSynchronizedRpm(int gear, int synchronizedRpm) {
+        float targetRpm = Mth.clamp(synchronizedRpm, car.getIdleRpm(), car.getRedlineRpm());
+        if (gear != lastGear) {
+            shiftCutTicks = lastGear > 0 && gear > lastGear ? 1 : 0;
+            lastGear = gear;
+            engineRpm = targetRpm;
+        } else {
+            engineRpm = Mth.lerp(RPM_TRACKING_BLEND, engineRpm, targetRpm);
+        }
     }
 
     private void updateDynamicRpm(int gear, int synchronizedRpm) {
@@ -170,6 +227,8 @@ final class CarEngineSoundInstance extends AbstractTickableSoundInstance {
             lastSynchronizedRpm = synchronizedRpm;
             rpmVelocity = 0.0f;
             ticksSinceRpmSample = 1;
+        } else if (gear < 0) {
+            engineRpm = Mth.lerp(RPM_TRACKING_BLEND, engineRpm, Mth.clamp(synchronizedRpm, IDLE_RPM, REDLINE_RPM));
         } else {
             engineRpm = predictEngineRpm(synchronizedRpm);
         }
@@ -243,27 +302,14 @@ final class CarEngineSoundInstance extends AbstractTickableSoundInstance {
         return Mth.clamp(engineRpm, IDLE_RPM, REDLINE_RPM);
     }
 
+    private static float powerGain(float powerFraction) {
+        return Mth.lerp(Mth.clamp(powerFraction, 0.0f, 1.0f), MIN_ENGINE_GAIN, 1.0f);
+    }
+
     private static float baseVolume(float speedKmh, float rpm) {
         float rpmNorm = Mth.clamp((rpm - IDLE_RPM) / (REDLINE_RPM - IDLE_RPM), 0.0f, 1.0f);
         float speedBoost = Mth.clamp(speedKmh / 100.0f, 0.0f, 1.0f) * 0.02f;
-        float volumeMultiplier = 1.0f;
-        return (1.25f + rpmNorm * 0.04f + speedBoost) * volumeMultiplier;
-    }
-
-    private static float crossfadeGain(float rpm, int index) {
-        float gain = SAMPLE_KEEPALIVE_GAIN;
-        if (index == 0 && rpm <= SAMPLES[0].rpm) {
-            gain = 1.0f;
-        } else if (index == SAMPLES.length - 1 && rpm >= SAMPLES[SAMPLES.length - 1].rpm) {
-            gain = 1.0f;
-        } else if (index > 0 && rpm >= SAMPLES[index - 1].rpm && rpm <= SAMPLES[index].rpm) {
-            float t = smoothstep(Mth.clamp((rpm - SAMPLES[index - 1].rpm) / (SAMPLES[index].rpm - SAMPLES[index - 1].rpm), 0.0f, 1.0f));
-            gain = t;
-        } else if (index < SAMPLES.length - 1 && rpm >= SAMPLES[index].rpm && rpm <= SAMPLES[index + 1].rpm) {
-            float t = smoothstep(Mth.clamp((rpm - SAMPLES[index].rpm) / (SAMPLES[index + 1].rpm - SAMPLES[index].rpm), 0.0f, 1.0f));
-            gain = 1.0f - t;
-        }
-        return Math.max(SAMPLE_KEEPALIVE_GAIN, gain);
+        return 1.25f + rpmNorm * 0.04f + speedBoost;
     }
 
     private static float samplePitch(float rpm, float sampleRpm) {

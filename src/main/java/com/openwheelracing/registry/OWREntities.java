@@ -19,7 +19,7 @@ public final class OWREntities {
         () -> EntityType.Builder.of(OpenwheelCarEntity::new, MobCategory.MISC)
             .sized(1.4f, 1.05f)
             .clientTrackingRange(10)
-            .updateInterval(2)
+            .updateInterval(1)
             .build(ResourceKey.create(Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(OpenwheelRacing.MODID, "prototype_car")))
     );
 
@@ -27,7 +27,7 @@ public final class OWREntities {
         () -> EntityType.Builder.of(SafetyCarEntity::new, MobCategory.MISC)
             .sized(1.7f, 1.25f)
             .clientTrackingRange(10)
-            .updateInterval(2)
+            .updateInterval(1)
             .build(ResourceKey.create(Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(OpenwheelRacing.MODID, "safety_car")))
     );
 

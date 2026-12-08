@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:observer",
+    "minecraft:glass",
+    "minecraft:redstone"
+  ],
+  "result": {
+    "id": "openwheelracing:photogate"
+  }
+}

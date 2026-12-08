@@ -42,8 +42,11 @@ public final class LiveryWorkbenchExporter {
     public static void main(String[] args) throws Exception {
         ColoredObjModel model = loadModel();
         int count = model.faces.size();
+        IndependentLiveryAtlas independent = new IndependentLiveryAtlas(model.faces);
+        ByteBuffer legacyUvs = buffer(count * 8 * 4);
         ByteBuffer positions = buffer(count * 12 * 4);
         ByteBuffer normals = buffer(count * 3 * 4);
+        ByteBuffer vertexNormals = buffer(count * 12 * 4);
         ByteBuffer uvs = buffer(count * 8 * 4);
         ByteBuffer samples = buffer(count * 2 * 2);
         ByteBuffer panels = buffer(count * 2);
@@ -59,21 +62,23 @@ public final class LiveryWorkbenchExporter {
                 positions.putFloat(OpenwheelCarRenderer.modelZ(xyz[v * 3 + 2]));
             }
             normals.putFloat(face.nx()).putFloat(face.ny()).putFloat(face.nz());
-            for (float value : OpenwheelCarRenderer.bakePictureUvs(face)) uvs.putFloat(value);
+            for (float normal : face.vertexNormals()) vertexNormals.putFloat(normal);
+            for (float value : OpenwheelCarRenderer.bakePictureUvs(face)) legacyUvs.putFloat(value);
+            int faceIndex = uvs.position() / 32;
+            for (float value : independent.uvs(faceIndex, face.vertexCount())) uvs.putFloat(value);
             boolean canPaint = OpenwheelCarRenderer.isLiveryPaintable(face);
             paintable.put((byte) (canPaint ? 1 : 0));
-            int[] sample = canPaint ? OpenwheelCarRenderer.legacySamplePixel(face) : new int[] {0, 0};
+            IndependentLiveryAtlas.Cell cell = independent.cell(faceIndex);
+            float[] faceUv = independent.uvs(faceIndex, face.vertexCount());
+            int[] sample = canPaint ? new int[] {
+                (int) ((faceUv[0] + faceUv[2] + faceUv[4]) / 3 * IndependentLiveryAtlas.SIZE),
+                (int) ((faceUv[1] + faceUv[3] + faceUv[5]) / 3 * IndependentLiveryAtlas.SIZE)} : new int[] {0, 0};
             samples.putShort((short) sample[0]).putShort((short) sample[1]);
             int panel = -1;
             if (canPaint) {
-                String key = face.group() + ':' + face.liveryRegionX() + ':' + face.liveryRegionY() + ':'
-                    + face.liveryRegionWidth() + ':' + face.liveryRegionHeight();
-                if (!panelIndices.containsKey(key)) {
-                    panelIndices.put(key, panelIndices.size());
-                    regions.add(Map.of("name", face.group(), "x", face.liveryRegionX(), "y", face.liveryRegionY(),
-                        "width", face.liveryRegionWidth(), "height", face.liveryRegionHeight()));
-                }
-                panel = panelIndices.get(key);
+                panel = regions.size();
+                regions.add(Map.of("name", face.group() + " / face " + faceIndex, "group", face.group(),
+                    "x", cell.x() + 1, "y", cell.y() + 1, "width", cell.size() - 2, "height", cell.size() - 2));
             }
             panels.putShort((short) panel);
         }
@@ -93,12 +98,14 @@ public final class LiveryWorkbenchExporter {
             palettes.add(Map.of("name", names.get(i), "body", palette.body(), "colors", encode(fallback)));
         }
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("version", 1);
-        result.put("size", 512);
+        result.put("version", 2);
+        result.put("size", IndependentLiveryAtlas.SIZE);
         result.put("faceCount", count);
         result.put("positions", encode(positions));
         result.put("normals", encode(normals));
+        result.put("vertexNormals", encode(vertexNormals));
         result.put("uvs", encode(uvs));
+        result.put("legacyUvs", encode(legacyUvs));
         result.put("samples", encode(samples));
         result.put("panels", encode(panels));
         result.put("paintable", encode(paintable));
@@ -111,6 +118,7 @@ public final class LiveryWorkbenchExporter {
                 "src/main/java/com/openwheelracing/client/render/ColoredObjModel.java",
                 "src/main/java/com/openwheelracing/client/render/OpenwheelCarRenderer.java",
                 "src/main/java/com/openwheelracing/client/livery/ClientLiveryTextures.java",
+                "src/main/java/com/openwheelracing/client/livery/IndependentLiveryAtlas.java",
                 "src/main/java/com/openwheelracing/client/livery/PictureLivery.java",
                 "src/main/java/com/openwheelracing/content/car/CarLivery.java",
                 "src/main/java/com/openwheelracing/content/car/CarLiveryColors.java")) {

@@ -1,7 +1,7 @@
 package com.openwheelracing.client.sound;
 
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
-import com.openwheelracing.content.entity.VehiclePhysicsPresetState;
+import com.openwheelracing.content.entity.VehiclePhysics;
 import com.openwheelracing.registry.OWRSoundEvents;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.sounds.SoundSource;
@@ -24,7 +24,7 @@ final class CarTyreSoundInstance extends AbstractTickableSoundInstance {
         delay = 0;
         attenuation = Attenuation.LINEAR;
         volume = 0.0f;
-        pitch = 1.4f;
+        pitch = 1.0f;
         Vec3 position = car.getWheelSoundPosition(wheel.sideOffset, wheel.lengthOffset);
         x = position.x;
         y = position.y;
@@ -90,20 +90,22 @@ final class CarTyreSoundInstance extends AbstractTickableSoundInstance {
         z = position.z;
 
         float slip = car.getTyreSlipIntensity();
-        float speed = Mth.clamp(car.getSpeedKmh() / 45.0f, 0.0f, 1.0f);
+        float speedKmh = car.getSpeedKmh();
+        float speed = Mth.clamp(speedKmh / 45.0f, 0.0f, 1.0f);
         float distance = (float) listenerPosition.distanceTo(position);
-        if (!VehiclePhysicsPresetState.clientPreset().isDynamic()) {
-            volume = slip <= 0.03f ? 0.0f : wheel.volumeMultiplier * Mth.clamp((slip - 0.03f) / 0.97f, 0.0f, 1.0f) * (0.25f + speed * 0.75f) * CarSoundPhysics.attenuation(distance);
-            pitch = CarSoundPhysics.doppler(Mth.clamp(1.55f + slip * 0.65f + wheel.pitchOffset, 1.3f, 2.0f), position, previousSourcePosition, listenerPosition);
-            return;
-        }
         float kineticScrubSpeed = Math.max(0.0f,
-            wheel.scrubSpeed(car) - (float) com.openwheelracing.content.entity.VehiclePhysics.KINETIC_SCRUB_SPEED_THRESHOLD);
+            wheel.scrubSpeed(car) - (float) VehiclePhysics.KINETIC_SCRUB_SPEED_THRESHOLD);
         float scrub = Mth.clamp(kineticScrubSpeed / 18.0f, 0.0f, 1.0f);
-        float audibleSlip = Math.max(slip, scrub);
-        float soundSpeed = Math.max(speed, scrub);
-        volume = audibleSlip <= 0.03f ? 0.0f : wheel.volumeMultiplier * Mth.clamp((audibleSlip - 0.03f) / 0.97f, 0.0f, 1.0f) * (0.25f + soundSpeed * 0.75f) * CarSoundPhysics.attenuation(distance);
-        pitch = CarSoundPhysics.doppler(Mth.clamp(1.35f + audibleSlip * 0.65f + wheel.pitchOffset, 1.3f, 2.0f), position, previousSourcePosition, listenerPosition);
+        float audibleSlip = Mth.clamp((Math.max(slip, scrub) - 0.03f) / 0.97f, 0.0f, 1.0f);
+        float corneringVolume = 0.65f * audibleSlip * (0.25f + 0.75f * Math.max(speed, scrub));
+
+        // A locked wheel still scrubs hard at speeds where the aggregate slip mix is quiet.
+        float scrubFraction = kineticScrubSpeed / Math.max(2.0f, speedKmh / 3.6f);
+        float heavyScrub = Mth.clamp((scrubFraction - 0.25f) / 0.60f, 0.0f, 1.0f);
+        float scrubVolume = 0.85f * heavyScrub * Mth.clamp(kineticScrubSpeed / 4.0f, 0.0f, 1.0f);
+        volume = wheel.volumeMultiplier * Math.max(corneringVolume, scrubVolume) * CarSoundPhysics.attenuation(distance);
+        float tyrePitch = 0.94f + 0.12f * speed + 0.08f * audibleSlip + wheel.pitchOffset;
+        pitch = CarSoundPhysics.doppler(tyrePitch, position, previousSourcePosition, listenerPosition);
     }
 
     private enum Wheel {

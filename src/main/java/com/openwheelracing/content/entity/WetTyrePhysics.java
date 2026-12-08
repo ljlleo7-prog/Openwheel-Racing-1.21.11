@@ -83,6 +83,25 @@ public final class WetTyrePhysics {
         return WATER_SCRUB_HEAT[clampLevel(moistureLevel)];
     }
 
+    static double eraScrubHeatMultiplier(int moistureLevel) {
+        return switch (clampLevel(moistureLevel)) {
+            case 1 -> 0.88;
+            case 2 -> 0.72;
+            case 3 -> 0.56;
+            default -> 1.0;
+        };
+    }
+
+    static double eraWaterHeatLoss(int moistureLevel, double tread, double ambient, double contactSpeed) {
+        double conductance = switch (clampLevel(moistureLevel)) {
+            case 1 -> 8.0;
+            case 2 -> 18.0;
+            case 3 -> 30.0;
+            default -> 0.0;
+        };
+        return conductance * clamp(contactSpeed / 22.0, 0.0, 1.0) * (tread - ambient);
+    }
+
     public static double scrubWearMultiplier(TyreType type, TrackMoisture moisture) {
         return scrubWearMultiplier(type, moisture.level());
     }

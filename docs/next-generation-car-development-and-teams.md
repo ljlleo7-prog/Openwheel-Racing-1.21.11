@@ -72,13 +72,30 @@ Start with aero and chassis. Add powertrain development after these deliver a co
 
 Do not offer development choices whose downside has no implemented simulation. Do not introduce random failures or hidden grip bonuses. Geometry changes, suspension development, and visual body variants need separate physics/art scope before inclusion.
 
+### Research tree
+
+Each team chooses research nodes from a problem-solving tree. Nodes have prerequisites, a focus area such as aero balance or chassis mass, a development-point cost, and a development duration. Available nodes show their engineering objective, cost, duration, and any estimated effect ranges the team has. Engineers choose which branches to pursue and may return to another available branch after pursuing a dead end. The website persists progress and uses elapsed time so research can advance while Minecraft is paused or offline.
+
+Completing research can produce a useful prototype, a tradeoff, a regression in overall performance, or a dead end with no further development in that branch. Some paths can start with unfavorable results and lead to substantial gains in later nodes. Early observations describe the current prototype. Future branches can remain uncertain until the team investigates them. The point economy, timing, visibility of prerequisites and future nodes, and whether multiple nodes can run concurrently remain design decisions.
+
+### Effect estimates and test feedback
+
+Research effects are presented as approximate ranges for individual characteristics. Use them to guide test objectives and driver feedback. A single overall performance score would hide effects that depend on track, setup, and driving conditions. Drivers can attach feedback and telemetry to a tested revision. Authorized team developers can manually narrow their working ranges based on what they infer from that evidence. Store the previous estimate, author, and rationale so the team can revisit a mistaken inference. A narrower range is still a team estimate. Driver feedback alone never automatically narrows the team's working estimates. Verification tools can produce more precise evidence within their test scope. The system provides no exact underlying value or confirmation that a team's manual estimate is correct.
+
+### Verification tools
+
+| Tool | Evidence it provides | Limits |
+| --- | --- | --- |
+| Engine test rig | Narrows estimates for engine parameters over the tested RPM and load range. For example, a controlled sweep can refine estimates of the torque curve. | Results cover the conditions and parameters the rig tests. |
+| Aero CFD | Improves precision by reducing uncertainty in the simulation's estimates for the modeled conditions. | A tighter estimate can still be biased by the model or its assumptions. |
+| Wind tunnel | Improves accuracy by checking simulated aero estimates against controlled physical measurements and revealing systematic differences. | The correction is supported by the configurations and conditions the tunnel actually tested. |
+| Road and track driving | Narrows estimates for behavior the driver exercised and the run can distinguish. Use telemetry and driver feedback to identify the relevant speed, load, setup, and conditions. | A hard push through Monaco's low-speed corners can inform low-speed behavior while high-speed cornering performance remains uncertain. |
+
+Attach verification evidence to the exact part revision and record the configuration and conditions it covers. For on-track evidence, also record the fitted configuration, tyres, surface, and driver inputs so engineers can assess whether a result isolates the effect they were investigating. Keep uncertainty in untested ranges. When results disagree, show the evidence and its scope so engineers can revise their working estimates. Verification updates what the team knows about a revision. The fitted part keeps its registered physics parameters.
+
 ### Designs and revisions
 
-Each family has a small set of readable engineering axes with a bounded allocation budget. Players can build different competitive packages within the same class. Progression expands the available allocation budget modestly and unlocks alternatives; it must have a finite class ceiling.
-
-A design is an immutable revision with its authoring constructor, compatible car platform, rules version, engineering allocations, derived physical values, material recipe, and validation state. Editing creates a new revision. Manufacturing produces parts referencing that revision and carrying their own condition. A complete car records exactly which revisions are fitted.
-
-The first release uses deterministic outcomes: the same inputs produce the same design. Material cost and active project time constrain iteration. Track validation confirms completion and provides evidence about performance; it does not award unlimited power for repeating laps.
+A prototype or production design is an immutable revision with a constructor, compatible platform, rules version, and effective physical parameters. The simulation needs concrete parameters for reproducible driving behavior. Keep those values in the shared revision record used by the mod, with the team-facing R&D view exposing ranges and observations. Editing an estimate changes only the team's research notes. Developing a physically different prototype creates a new revision. Manufactured parts reference their exact revision and retain their own condition. A complete car records which parts and revisions are fitted.
 
 ### Project lifecycle
 
@@ -121,7 +138,7 @@ Events explicitly select a technical mode:
 
 Persist the selected mode, regulation revision, and adjustments. Existing BoP behavior must be audited before integration so development and BoP are each applied exactly once. Never silently rebalance a development event using lap time.
 
-Registration records entry UUID, driver/AI identity, optional team UUID, car UUID, hardware revisions, and compliance result. Freeze these references at the configured registration/parc-ferme boundary. Repairs with equivalent revisions may be allowed; performance revisions require the configured exception workflow. Team or livery changes never rewrite past results.
+Registration binds the entry, driver or AI, and optional team to a nominated Car ID. Inspections and seals record the installed Part IDs and revisions. Officials configure which checks are off, reported, or blocking and can authorize service or substitutions. Packing the car preserves its registered identity and event status. Team or livery changes never rewrite past results. [Car registry and parc fermé proposal](car-registry-and-parc-ferme.md)
 
 Team entry limits are event settings; two cars is a suggested preset, not a universal rule. Constructor scoring uses official results and an explicit event scoring policy, including the number of scoring entries. Reopened results create a new standings revision rather than double-counting points.
 
@@ -129,9 +146,11 @@ Team terminals expose only authorized team-car telemetry plus public classificat
 
 ## User interface
 
-The team terminal has Overview, Members, Garage, Development, Testing, and Race Entries views. Overview shows assignments and pending work. Development shows cost, time, physical effects, tradeoffs, and current versus proposed revision. Testing displays comparable runs and explains invalid evidence. Garage lists fitted parts, condition, spare availability, and compliance.
+The monitor website is the primary interface for part specifications and team R&D, including while Minecraft is paused or offline. The mod uses the same published revisions for car physics after sync. The in-game workstation performs physical inventory changes. [Shared part records and physics registration](car-registry-and-parc-ferme.md#website-availability-and-shared-records)
 
-Reuse assembly and replacement station interactions for physical manufacture and installation. A terminal selects and explains work, while the workstation holds materials and performs it. Every destructive action identifies the exact car, part, or project affected. Permission failures explain the required role.
+The monitor website has Overview, Members, Garage, Development, Testing, and Race Entries views. Overview shows assignments and pending work. Development shows cost, time, physical effects, tradeoffs, and current versus proposed revision. Testing displays comparable runs and explains invalid evidence. Garage lists fitted parts, condition, spare availability, and compliance.
+
+Use the website to configure team-bound assembly, replacement, setup, and livery stations and to design Car 1 and Car 2 liveries independently. The website manages virtual team stock while Minecraft is offline. The in-game vault and stations request checkout and return from the same shared database. Workstations carry out manufacturing, service, setup, and livery application. The assembly station issues race cars from verified hardware. [Team manufacturing and race car issuance](car-registry-and-parc-ferme.md#race-car-issuance-and-team-manufacturing) Every destructive action identifies the exact car, part, or project affected. Permission failures explain the required role.
 
 Follow the repository's one-blur-pass screen rule when moving between terminal and station screens. Add English and Chinese localization together.
 

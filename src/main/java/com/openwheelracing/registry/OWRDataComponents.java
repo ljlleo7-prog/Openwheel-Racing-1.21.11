@@ -6,6 +6,8 @@ import com.openwheelracing.content.car.CarLiveryColors;
 import com.openwheelracing.content.car.CarLiveryTexture;
 import com.openwheelracing.content.car.PrototypeCarSetup;
 import com.mojang.serialization.Codec;
+import java.util.UUID;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.component.DataComponentType;
 import net.neoforged.bus.api.IEventBus;
@@ -14,6 +16,12 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 
 public final class OWRDataComponents {
     public static final DeferredRegister<DataComponentType<?>> DATA_COMPONENTS = DeferredRegister.create(Registries.DATA_COMPONENT_TYPE, OpenwheelRacing.MODID);
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> CAR_REGISTRY_ID = DATA_COMPONENTS.register("car_registry_id",
+        () -> DataComponentType.<UUID>builder().persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC).build());
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> PART_REGISTRY_ID = DATA_COMPONENTS.register("part_registry_id",
+        () -> DataComponentType.<UUID>builder().persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC).build());
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<PrototypeCarSetup>> CAR_SETUP = DATA_COMPONENTS.register("car_setup",
         () -> DataComponentType.<PrototypeCarSetup>builder()

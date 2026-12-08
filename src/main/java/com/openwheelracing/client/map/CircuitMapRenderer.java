@@ -239,7 +239,15 @@ public final class CircuitMapRenderer {
     }
 
     private static void drawCar(GuiGraphics graphics, Projection projection, TeamCarRow car, int color) {
-        drawMarker(graphics, projection.screenX(car.x()), projection.screenY(car.z()), car.headingDegrees(), color, car.onMap());
+        int x = projection.screenX(car.x());
+        int y = projection.screenY(car.z());
+        if (car.safetyCar()) {
+            graphics.fill(x - 8, y - 6, x + 8, y + 6, 0xFF101418);
+            graphics.fill(x - 7, y - 5, x + 7, y + 5, 0xFFFFD866);
+            graphics.drawCenteredString(Minecraft.getInstance().font, "SC", x, y - 4, 0xFF101418);
+            return;
+        }
+        drawMarker(graphics, x, y, car.headingDegrees(), color, car.onMap());
     }
 
     private static void drawMarker(GuiGraphics graphics, int x, int y, float headingDegrees, int color, boolean filled) {

@@ -1,22 +1,24 @@
 package com.openwheelracing.content.entity;
 
 import com.openwheelracing.content.car.PrototypeCarSetup;
+import com.openwheelracing.content.car.TyreType;
 import com.openwheelracing.content.item.SafetyCarItem;
 import com.openwheelracing.registry.OWRItems;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 public class SafetyCarEntity extends OpenwheelCarEntity {
     public static final PrototypeCarSetup SAFETY_CAR_SETUP = new PrototypeCarSetup(2, 4, 3, 1);
     private static final VehicleProfile SAFETY_CAR_PROFILE = new VehicleProfile(
-        1_615.0, 2.63, 1.68, 0.47, 2_500.0, 0.72, 2.20, 0.47, 537_000.0, 0.0,
-        32_000.0, 0.60, 1.85, 1.95, 205_000.0, 215_000.0, 230_000.0, 280_000.0,
-        Math.toRadians(42.0), Math.toRadians(6.0), 1.0, 0.55, 850.0, 3200.0, 7200.0, 7800.0,
-        360.0, new double[] {850.0, 1500.0, 2000.0, 3000.0, 4500.0, 6000.0, 6700.0, 7200.0},
-        new double[] {0.07, 0.23, 0.42, 0.62, 0.82, 0.93, 1.00, 0.90},
-        55.0, new double[] {0.0, 82.0, 120.0, 165.0, 215.0, 265.0, 305.0, 325.0},
-        1.28, OWRItems.SAFETY_CAR_SPAWN
+        1_630.0, 2.63, 1.68, 0.47, 2_250.0, 0.72, 0.43, 0.52, 430_000.0, 0.0,
+        34_000.0, 0.58, 1.24, 1.45, 250_000.0, 220_000.0, 230_000.0, 280_000.0,
+        Math.toRadians(38.0), Math.toRadians(4.0), 1.0 / SAFETY_CAR_SETUP.powerMultiplier(), 0.55, 850.0, 3900.0, 7200.0, 7800.0,
+        360.0, new double[] {850.0, 1500.0, 2100.0, 3000.0, 4500.0, 5500.0, 6250.0, 7200.0},
+        new double[] {0.06, 0.21, 0.36, 0.51, 0.77, 0.94, 1.00, 0.90},
+        55.0, new double[] {0.0, 75.0, 112.0, 154.0, 200.0, 245.0, 285.0, 318.0},
+        1.75, OWRItems.SAFETY_CAR_SPAWN
     );
 
     public SafetyCarEntity(EntityType<? extends SafetyCarEntity> entityType, Level level) {
@@ -26,6 +28,16 @@ public class SafetyCarEntity extends OpenwheelCarEntity {
         setTyreWearPercentAndSync(0.0f);
         setAbsEnabled(true);
         setTractionControlEnabled(true);
+    }
+
+    @Override
+    protected Vec3 seatOffset() {
+        return super.seatOffset().add(0.0, 0.14, 0.0);
+    }
+
+    @Override
+    protected TyreType normalizeTyreType(TyreType type) {
+        return TyreType.WET;
     }
 
     @Override

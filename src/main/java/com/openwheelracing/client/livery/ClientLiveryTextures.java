@@ -47,6 +47,7 @@ public final class ClientLiveryTextures {
         if (cached != null) {
             return Optional.of(cached);
         }
+        if (SyncedLiveryLoader.isPending(id)) return Optional.empty();
         Minecraft minecraft = Minecraft.getInstance();
         Path file = file(minecraft, id);
         if (!Files.isRegularFile(file)) {
@@ -55,7 +56,7 @@ public final class ClientLiveryTextures {
         }
         try (InputStream input = Files.newInputStream(file)) {
             NativeImage image = NativeImage.read(input);
-            if (image.getWidth() != SIZE || image.getHeight() != SIZE) {
+            if (image.getWidth() != new CarLiveryTexture(id).atlasSize() || image.getHeight() != new CarLiveryTexture(id).atlasSize()) {
                 image.close();
                 return Optional.empty();
             }
@@ -91,6 +92,7 @@ public final class ClientLiveryTextures {
         if (cached != null) {
             return cached;
         }
+        if (SyncedLiveryLoader.isPending(id)) return null;
         if (MISSING.contains(id)) {
             return null;
         }
@@ -148,6 +150,21 @@ public final class ClientLiveryTextures {
         return result;
     }
 
+    public static NativeImage independentTemplate(Minecraft minecraft, CarLiveryColors colors) {
+        ColoredObjModel model = ColoredObjModel.load(minecraft.getResourceManager(),
+            Identifier.fromNamespaceAndPath(OpenwheelRacing.MODID, "objmodels/f1_car_2026.obj"));
+        IndependentLiveryAtlas atlas = new IndependentLiveryAtlas(model.faces);
+        NativeImage image = new NativeImage(IndependentLiveryAtlas.SIZE, IndependentLiveryAtlas.SIZE, true);
+        image.fillRect(0, 0, image.getWidth(), image.getHeight(), 0);
+        for (int i = 0; i < model.faces.size(); i++) {
+            var cell = atlas.cell(i);
+            if (cell != null) image.fillRect(cell.x() + 1, cell.y() + 1, cell.size() - 2, cell.size() - 2,
+                OpenwheelCarRenderer.liveryColor(model.faces.get(i), colors, null));
+        }
+        image.setPixel(0, 0, 0xFFFFFFFF);
+        return image;
+    }
+
     public static CarLiveryTexture saveNew(Minecraft minecraft, NativeImage image) throws IOException {
         String id = "livery_" + java.util.UUID.randomUUID().toString();
         save(minecraft, id, image);
@@ -161,19 +178,8 @@ public final class ClientLiveryTextures {
         register(minecraft, safe, copy(image));
     }
 
-    public static void saveSynced(Minecraft minecraft, String id, byte[] pngBytes) throws IOException {
-        String safe = CarLiveryTexture.sanitize(id);
-        if (safe.isEmpty() || pngBytes.length == 0) {
-            return;
-        }
-        NativeImage image = NativeImage.read(pngBytes);
-        if (image.getWidth() != SIZE || image.getHeight() != SIZE) {
-            image.close();
-            return;
-        }
-        Files.createDirectories(directory(minecraft));
-        Files.write(file(minecraft, safe), pngBytes);
-        register(minecraft, safe, image);
+    public static void receiveSynced(Minecraft minecraft, String id, byte[] pngBytes) {
+        SyncedLiveryLoader.enqueue(minecraft, id, pngBytes);
     }
 
     public static byte[] readPngBytes(Minecraft minecraft, String id) throws IOException {
@@ -186,22 +192,24 @@ public final class ClientLiveryTextures {
 
     public static Identifier register(Minecraft minecraft, String id, NativeImage image) {
         String safe = CarLiveryTexture.sanitize(id);
+        SyncedLiveryLoader.invalidate(safe);
         if (new CarLiveryTexture(safe).isPicture()) {
             normalizePicture(image);
         }
+        return registerPrepared(minecraft, safe, image);
+    }
+
+    static Identifier registerPrepared(Minecraft minecraft, String safe, NativeImage image) {
         MISSING.remove(safe);
         Identifier location = Identifier.fromNamespaceAndPath(OpenwheelRacing.MODID, "dynamic/livery/" + safe);
         Identifier old = LOCATIONS.put(safe, location);
         if (old != null) {
             minecraft.getTextureManager().release(old);
         }
-        NativeImage oldImage = IMAGES.put(safe, image);
-        if (oldImage != null) {
-            oldImage.close();
-        }
+        // DynamicTexture owns the NativeImage and uploads it in its constructor.
         DynamicTexture texture = new DynamicTexture(() -> "openwheelracing-livery-" + safe, image);
         minecraft.getTextureManager().register(location, texture);
-        texture.upload();
+        IMAGES.put(safe, image);
         return location;
     }
 
@@ -222,7 +230,7 @@ public final class ClientLiveryTextures {
         }
         try (InputStream input = Files.newInputStream(file)) {
             NativeImage image = NativeImage.read(input);
-            if (image.getWidth() == SIZE && image.getHeight() == SIZE) {
+            if (image.getWidth() == new CarLiveryTexture(id).atlasSize() && image.getHeight() == new CarLiveryTexture(id).atlasSize()) {
                 return image;
             }
             image.close();

@@ -5,7 +5,8 @@ public enum RaceFlagMode {
     YELLOW("yellow"),
     RED("red"),
     SAFETY_CAR("safety_car"),
-    VIRTUAL_SAFETY_CAR("virtual_safety_car");
+    VIRTUAL_SAFETY_CAR("virtual_safety_car"),
+    CHECKERED("checkered");
 
     public static final RaceFlagMode DEFAULT = GREEN;
 

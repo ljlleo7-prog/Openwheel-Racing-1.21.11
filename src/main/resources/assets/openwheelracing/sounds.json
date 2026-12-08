@@ -1,22 +1,24 @@
 {
   "car.engine.rpm.5250": {
-    "sounds": [{ "name": "openwheelracing:car_engine_rpm_5250", "stream": true }]
+    "sounds": [{ "name": "openwheelracing:car_engine_rpm_5250", "preload": true }]
   },
   "car.engine.rpm.7425": {
-    "sounds": [{ "name": "openwheelracing:car_engine_rpm_7425", "stream": true }]
+    "sounds": [{ "name": "openwheelracing:car_engine_rpm_7425", "preload": true }]
   },
   "car.engine.rpm.9970": {
-    "sounds": [{ "name": "openwheelracing:car_engine_rpm_9970", "stream": true }]
+    "sounds": [{ "name": "openwheelracing:car_engine_rpm_9970", "preload": true }]
   },
   "car.engine.rpm.11360": {
-    "sounds": [{ "name": "openwheelracing:car_engine_rpm_11360", "stream": true }]
+    "sounds": [{ "name": "openwheelracing:car_engine_rpm_11360", "preload": true }]
+  },
+  "car.safety_engine.low": {
+    "sounds": [{ "name": "openwheelracing:safety_car_v8_low", "preload": true }]
+  },
+  "car.safety_engine.high": {
+    "sounds": [{ "name": "openwheelracing:safety_car_v8_high", "preload": true }]
   },
   "car.tyre_squeal": {
-    "sounds": [
-      { "name": "minecraft:block/grindstone/grindstone1", "stream": true, "pitch": 1.8 },
-      { "name": "minecraft:block/grindstone/grindstone2", "stream": true, "pitch": 1.9 },
-      { "name": "minecraft:block/grindstone/grindstone3", "stream": true, "pitch": 2.0 }
-    ]
+    "sounds": [{ "name": "openwheelracing:car_tyre_squeal" }]
   },
   "car.drs_beep": {
     "sounds": [{ "name": "openwheelracing:car_drs_beep" }]

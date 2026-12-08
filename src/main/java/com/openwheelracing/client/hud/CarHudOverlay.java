@@ -5,14 +5,17 @@ import com.openwheelracing.client.map.CircuitMapRenderer;
 import com.openwheelracing.client.map.ClientTrackMapCache;
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
 import com.openwheelracing.content.entity.VehiclePhysics;
+import com.openwheelracing.content.entity.EraSlickCompound;
 import com.openwheelracing.content.entity.VehiclePhysicsPresetState;
 import com.openwheelracing.content.race.OWRLapRecords;
 import com.openwheelracing.content.race.RaceFlagMode;
+import com.openwheelracing.content.race.RaceSignal;
 import com.openwheelracing.content.race.timing.RaceGap;
 import com.openwheelracing.content.race.timing.RaceProgressConfidence;
 import com.openwheelracing.content.race.timing.RaceTimingRow;
 import com.openwheelracing.content.track.TrackMapSnapshot;
 import java.util.List;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -22,13 +25,27 @@ import net.minecraft.network.chat.Component;
 public final class CarHudOverlay {
     private static final int PRIMARY_WIDTH = 236;
     private static final int PRIMARY_HEIGHT = 76;
+    private static final long COCKPIT_FEEDBACK_DURATION_NANOS = 3_000_000_000L;
     private static final int SHIFT_LIGHT_COUNT = 15;
     private static final int SHIFT_LIGHT_GROUP_SIZE = 5;
+    private static CockpitFeedback cockpitFeedback;
     private static int lastTemperatureCarId = -1;
     private static float displayedTyreTemperatureC = Float.NaN;
 
     private CarHudOverlay() {
     }
+
+    public static boolean showCockpitFeedback(Component message) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!WheelInputSettings.get().showDrivingHud || minecraft.options.hideGui
+                || minecraft.player == null || !(minecraft.player.getVehicle() instanceof OpenwheelCarEntity car)) {
+            return false;
+        }
+        cockpitFeedback = new CockpitFeedback(car.getId(), message.copy().withStyle(ChatFormatting.BOLD), System.nanoTime());
+        return true;
+    }
+
+    private record CockpitFeedback(int carId, Component message, long shownAt) {}
 
     public static void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
         Minecraft minecraft = Minecraft.getInstance();
@@ -37,6 +54,7 @@ public final class CarHudOverlay {
         }
 
         RewindNotification.render(graphics);
+        renderDriverFlagMarker(graphics);
         Font font = minecraft.font;
         WheelInputSettings settings = WheelInputSettings.get();
         OpenwheelCarEntity car = minecraft.player.getVehicle() instanceof OpenwheelCarEntity vehicle ? vehicle : null;
@@ -121,6 +139,20 @@ public final class CarHudOverlay {
         };
     }
 
+    private static void renderDriverFlagMarker(GuiGraphics graphics) {
+        RaceSignal signal = RaceFlagClient.getDriverSignal();
+        if (signal != RaceSignal.WARNING && signal != RaceSignal.BLUE) return;
+        int x = graphics.guiWidth() / 2 + 21;
+        int y = 55;
+        graphics.fill(x - 1, y - 1, x + 19, y + 13, 0xFF657583);
+        graphics.fill(x, y, x + 18, y + 12, signal == RaceSignal.BLUE ? 0xFF2574D8 : 0xFFF4F7FA);
+        if (signal == RaceSignal.WARNING) {
+            for (int row = 0; row < 12; row++) {
+                graphics.fill(x, y + row, x + 18 - row * 18 / 12, y + row + 1, 0xFF101418);
+            }
+        }
+    }
+
     private static void renderGlobalFlagMarker(GuiGraphics graphics) {
         RaceFlagMode flag = RaceFlagClient.getGlobalFlag();
         if (flag == RaceFlagMode.GREEN) {
@@ -130,7 +162,16 @@ public final class CarHudOverlay {
         int y = 51;
         int color = flagColor(flag);
         graphics.fill(x + 5, y + 4, x + 22, y + 11, color);
-        graphics.fill(x + 22, y + 4, x + 24, y + 15, 0xFFE8E8E8);
+        if (flag == RaceFlagMode.CHECKERED) {
+            graphics.fill(x + 5, y + 4, x + 23, y + 13, 0xFFF4F7FA);
+            for (int row = 0; row < 3; row++) {
+                for (int col = row % 2; col < 6; col += 2) {
+                    int left = x + 5 + col * 3, top = y + 4 + row * 3;
+                    graphics.fill(left, top, left + 3, top + 3, 0xFF101418);
+                }
+            }
+        }
+        graphics.fill(x + 23, y + 4, x + 25, y + 15, 0xFFE8E8E8);
         if (flag == RaceFlagMode.SAFETY_CAR || flag == RaceFlagMode.VIRTUAL_SAFETY_CAR) {
             graphics.fill(x + 9, y + 6, x + 18, y + 9, 0xFF1F2328);
         }
@@ -219,7 +260,8 @@ public final class CarHudOverlay {
         String kmh = "km/h";
         graphics.drawString(font, kmh, rightCx - font.width(kmh) / 2, y + 51, 0xFF88909A, false);
         String rpm = String.format("%d RPM", car.getRpm());
-        graphics.drawString(font, rpm, rightCx - font.width(rpm) / 2, y + 63, rpmColor(car.getRpm()), false);
+        graphics.drawString(font, rpm, rightCx - font.width(rpm) / 2, y + 63, rpmColor(car), false);
+        renderCockpitFeedback(graphics, font, car, centerX, y + PRIMARY_HEIGHT - 3);
 
         if (car.isInPitStop()) {
             renderPitStop(graphics, font, car, x + 36, y - 17, PRIMARY_WIDTH - 72);
@@ -227,6 +269,27 @@ public final class CarHudOverlay {
             graphics.drawCenteredString(font, Component.translatable("message.openwheelracing.pit.tyreless"),
                 x + PRIMARY_WIDTH / 2, y - 17, 0xFFFF5C5C);
         }
+    }
+
+    private static void renderCockpitFeedback(GuiGraphics graphics, Font font, OpenwheelCarEntity car, int centerX, int y) {
+        CockpitFeedback feedback = cockpitFeedback;
+        if (feedback != null && (feedback.carId() != car.getId()
+                || System.nanoTime() - feedback.shownAt() >= COCKPIT_FEEDBACK_DURATION_NANOS)) {
+            cockpitFeedback = null;
+            feedback = null;
+        }
+        if (feedback == null && !car.isOvertakeActive()) return;
+        Component message = feedback != null ? feedback.message()
+            : Component.translatable("hud.openwheelracing.overtake_active").withStyle(ChatFormatting.BOLD, ChatFormatting.GREEN);
+        int textWidth = font.width(message);
+        float scale = Math.min(1.25f, (graphics.guiWidth() - 28.0f) / Math.max(1, textWidth));
+        int halfWidth = (int) Math.ceil(textWidth * scale / 2.0f) + 8;
+        graphics.fill(centerX - halfWidth, y, centerX + halfWidth, y + 19, 0xEB101C29);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(centerX, y + 4);
+        graphics.pose().scale(scale, scale);
+        graphics.drawCenteredString(font, message, 0, 0, 0xFFFFFFFF);
+        graphics.pose().popMatrix();
     }
 
     private static void renderPitStop(GuiGraphics graphics, Font font, OpenwheelCarEntity car, int x, int y, int width) {
@@ -257,7 +320,7 @@ public final class CarHudOverlay {
         int gap = Math.max(1, (maxX - minX - SHIFT_LIGHT_COUNT * lightSize) / (SHIFT_LIGHT_COUNT - 1));
         int totalWidth = SHIFT_LIGHT_COUNT * lightSize + (SHIFT_LIGHT_COUNT - 1) * gap;
         int x = (minX + maxX - totalWidth) / 2;
-        int lit = shiftLightCount(car.getRpm(), WheelInputSettings.get());
+        int lit = shiftLightCount(car);
         for (int i = 0; i < SHIFT_LIGHT_COUNT; i++) {
             int color = i < lit ? shiftLightColor(i) : 0xFF242424;
             int lightX = x + i * (lightSize + gap);
@@ -338,10 +401,18 @@ public final class CarHudOverlay {
             Math.min(0.85f, 128.0f / Math.max(1, font.width(tyreLabel))), compoundColor, false);
         float min = car.getTyreWorkingTemperatureMinCelsius();
         float max = car.getTyreWorkingTemperatureMaxCelsius();
-        drawTyreStatus(graphics, font, x + 22, tyreY + 18, car.getTyreTemperatureFlCelsius(), car.getTyreCarcassTemperatureFlCelsius(), min, max, car.getTyreWearFlPercent());
-        drawTyreStatus(graphics, font, x + 76, tyreY + 18, car.getTyreTemperatureFrCelsius(), car.getTyreCarcassTemperatureFrCelsius(), min, max, car.getTyreWearFrPercent());
-        drawTyreStatus(graphics, font, x + 22, tyreY + 51, car.getTyreTemperatureRlCelsius(), car.getTyreCarcassTemperatureRlCelsius(), min, max, car.getTyreWearRlPercent());
-        drawTyreStatus(graphics, font, x + 76, tyreY + 51, car.getTyreTemperatureRrCelsius(), car.getTyreCarcassTemperatureRrCelsius(), min, max, car.getTyreWearRrPercent());
+        boolean eraSlick = car.usesEraSlickTemperatures();
+        float carcassMin = eraSlick ? EraSlickCompound.CARCASS_WORKING_MIN : min;
+        float carcassMax = eraSlick ? EraSlickCompound.CARCASS_WORKING_MAX : max;
+        // Physics lateral offsets are positive toward the driver's left.
+        drawTyreStatus(graphics, font, x + 22, tyreY + 18, car.getTyreTemperatureFrCelsius(), car.getTyreCarcassTemperatureFrCelsius(),
+            min, max, carcassMin, carcassMax, car.getDisplayedTyreWearPercent(1), car.getTyrePermanentGripLoss(1));
+        drawTyreStatus(graphics, font, x + 76, tyreY + 18, car.getTyreTemperatureFlCelsius(), car.getTyreCarcassTemperatureFlCelsius(),
+            min, max, carcassMin, carcassMax, car.getDisplayedTyreWearPercent(0), car.getTyrePermanentGripLoss(0));
+        drawTyreStatus(graphics, font, x + 22, tyreY + 51, car.getTyreTemperatureRrCelsius(), car.getTyreCarcassTemperatureRrCelsius(),
+            min, max, carcassMin, carcassMax, car.getDisplayedTyreWearPercent(3), car.getTyrePermanentGripLoss(3));
+        drawTyreStatus(graphics, font, x + 76, tyreY + 51, car.getTyreTemperatureRlCelsius(), car.getTyreCarcassTemperatureRlCelsius(),
+            min, max, carcassMin, carcassMax, car.getDisplayedTyreWearPercent(2), car.getTyrePermanentGripLoss(2));
 
         int damageColor = damageColor(car.getDamagePercent());
         drawVerticalMeter(graphics, x + 121, tyreY + 18, 10, 50, car.getDamagePercent() / 100.0f, damageColor, 0xFF251B1B);
@@ -359,10 +430,10 @@ public final class CarHudOverlay {
         int rearColor = damageColor(car.getRearEndDamagePercent());
         int chassisColor = damageColor(car.getChassisDamagePercent());
         int engineColor = damageColor(car.getEngineDamagePercent());
-        int flColor = damageColor(car.getFrontLeftSuspensionDamagePercent());
-        int frColor = damageColor(car.getFrontRightSuspensionDamagePercent());
-        int rlColor = damageColor(car.getRearLeftSuspensionDamagePercent());
-        int rrColor = damageColor(car.getRearRightSuspensionDamagePercent());
+        int flColor = damageColor(car.getFrontRightSuspensionDamagePercent());
+        int frColor = damageColor(car.getFrontLeftSuspensionDamagePercent());
+        int rlColor = damageColor(car.getRearRightSuspensionDamagePercent());
+        int rrColor = damageColor(car.getRearLeftSuspensionDamagePercent());
         graphics.fill(cx - 30, top, cx + 30, top + 4, frontColor);
         graphics.fill(cx - 5, top + 4, cx + 5, top + 13, frontColor);
         graphics.fill(cx - 20, top + 22, cx - 7, top + 25, flColor);
@@ -389,11 +460,12 @@ public final class CarHudOverlay {
         graphics.fill(x + 2, y + 2, x + 10, y + 17, color);
     }
 
-    private static void drawTyreStatus(GuiGraphics graphics, Font font, int x, int y, float surfaceTemperature, float carcassTemperature, float min, float max, float wearPercent) {
+    private static void drawTyreStatus(GuiGraphics graphics, Font font, int x, int y, float surfaceTemperature, float carcassTemperature, float min, float max,
+                                       float carcassMin, float carcassMax, float wearPercent, float permanentGripLoss) {
         int surfaceColor = tyreTemperatureColor(surfaceTemperature, min, max);
-        int carcassColor = tyreTemperatureColor(carcassTemperature, min, max);
-        int wearColor = tyreWearColor(wearPercent);
-        String wear = Math.round(clamp(wearPercent, 0.0f, 100.0f)) + "%";
+        int carcassColor = tyreTemperatureColor(carcassTemperature, carcassMin, carcassMax);
+        int wearColor = tyrePermanentGripColor(permanentGripLoss);
+        String wear = Math.round(wearPercent) + "%";
         graphics.fill(x, y, x + 24, y + 10, 0xFF050608);
         graphics.drawString(font, wear, x + (24 - font.width(wear)) / 2, y + 1, wearColor, false);
         graphics.fill(x + 4, y - 4, x + 20, y - 2, surfaceColor);
@@ -441,6 +513,7 @@ public final class CarHudOverlay {
 
     private static int flagColor(RaceFlagMode flag) {
         return switch (flag) {
+            case CHECKERED -> 0xFFF4F7FA;
             case GREEN -> 0xFF34D058;
             case YELLOW, VIRTUAL_SAFETY_CAR -> 0xFFFFD044;
             case RED -> 0xFFDA1A20;
@@ -448,7 +521,15 @@ public final class CarHudOverlay {
         };
     }
 
-    private static int shiftLightCount(int rpm, WheelInputSettings settings) {
+    private static int shiftLightCount(OpenwheelCarEntity car) {
+        int rpm = car.getRpm();
+        if (car.isSafetyCar()) {
+            int fullRpm = car.getRedlineRpm();
+            int startRpm = fullRpm * 7 / 10;
+            return rpm < startRpm ? 0 : Math.min(SHIFT_LIGHT_COUNT,
+                1 + (rpm - startRpm) * (SHIFT_LIGHT_COUNT - 1) / (fullRpm - startRpm));
+        }
+        WheelInputSettings settings = WheelInputSettings.get();
         int startRpm = settings.shiftLightStartRpm;
         int fullRpm = Math.max(startRpm + 500, settings.shiftLightFullRpm);
         if (rpm <= startRpm) {
@@ -493,8 +574,8 @@ public final class CarHudOverlay {
         };
     }
 
-    private static int rpmColor(int rpm) {
-        int lit = shiftLightCount(rpm, WheelInputSettings.get());
+    private static int rpmColor(OpenwheelCarEntity car) {
+        int lit = shiftLightCount(car);
         if (lit >= SHIFT_LIGHT_COUNT - 2) {
             return 0xFFD65CFF;
         }
@@ -730,22 +811,22 @@ public final class CarHudOverlay {
         graphics.drawString(font, "LAT", x + 8, y + 3, 0xFF99DDFF, false);
         graphics.drawString(font, "YAW", x + 96, y + 3, 0xFF99DDFF, false);
 
-        drawCornerDemand(graphics, x + 28, y + 38, car.getDebugFlDemand(), car.getDebugFlSlipAngleDegrees());
-        drawCornerDemand(graphics, x + 116, y + 38, car.getDebugFrDemand(), car.getDebugFrSlipAngleDegrees());
-        drawCornerDemand(graphics, x + 28, y + 67, car.getDebugRlDemand(), car.getDebugRlSlipAngleDegrees());
-        drawCornerDemand(graphics, x + 116, y + 67, car.getDebugRrDemand(), car.getDebugRrSlipAngleDegrees());
+        drawCornerDemand(graphics, x + 28, y + 38, car.getDebugFrDemand(), car.getDebugFrSlipAngleDegrees());
+        drawCornerDemand(graphics, x + 116, y + 38, car.getDebugFlDemand(), car.getDebugFlSlipAngleDegrees());
+        drawCornerDemand(graphics, x + 28, y + 67, car.getDebugRrDemand(), car.getDebugRrSlipAngleDegrees());
+        drawCornerDemand(graphics, x + 116, y + 67, car.getDebugRlDemand(), car.getDebugRlSlipAngleDegrees());
         graphics.drawString(font, String.format("%.0fkm/h", car.getSpeedKmh()), x + 63, y + 45, 0xFFE8E8E8, false);
         graphics.drawString(font, String.format("%.1f°", car.getFrontWheelSteerDegrees()), x + 68, y + 56, 0xFFFFDD88, false);
 
         double referenceSpeed = Math.max(8.0, Math.abs(car.getDebugVelocityLong()) * 1.30);
         drawWheelSpeedSync(graphics, font, "FL", x + 8, y + 88, 66, referenceSpeed,
-            car.getWheelAngularSpeedFl(), car.getDebugFlPatchLongitudinalSpeed());
-        drawWheelSpeedSync(graphics, font, "FR", x + 96, y + 88, 66, referenceSpeed,
             car.getWheelAngularSpeedFr(), car.getDebugFrPatchLongitudinalSpeed());
+        drawWheelSpeedSync(graphics, font, "FR", x + 96, y + 88, 66, referenceSpeed,
+            car.getWheelAngularSpeedFl(), car.getDebugFlPatchLongitudinalSpeed());
         drawWheelSpeedSync(graphics, font, "RL", x + 8, y + 108, 66, referenceSpeed,
-            car.getWheelAngularSpeedRl(), car.getDebugRlPatchLongitudinalSpeed());
-        drawWheelSpeedSync(graphics, font, "RR", x + 96, y + 108, 66, referenceSpeed,
             car.getWheelAngularSpeedRr(), car.getDebugRrPatchLongitudinalSpeed());
+        drawWheelSpeedSync(graphics, font, "RR", x + 96, y + 108, 66, referenceSpeed,
+            car.getWheelAngularSpeedRl(), car.getDebugRlPatchLongitudinalSpeed());
     }
 
     private static void drawWheelSpeedSync(GuiGraphics graphics, Font font, String wheel,
@@ -866,12 +947,13 @@ public final class CarHudOverlay {
         return interpolateColor(0xFFFFD044, 0xFFFF5555, (hot - 0.5f) * 2.0f);
     }
 
-    private static int tyreWearColor(float wearPercent) {
-        float wear = clamp(wearPercent, 0.0f, 100.0f);
-        if (wear <= 55.0f) {
-            return interpolateColor(0xFFB7FFB7, 0xFFFFD044, wear / 55.0f);
+    private static int tyrePermanentGripColor(float gripLoss) {
+        // Full tread wear alone costs about 56% grip. Blistering can reach red sooner.
+        float severity = clamp(gripLoss / (100.0f / 180.0f), 0.0f, 1.0f);
+        if (severity <= 0.5f) {
+            return interpolateColor(0xFFB7FFB7, 0xFFFFD044, severity * 2.0f);
         }
-        return interpolateColor(0xFFFFD044, 0xFFFF5555, (wear - 55.0f) / 45.0f);
+        return interpolateColor(0xFFFFD044, 0xFFFF5555, (severity - 0.5f) * 2.0f);
     }
 
     private static int interpolateColor(int from, int to, float t) {

@@ -5,8 +5,16 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test core.test.mjs",
-    "test:browser": "node browser-test.mjs"
+    "test:browser": "node browser-test.mjs",
+    "test:projection": "node projection-browser-test.mjs",
+    "test:ux": "node ux-browser-test.mjs"
   },
-  "dependencies": {"three": "0.180.0"},
-  "devDependencies": {"esbuild": "0.25.11", "playwright": "1.56.1"}
+  "dependencies": {
+    "three": "0.180.0",
+    "three-mesh-bvh": "0.9.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.11",
+    "playwright": "1.56.1"
+  }
 }

@@ -1,6 +1,7 @@
 package com.openwheelracing.content.race.timing;
 
 import com.openwheelracing.content.ai.BasicAiDriverIdentity;
+import com.openwheelracing.content.entity.CarPoseHistory;
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
 import com.openwheelracing.content.race.OWRLapRecords;
 import com.openwheelracing.content.race.weekend.GrandPrixWeekendService;
@@ -162,6 +163,25 @@ public final class LiveRaceTimingService {
         return runtime == null || runtime.sessionId != sessionId ? Set.of() : Set.copyOf(runtime.retiredParticipants);
     }
 
+    public static void recordOvertakeCrossing(ServerLevel level, UUID driver, UUID car, String gate, double tick) {
+        RuntimeState runtime = RUNTIMES.get(level);
+        if (!isOvertakeRace(level, runtime) || !runtime.acceptsOvertakeParticipant(driver, car)) return;
+        runtime.overtake.cross(driver, car, gate, tick);
+    }
+
+    public static int overtakePowerKw(ServerLevel level, UUID driver, UUID car) {
+        RuntimeState runtime = RUNTIMES.get(level);
+        if (!isOvertakeRace(level, runtime) || !runtime.acceptsOvertakeParticipant(driver, car)
+                || !runtime.overtake.isActive(driver, car)) return 0;
+        int limit = com.openwheelracing.content.race.OWRRaceControlState.get(level).getMaxAttackDeployKw();
+        return limit > OpenwheelCarEntity.ERS_ATTACK_POWER_DEFAULT_KW ? limit : 0;
+    }
+
+    private static boolean isOvertakeRace(ServerLevel level, RuntimeState runtime) {
+        return runtime != null && runtime.active && runtime.sessionType.equals("RACE")
+            && GrandPrixWeekendService.isRunningRace(level, runtime.sessionId);
+    }
+
     /** Reconciles the live counter against valid lap records in the active Race Director session. */
     public static void reconcileCompletedLaps(ServerLevel level, RaceParticipantKey participant, int recordedSessionLaps) {
         RuntimeState runtime = RUNTIMES.get(level);
@@ -286,6 +306,14 @@ public final class LiveRaceTimingService {
         private final SurveyRouteModel route;
         private final int lapLimit;
         private final LiveRaceClassificationEngine engine = new LiveRaceClassificationEngine();
+        private final RaceOvertakeTiming overtake = new RaceOvertakeTiming();
+
+        private boolean acceptsOvertakeParticipant(UUID driver, UUID car) {
+            return (eligibleParticipants.isEmpty() || eligibleParticipants.contains(driver))
+                && !retiredParticipants.contains(driver)
+                && (!participantCarsLocked || car.equals(lockedParticipantCars.get(driver)));
+        }
+
         private final Map<RaceParticipantKey, Long> detectionGaps = new HashMap<>();
         private final Map<RaceParticipantKey, LocalizedParticipant> localized = new HashMap<>();
         private boolean active = true;
@@ -369,6 +397,13 @@ public final class LiveRaceTimingService {
 
         private List<RaceTimingObservation> collectObservations(ServerLevel level) {
             List<RaceTimingObservation> observations = new ArrayList<>();
+            int maxHalfRttMs = 0;
+            for (Entity entity : level.getAllEntities()) {
+                if (entity instanceof OpenwheelCarEntity car && car.participatesInRaceTiming()) {
+                    maxHalfRttMs = Math.max(maxHalfRttMs, car.driverHalfRttMs());
+                }
+            }
+            long alignedNanos = System.nanoTime() - maxHalfRttMs * 1_000_000L;
             for (Entity entity : level.getAllEntities()) {
                 if (!(entity instanceof OpenwheelCarEntity car) || !car.participatesInRaceTiming()) {
                     continue;
@@ -400,9 +435,14 @@ public final class LiveRaceTimingService {
                         continue;
                     }
                 }
+                Optional<CarPoseHistory.Sample> alignedPose = maxHalfRttMs > 0 ? car.serverPoseAt(alignedNanos) : Optional.empty();
+                double sampleX = alignedPose.map(CarPoseHistory.Sample::x).orElse(car.getX());
+                double sampleY = alignedPose.map(CarPoseHistory.Sample::y).orElse(car.getY());
+                double sampleZ = alignedPose.map(CarPoseHistory.Sample::z).orElse(car.getZ());
+                float sampleYaw = alignedPose.map(CarPoseHistory.Sample::yawDeg).orElse(car.getYRot());
                 LocalizedParticipant state = localized.computeIfAbsent(participant.key(), ignored -> new LocalizedParticipant());
                 SurveyRouteLocalizer.Result result = SurveyRouteLocalizer.locate(route,
-                    new SurveyRouteModel.Point(car.getX(), car.getY(), car.getZ()), Math.toRadians(car.getYRot() + 90.0F), state.localizer);
+                    new SurveyRouteModel.Point(sampleX, sampleY, sampleZ), Math.toRadians(sampleYaw + 90.0F), state.localizer);
                 double distance = result.best().map(candidate -> candidate.distanceAlongRoute()).orElse(state.lastRouteDistance);
                 if (result.best().isPresent() && (result.status() == SurveyRouteLocalizer.Status.TRACKED || result.status() == SurveyRouteLocalizer.Status.LOW_CONFIDENCE)) {
                     state.lastRouteDistance = distance;

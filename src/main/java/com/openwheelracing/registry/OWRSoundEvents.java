@@ -15,6 +15,8 @@ public final class OWRSoundEvents {
     public static final DeferredHolder<SoundEvent, SoundEvent> CAR_ENGINE_RPM_7425 = registerVariable("car.engine.rpm.7425");
     public static final DeferredHolder<SoundEvent, SoundEvent> CAR_ENGINE_RPM_9970 = registerVariable("car.engine.rpm.9970");
     public static final DeferredHolder<SoundEvent, SoundEvent> CAR_ENGINE_RPM_11360 = registerVariable("car.engine.rpm.11360");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SAFETY_CAR_V8_LOW = registerVariable("car.safety_engine.low");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SAFETY_CAR_V8_HIGH = registerVariable("car.safety_engine.high");
     public static final DeferredHolder<SoundEvent, SoundEvent> CAR_TYRE_SQUEAL = registerVariable("car.tyre_squeal");
     public static final DeferredHolder<SoundEvent, SoundEvent> DRS_BEEP = registerVariable("car.drs_beep");
 

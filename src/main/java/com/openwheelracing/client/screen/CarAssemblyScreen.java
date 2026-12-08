@@ -156,8 +156,13 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // A screen transition can share a frame with an already blurred screen.
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
+        graphics.fill(0, 0, width, height, 0xA010151D);
         super.render(graphics, mouseX, mouseY, partialTick);
         if (visibleWorkstationType == CarWorkstationType.SETUP) renderCurrentSetupMarkers(graphics);
         renderTooltip(graphics, mouseX, mouseY);

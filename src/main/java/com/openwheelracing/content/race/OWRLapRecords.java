@@ -334,7 +334,10 @@ public class OWRLapRecords extends SavedData {
     }
 
     public List<LapRecord> getRaceSessionLaps(long sessionId) {
-        return laps.stream().filter(lap -> lap.sessionId() == sessionId && (!lap.invalidated() || lap.car().estimatedTiming())).toList();
+        return laps.stream()
+            .filter(lap -> lap.sessionId() == sessionId && !LapTimingDriver.SAFETY_CAR_ID.equals(lap.driverId())
+                && (!lap.invalidated() || lap.car().estimatedTiming()))
+            .toList();
     }
 
     public List<LapRecord> allLaps() { return List.copyOf(laps); }

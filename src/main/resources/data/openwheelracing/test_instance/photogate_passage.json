@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "openwheelracing:photogate_passage",
+  "environment": "minecraft:default",
+  "structure": "openwheelracing:car_recovery",
+  "max_ticks": 20
+}

@@ -4,6 +4,9 @@ import com.openwheelracing.content.car.CarComponentDamage;
 import com.openwheelracing.content.car.CarLivery;
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
 import com.openwheelracing.content.track.TrackMapSnapshot;
+import com.openwheelracing.content.race.timing.RaceGap;
+import com.openwheelracing.content.race.timing.RaceTimingRow;
+import com.openwheelracing.network.OWRNetwork;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -13,8 +16,9 @@ import java.util.UUID;
 
 public record TeamCarRow(int entityId, UUID riderId, String liveryName, String riderName, int liveryColor, float speedKmh, int gear, int rpm, float ersPercent, float ersPowerKw, float tyrePercent, float tyreTemperatureC, float damagePercent, CarComponentDamage componentDamage,
                          boolean aiOwned, int lastLapMillis, int bestLapMillis, float aiPaceScale,
-                         double x, double z, float headingDegrees, boolean onMap, boolean inPitLane, int liveRank) {
-    public static TeamCarRow fromCar(OpenwheelCarEntity car, TrackMapSnapshot map, int liveRank) {
+                         double x, double z, float headingDegrees, boolean onMap, boolean inPitLane, int liveRank,
+                         RaceGap gap, RaceGap interval, float throttle, float brake, String tyre, boolean safetyCar) {
+    public static TeamCarRow fromCar(OpenwheelCarEntity car, TrackMapSnapshot map, RaceTimingRow timing, int lastLapMillis) {
         Entity passenger = car.getControllingPassenger();
         var aiIdentity = car.getBasicAiIdentity().orElse(null);
         String rider = passenger instanceof LivingEntity living ? living.getDisplayName().getString() : aiIdentity != null ? aiIdentity.displayName() : "--";
@@ -38,7 +42,7 @@ public record TeamCarRow(int entityId, UUID riderId, String liveryName, String r
             car.getDamagePercent(),
             car.getComponentDamage(),
             car.isBasicAiOwned(),
-            car.getCompletedLapTicks(),
+            lastLapMillis,
             car.getBestLapTicks(),
             (float) com.openwheelracing.content.ai.BasicAiFleetManager.calibrationPaceScale(car),
             car.getX(),
@@ -46,12 +50,17 @@ public record TeamCarRow(int entityId, UUID riderId, String liveryName, String r
             car.getYRot(),
             onMap,
             inPitLane,
-            liveRank
+            timing == null ? 0 : timing.position(),
+            timing == null ? RaceGap.unavailable() : timing.gapToLeader(),
+            timing == null ? RaceGap.unavailable() : timing.intervalAhead(),
+            car.getTelemetryThrottleInput(), car.getTelemetryBrakeInput(),
+            !car.hasTyres() ? "" : car.getTyreType().name().equals("SLICK") ? "C" + (car.getTyreCompound() + 1) : car.getTyreType().name(),
+            car.isSafetyCar()
         );
     }
 
     public static TeamCarRow fromCar(OpenwheelCarEntity car) {
-        return fromCar(car, TrackMapSnapshot.EMPTY, 0);
+        return fromCar(car, TrackMapSnapshot.EMPTY, null, car.getCompletedLapTicks());
     }
 
     public static void encode(TeamCarRow row, FriendlyByteBuf buffer) {
@@ -86,6 +95,12 @@ public record TeamCarRow(int entityId, UUID riderId, String liveryName, String r
         buffer.writeBoolean(row.onMap);
         buffer.writeBoolean(row.inPitLane);
         buffer.writeInt(row.liveRank);
+        OWRNetwork.encodeGap(buffer, row.gap);
+        OWRNetwork.encodeGap(buffer, row.interval);
+        buffer.writeFloat(row.throttle);
+        buffer.writeFloat(row.brake);
+        buffer.writeUtf(row.tyre, 32);
+        buffer.writeBoolean(row.safetyCar);
     }
 
     public static TeamCarRow decode(FriendlyByteBuf buffer) {
@@ -108,7 +123,9 @@ public record TeamCarRow(int entityId, UUID riderId, String liveryName, String r
         int bestLapMillis = buffer.readVarInt();
         float aiPaceScale = buffer.readFloat();
         return new TeamCarRow(entityId, riderId, liveryName, riderName, liveryColor, speedKmh, gear, rpm, ersPercent, ersPowerKw, tyrePercent, tyreTemperatureC, damagePercent, componentDamage,
-            aiOwned, lastLapMillis, bestLapMillis, aiPaceScale, buffer.readDouble(), buffer.readDouble(), buffer.readFloat(), buffer.readBoolean(), buffer.readBoolean(), buffer.readInt());
+            aiOwned, lastLapMillis, bestLapMillis, aiPaceScale, buffer.readDouble(), buffer.readDouble(), buffer.readFloat(), buffer.readBoolean(), buffer.readBoolean(), buffer.readInt(),
+            OWRNetwork.decodeGap(buffer), OWRNetwork.decodeGap(buffer), buffer.readFloat(), buffer.readFloat(),
+            buffer.readUtf(32), buffer.readBoolean());
     }
 
     private static boolean contains(java.util.List<TrackMapSnapshot.CellRun> runs, int x, int z) {

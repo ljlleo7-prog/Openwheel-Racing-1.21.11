@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Openwheel Racing · Development trees</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #f7f7f8; color: #171717; font: 16px/1.5 "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 1440px; margin: auto; padding: clamp(16px, 4vw, 54px); }
+header { border-top: 5px solid #002fa7; padding-top: 16px; }
+h1 { font-size: clamp(42px, 8vw, 105px); letter-spacing: -.07em; line-height: .96; margin: 14px 0; }
+h2 { font-size: 30px; letter-spacing: -.04em; margin: 0; }
+input { accent-color: #002fa7; }
+label { cursor: pointer; font-weight: bold; }
+.controls { border-block: 1px solid #999; padding: 14px 0; margin: 28px 0; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+button, select { font: inherit; }
+button { cursor: pointer; background: white; color: inherit; border: 1px solid #888; padding: 6px 12px; }
+button[aria-pressed="true"], #generate { color: white; background: #002fa7; }
+.viewport { overflow: auto; max-height: 520px; border: 1px solid #aaa; background: white; }
+#graph { position: relative; }
+#graph svg { position: absolute; inset: 0; pointer-events: none; }
+.node { position: absolute; width: 200px; height: 72px; text-align: left; line-height: 1.15; }
+.node small { display: block; margin-top: 4px; }
+#inspector { border-top: 2px solid; margin-top: 20px; padding-top: 12px; }
+#inspector h2 { margin: 0; }
+#inspector dd { margin: 0 0 8px; }
+#inspector dt { font-weight: bold; }
+.hidden-effect { display: none; color: #002fa7; }
+main:has(#inspect:checked) .hidden-effect { display: block; }
+:focus-visible { outline: 3px solid #002fa7; outline-offset: 3px; }
+
+.inspection-controls { margin-top: 12px; }
+.inspection-controls p { margin: 5px 0; }
+.inspection-controls button { font: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>Openwheel Racing / R&amp;D prototype</div>
+  <h1>Development trees</h1>
+  <p>Select a node to inspect it or generate follow-up experiments. Scroll right to explore later stages.</p>
+</header>
+<div class="controls"><label><input id="inspect" type="checkbox"> Reveal hidden effects</label>
+  <div class="hidden-effect inspection-controls">
+    <label for="effort">Extra development effort</label>
+    <select id="effort">
+      <option value="0">Standard</option>
+      <option value="8">8 extra points · 4 h</option>
+      <option value="20">20 extra points · 10 h</option>
+      <option value="40">40 extra points · 20 h</option>
+    </select>
+    <button id="trial" type="button">New sample trial</button>
+    <p id="trial-status" aria-live="polite"></p>
+    <p>Extra effort reduces variation with diminishing returns. Setbacks and dead ends can remain. Changing effort compares the same trial.</p>
+  </div>
+</div>
+<nav class="toolbar" id="families" aria-label="Part families"></nav>
+<div class="viewport" tabindex="0" role="region" aria-label="Development graph"><div id="graph"></div></div>
+<section id="inspector" aria-labelledby="node-title">
+  <h2 id="node-title"></h2>
+  <p id="node-cost"></p>
+  <dl id="node-evidence"></dl>
+  <div class="toolbar">
+    <label for="uncertainty">Requested uncertainty</label>
+    <select id="uncertainty"><option value="0.55">Low</option><option value="1" selected>Medium</option><option value="1.8">High</option></select>
+    <button id="generate" type="button">Generate follow-ups</button>
+  </div>
+  <p>Higher uncertainty allows wider estimated ranges and more extreme outcomes. Extra effort reduces trial variation.</p>
+  <p id="generated" aria-live="polite"></p>
+</section>
+<template id="authored">
+<section><h2>Engine</h2><p class="root">Stock engine</p><ul><li><details><summary><strong>High-RPM ignition sweep</strong><span>12 points · 6 h</span></summary><dl><dt>Estimated effects</dt><dd>High-RPM torque +0% to +4%.</dd><dt>Verification</dt><dd>Run a full-load engine rig sweep above 9,000 RPM.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">High-RPM torque +2.5%.</dd></dl><ul><li><details><summary><strong>Knock margin mapping</strong><span>17 points · 11 h</span></summary><dl><dt>Estimated effects</dt><dd>High-RPM torque, −1% to +5% under hot conditions.</dd><dt>Verification</dt><dd>Repeat the rig sweep at higher intake temperatures.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Hot high-RPM torque +2.2%.</dd></dl><ul><li><details><summary><strong>Cylinder-specific timing</strong><span>26 points · 19 h</span></summary><dl><dt>Estimated effects</dt><dd>Hot high-RPM torque, 0% to +7%.</dd><dt>Verification</dt><dd>Compare repeated hot runs at matched load.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Hot high-RPM torque +5.1%.</dd></dl></details></li></ul></details></li>
+<li><details><summary><strong>Faster spark advance</strong><span>13 points · 8 h</span></summary><dl><dt>Estimated effects</dt><dd>Midrange torque, −4% to +3%.</dd><dt>Verification</dt><dd>Check the knock-limited band on the rig.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Midrange torque −2.7%. No useful continuation.</dd></dl></details></li></ul></details></li>
+<li><details><summary><strong>Short intake runners</strong><span>16 points · 10 h</span></summary><dl><dt>Estimated effects</dt><dd>Midrange torque −6% to −2%. High-RPM torque −1% to +2%.</dd><dt>Verification</dt><dd>Compare both RPM bands on an engine rig.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Midrange torque −4.5%. High-RPM torque +0.5%. Early setback.</dd></dl><ul><li><details><summary><strong>Variable intake geometry</strong><span>35 points · 30 h</span></summary><dl><dt>Estimated effects</dt><dd>Midrange torque 0% to +5%. High-RPM torque +3% to +10%.</dd><dt>Verification</dt><dd>Sample both sides of the intake changeover on the rig.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Midrange torque +3%. High-RPM torque +8%.</dd></dl><ul><li><details><summary><strong>Load-sensitive changeover</strong><span>27 points · 19 h</span></summary><dl><dt>Estimated effects</dt><dd>Part-load torque, −2% to +7%.</dd><dt>Verification</dt><dd>Sweep throttle and RPM through the transition.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Part-load torque +4.4%.</dd></dl></details></li></ul></details></li></ul></details></li>
+<li><details><summary><strong>Fixed dual-runner plenum</strong><span>18 points · 12 h</span></summary><dl><dt>Estimated effects</dt><dd>Midrange torque −5% to +1%. High-RPM torque −4% to +2%.</dd><dt>Verification</dt><dd>Compare against the stock manifold at matched RPM and load.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Midrange torque −3%. High-RPM torque −2%. Unpromising initial result.</dd></dl><ul><li><details><summary><strong>Balance tube</strong><span>15 points · 9 h</span></summary><dl><dt>Estimated effects</dt><dd>Midrange torque, −5% to +2%.</dd><dt>Verification</dt><dd>Compare cylinder-to-cylinder delivery on the rig.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Midrange torque −2.1%.</dd></dl><ul><li><details><summary><strong>Split chamber revision</strong><span>24 points · 16 h</span></summary><dl><dt>Estimated effects</dt><dd>Midrange torque, −6% to +1%.</dd><dt>Verification</dt><dd>Repeat the sweep with the isolation chamber fitted.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Midrange torque −3.9%. Dead end after the additional work.</dd></dl></details></li></ul></details></li></ul></details></li></ul></section>
+<section><h2>Aero</h2><p class="root">Stock aero</p><ul><li><details><summary><strong>Low-drag rear wing</strong><span>10 points · 5 h</span></summary><dl><dt>Estimated effects</dt><dd>Drag −5% to −1%. Rear downforce −7% to −2%.</dd><dt>Verification</dt><dd>Tighten the estimates with CFD. Check their accuracy in the wind tunnel.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Drag −3%. Rear downforce −5%. Straight-line gain at a cornering cost.</dd></dl><ul><li><details><summary><strong>Endplate relief slot</strong><span>18 points · 13 h</span></summary><dl><dt>Estimated effects</dt><dd>Drag, −7% to −2%. High-yaw rear load, −8% to +1%.</dd><dt>Verification</dt><dd>Run CFD at several yaw angles and compare with the tunnel.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Drag −5.2%. High-yaw rear load −4.1%.</dd></dl><ul><li><details><summary><strong>Tapered slot exit</strong><span>22 points · 15 h</span></summary><dl><dt>Estimated effects</dt><dd>Drag, −7% to −2%. High-yaw rear load, −4% to +3%.</dd><dt>Verification</dt><dd>Check yaw sweeps in the tunnel and quick direction changes on track.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Drag −4.8%. High-yaw rear load +0.5%.</dd></dl></details></li></ul></details></li></ul></details></li>
+<li><details><summary><strong>Short floor throat</strong><span>18 points · 14 h</span></summary><dl><dt>Estimated effects</dt><dd>Low-speed downforce −5% to +1%. High-speed downforce −8% to 0%.</dd><dt>Verification</dt><dd>Run a CFD ride-height sweep, then compare with tunnel measurements.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Low-speed downforce −2%. High-speed downforce −6%. Early setback.</dd></dl><ul><li><details><summary><strong>Staged diffuser</strong><span>32 points · 28 h</span></summary><dl><dt>Estimated effects</dt><dd>Low-speed downforce −2% to +3%. High-speed downforce +4% to +13%.</dd><dt>Verification</dt><dd>A hard run at Monaco can refine low-speed evidence. High-speed cornering remains uncertain until tested at a faster circuit or in the tunnel.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Low-speed downforce +1%. High-speed downforce +10%. Drag +1%.</dd></dl><ul><li><details><summary><strong>Progressive diffuser ramp</strong><span>24 points · 18 h</span></summary><dl><dt>Estimated effects</dt><dd>High-speed downforce, +1% to +14%.</dd><dt>Verification</dt><dd>Sweep pitch and ride height in the tunnel. Compare fast entries on track.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">High-speed downforce +8.6%.</dd></dl></details></li></ul></details></li></ul></details></li>
+<li><details><summary><strong>Revised floor-edge fence</strong><span>19 points · 12 h</span></summary><dl><dt>Estimated effects</dt><dd>High-yaw downforce −10% to +2%.</dd><dt>Verification</dt><dd>Sweep yaw angles in the wind tunnel.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">High-yaw downforce −7%. Unpromising initial result.</dd></dl><ul><li><details><summary><strong>Setback fence geometry</strong><span>17 points · 9 h</span></summary><dl><dt>Estimated effects</dt><dd>High-yaw downforce, −8% to +3%.</dd><dt>Verification</dt><dd>Run paired CFD and tunnel tests across yaw.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">High-yaw downforce −3.8%.</dd></dl><ul><li><details><summary><strong>Paired fence slots</strong><span>25 points · 16 h</span></summary><dl><dt>Estimated effects</dt><dd>High-yaw downforce, −9% to +1%.</dd><dt>Verification</dt><dd>Test repeatability in a tunnel yaw sweep.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">High-yaw downforce −5.2%. Dead end after the additional work.</dd></dl></details></li></ul></details></li></ul></details></li></ul></section>
+<section><h2>Chassis</h2><p class="root">Stock chassis</p><ul><li><details><summary><strong>Thin monocoque skins</strong><span>14 points · 9 h</span></summary><dl><dt>Estimated effects</dt><dd>Mass −6 to −2 kg. Damage resistance −14% to −3%.</dd><dt>Verification</dt><dd>Weigh the prototype and run a controlled durability test.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Mass −4 kg. Damage resistance −11%.</dd></dl><ul><li><details><summary><strong>Reinforced load paths</strong><span>28 points · 22 h</span></summary><dl><dt>Estimated effects</dt><dd>Mass −5 to −1 kg. Damage resistance 0% to +8%.</dd><dt>Verification</dt><dd>Repeat mass and durability checks. Compare handling in matched road runs.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Mass −3 kg. Damage resistance +5%.</dd></dl><ul><li><details><summary><strong>Local fiber steering</strong><span>23 points · 16 h</span></summary><dl><dt>Estimated effects</dt><dd>Mass, −6 to −1 kg. Damage resistance, −2% to +9%.</dd><dt>Verification</dt><dd>Check the finished mass and run matched impact tests.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Mass −4.2 kg. Damage resistance +4.3%.</dd></dl></details></li></ul></details></li></ul></details></li>
+<li><details><summary><strong>Reinforced bulkheads</strong><span>11 points · 7 h</span></summary><dl><dt>Estimated effects</dt><dd>Mass +2 to +6 kg. Damage resistance +5% to +14%.</dd><dt>Verification</dt><dd>Weigh the prototype and compare durability against stock.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Mass +4 kg. Damage resistance +10%.</dd></dl><ul><li><details><summary><strong>Ribbed bulkhead</strong><span>17 points · 11 h</span></summary><dl><dt>Estimated effects</dt><dd>Mass, +0 to +5 kg. Damage resistance, +4% to +14%.</dd><dt>Verification</dt><dd>Weigh the assembly and compare repeated impacts.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Mass +2.7 kg. Damage resistance +9.4%.</dd></dl><ul><li><details><summary><strong>Hollow rib core</strong><span>25 points · 20 h</span></summary><dl><dt>Estimated effects</dt><dd>Mass, −4 to +3 kg. Damage resistance, −10% to +8%.</dd><dt>Verification</dt><dd>Check compression and impact behavior at matched mass.</dd><dt class="hidden-effect">Sampled effects</dt><dd class="hidden-effect sample">Mass −1.2 kg. Damage resistance −6.4%. Terminal tradeoff.</dd></dl></details></li></ul></details></li></ul></details></li></ul></section>
+</template>
+</main>
+<script>
+const effort = document.getElementById('effort');
+const trialStatus = document.getElementById('trial-status');
+let trial = 1;
+
+function randomFor(seed) {
+  let state = seed;
+  return () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function renderTrial() {
+  const extra = Number(effort.value);
+  const spread = 0.25 + 0.75 / (1 + extra / 12);
+  const random = randomFor(Math.imul(trial, 2654435761) ^ Math.imul(selected.id, 1597334677));
+
+  for (const element of document.querySelectorAll("#node-evidence .sample")) {
+    const nominal = selected.nominal;
+    element.textContent = nominal.replace(/([+−-]?)([0-9]+(?:\.[0-9]+)?)(%| kg)/g,
+      (_, sign, digits, unit) => {
+        const base = Number(digits) * (sign === '−' || sign === '-' ? -1 : 1);
+        const amplitude = unit === '%' ? 2.5 : 1.4;
+        const value = Number((base + (random() + random() - 1) * amplitude * spread * (selected.uncertainty ?? 1)).toFixed(1));
+        const prefix = value < 0 ? '−' : value > 0 ? '+' : '';
+        return prefix + Math.abs(value).toFixed(1) + unit;
+      });
+  }
+
+  trialStatus.textContent = 'Trial ' + trial + ' · ' + Math.round(spread * 100) + '% of standard outcome spread';
+}
+
+effort.addEventListener('change', renderTrial);
+document.getElementById('trial').addEventListener('click', () => {
+  trial += 1;
+  renderTrial();
+});
+const byId = id => document.getElementById(id);
+const graph = byId('graph');
+let nextId = 0;
+let root;
+let selected;
+
+function makeNode(name, cost, evidence, children = [], uncertainty = 1) {
+  const nominal = evidence.querySelector('.sample')?.textContent ?? '';
+  return { id: ++nextId, name, cost, evidence, children, uncertainty, nominal };
+}
+
+function readNodes(list) {
+  return Array.from(list.children, item => {
+    const details = item.querySelector(':scope > details');
+    const children = details.querySelector(':scope > ul');
+    return makeNode(details.querySelector('strong').textContent,
+      details.querySelector('summary span').textContent, details.querySelector('dl'),
+      children ? readNodes(children) : []);
+  });
+}
+
+const catalog = {
+  Engine: [['Intake pulse tuning', 'Midrange torque'], ['Ignition sensitivity', 'High-RPM torque'],
+    ['Throttle transition mapping', 'Part-load torque'], ['Exhaust resonance sweep', 'High-RPM torque']],
+  Aero: [['Diffuser recovery', 'High-speed downforce'], ['Floor edge profiling', 'High-yaw downforce'],
+    ['Wing interaction', 'Low-speed downforce'], ['Ride-height sweep', 'High-speed downforce']],
+  Chassis: [['Local layup', 'Mass'], ['Rib spacing', 'Damage resistance'],
+    ['Joint geometry', 'Torsional stiffness'], ['Load transfer', 'Damage resistance']]
+};
+const tests = {
+  Engine: 'Compare with the parent design on the rig at matched RPM and load.',
+  Aero: 'Use CFD to improve precision and tunnel runs to check accuracy. Match track tests to the relevant speed and load.',
+  Chassis: 'Compare mass, stiffness, or controlled durability measurements with the parent design.'
+};
+const variants = ['shallow sweep', 'staged revision', 'offset geometry', 'matched redesign'];
+
+function select(node) {
+  selected = node;
+  for (const button of graph.querySelectorAll('.node')) {
+    button.setAttribute('aria-pressed', String(button.dataset.id === String(node.id)));
+  }
+  byId('node-title').textContent = node.name;
+  byId('node-cost').textContent = node.cost;
+  byId('node-evidence').replaceChildren(...Array.from(node.evidence.children, item => item.cloneNode(true)));
+  byId('generated').textContent = '';
+  renderTrial();
+}
+
+function draw() {
+  const width = 200;
+  const column = 248;
+  const row = 92;
+  const margin = 16;
+  const points = [];
+  const pending = [{node: root, depth: 0}];
+  let leaves = 0;
+  let depth = 0;
+
+  while (pending.length) {
+    const point = pending.pop();
+    points.push(point);
+    depth = Math.max(depth, point.depth);
+    point.x = margin + column * point.depth;
+    point.children = point.node.children.map(node => ({node, depth: point.depth + 1}));
+    for (const child of point.children.slice().reverse()) pending.push(child);
+    if (!point.children.length) point.y = margin + row * leaves++;
+  }
+  for (const point of points.slice().reverse()) {
+    if (point.children.length) point.y = (point.children[0].y + point.children.at(-1).y) / 2;
+  }
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  graph.style.width = margin * 2 + column * depth + width + 'px';
+  graph.style.height = margin * 2 + row * (leaves - 1) + 72 + 'px';
+  svg.setAttribute('width', '100%');
+  svg.setAttribute('height', '100%');
+  svg.setAttribute('aria-hidden', 'true');
+  graph.replaceChildren(svg);
+
+  for (const point of points) {
+    for (const child of point.children) {
+      const path = document.createElementNS(svg.namespaceURI, 'path');
+      const start = point.x + width;
+      path.setAttribute('d', 'M ' + start + ' ' + (point.y + 36) + ' H ' +
+        ((start + child.x) / 2) + ' V ' + (child.y + 36) + ' H ' + child.x);
+      path.setAttribute('stroke', '#777');
+      path.setAttribute('fill', 'none');
+      svg.append(path);
+    }
+    const button = document.createElement('button');
+    const cost = document.createElement('small');
+    button.className = 'node';
+    button.dataset.id = point.node.id;
+    button.style.left = point.x + 'px';
+    button.style.top = point.y + 'px';
+    button.textContent = point.node.name;
+    cost.textContent = point.node.cost;
+    button.append(cost);
+    button.addEventListener('click', () => select(point.node));
+    graph.append(button);
+  }
+}
+
+function evidenceFor(estimate, test, nominal) {
+  const evidence = document.createElement('dl');
+  for (const [label, value, hidden] of [
+    ['Estimated effects', estimate, false], ['Verification', test, false], ['Sampled effects', nominal, true]
+  ]) {
+    const term = document.createElement('dt');
+    const description = document.createElement('dd');
+    term.textContent = label;
+    description.textContent = value;
+    if (hidden) {
+      term.className = 'hidden-effect';
+      description.className = 'hidden-effect sample';
+    }
+    evidence.append(term, description);
+  }
+  return evidence;
+}
+
+function signed(number) {
+  return (number >= 0 ? '+' : '−') + Math.abs(number).toFixed(1);
+}
+
+function generate() {
+  const parent = selected;
+  const control = byId('uncertainty');
+  const scale = Number(control.value);
+  const level = control.selectedOptions[0].textContent;
+  const random = randomFor(crypto.getRandomValues(new Uint32Array(1))[0]);
+  const choices = catalog[root.family].slice();
+  const generated = [];
+
+  for (let count = 0; count < 3; count++) {
+    const [focus, metric] = choices.splice(Math.floor(random() * choices.length), 1)[0];
+    const variant = variants[Math.floor(random() * variants.length)];
+    const center = (random() + random() - 1) * 6 * scale;
+    const width = (1.5 + 2 * random()) * scale;
+    const bias = (random() - 0.5) * width;
+    const unit = metric === 'Mass' ? ' kg' : '%';
+    const estimate = metric + ' ' + signed(center + bias - width) + unit + ' to ' +
+      signed(center + bias + width) + unit + ' relative to the parent design. ' + level + ' uncertainty.';
+    const nominal = metric + ' ' + signed(center) + unit + ' relative to the parent design.';
+    const cost = Math.round(10 + 8 * scale + 9 * random()) + ' points · ' +
+      Math.round(6 + 5 * scale + 8 * random()) + ' h';
+    const adjustment = signed((random() * 2 - 1) * 16 * scale);
+    const brief = 'Focus: ' + focus + '. Test a ' + adjustment +
+      '% adjustment from the parent setting with a ' + variant + '. ';
+    const name = 'R' + (nextId + 1);
+    generated.push(makeNode(name, cost, evidenceFor(estimate, brief + tests[root.family], nominal), [], scale));
+  }
+
+  parent.children.push(...generated);
+  draw();
+  select(generated[0]);
+  const button = graph.querySelector('[data-id="' + generated[0].id + '"]');
+  button.focus({preventScroll: true});
+  button.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  byId('generated').textContent = 'Generated three follow-ups from ' + parent.name + '.';
+}
+
+const families = byId('families');
+for (const section of byId('authored').content.querySelectorAll('section')) {
+  const family = section.querySelector('h2').textContent;
+  const familyRoot = makeNode(section.querySelector('.root').textContent, 'Baseline',
+    evidenceFor('Stock reference.', 'Use as a control.', 'Stock parameters.'),
+    readNodes(section.querySelector(':scope > ul')));
+  familyRoot.family = family;
+  const button = document.createElement('button');
+  button.textContent = family;
+  button.addEventListener('click', () => {
+    root = familyRoot;
+    for (const sibling of families.children) sibling.setAttribute('aria-pressed', String(sibling === button));
+    draw();
+    select(root);
+    graph.parentElement.scrollTo(0, 0);
+  });
+  families.append(button);
+}
+byId('generate').addEventListener('click', generate);
+families.firstElementChild.click();
+</script>
+</body>
+</html>

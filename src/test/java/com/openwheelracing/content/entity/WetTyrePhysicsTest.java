@@ -8,6 +8,16 @@ import org.junit.jupiter.api.Test;
 
 class WetTyrePhysicsTest {
     @Test
+    void eraWaterCoolingActsAtMovingTreadContactWithoutABoilingCliff() {
+        assertEquals(0.0, WetTyrePhysics.eraWaterHeatLoss(0, 105, 20, 60));
+        assertEquals(0.0, WetTyrePhysics.eraWaterHeatLoss(3, 105, 20, 0));
+        assertTrue(WetTyrePhysics.eraWaterHeatLoss(3, 105, 20, 60)
+            > WetTyrePhysics.eraWaterHeatLoss(1, 105, 20, 60));
+        assertEquals(60, WetTyrePhysics.eraWaterHeatLoss(3, 101, 20, 60)
+            - WetTyrePhysics.eraWaterHeatLoss(3, 99, 20, 60), 1e-9);
+        assertTrue(WetTyrePhysics.eraScrubHeatMultiplier(2) > WetTyrePhysics.scrubHeatMultiplier(2));
+    }
+    @Test
     void absoluteGripAlwaysFallsAsTrackGetsWetter() {
         for (TyreType type : TyreType.values()) {
             double previous = Double.POSITIVE_INFINITY;

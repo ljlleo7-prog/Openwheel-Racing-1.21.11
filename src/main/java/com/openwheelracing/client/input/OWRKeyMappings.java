@@ -25,11 +25,15 @@ public final class OWRKeyMappings {
     public static final KeyMapping MOUNT_CAR   = new KeyMapping("key.openwheelracing.mount_car",   InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G,            CATEGORY);
     public static final KeyMapping TRACK_EDITOR = new KeyMapping("key.openwheelracing.track_editor", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B,            CATEGORY);
 
+    public static final KeyMapping THROTTLE_OVERRIDE = new KeyMapping("key.openwheelracing.throttle_override",
+        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_ALT, CATEGORY);
+
     private OWRKeyMappings() {
     }
 
     public static void register(RegisterKeyMappingsEvent event) {
         event.register(THROTTLE);
+        event.register(THROTTLE_OVERRIDE);
         event.register(BRAKE);
         event.register(STEER_LEFT);
         event.register(STEER_RIGHT);

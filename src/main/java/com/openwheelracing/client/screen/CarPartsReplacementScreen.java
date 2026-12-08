@@ -17,7 +17,7 @@ public class CarPartsReplacementScreen extends AbstractContainerScreen<CarPartsR
         super(menu, inventory, title);
         imageWidth = 286;
         imageHeight = 176;
-        inventoryLabelY = 82;
+        inventoryLabelY = 84;
     }
 
     @Override
@@ -26,13 +26,18 @@ public class CarPartsReplacementScreen extends AbstractContainerScreen<CarPartsR
         startButton = addRenderableWidget(Button.builder(
             Component.translatable("screen.openwheelracing.car_parts_replacement.start"),
             button -> OWRNetwork.sendToServer(new OWRNetwork.StartPartReplacementMessage()))
-            .bounds(leftPos + 50, topPos + 72, 76, 16)
+            .bounds(leftPos + 47, topPos + 66, 82, 16)
             .build());
+        updateStartButton();
     }
 
     @Override
     protected void containerTick() {
         super.containerTick();
+        updateStartButton();
+    }
+
+    private void updateStartButton() {
         startButton.active = menu.canStartReplacement() && !menu.isReplacing();
     }
 
@@ -41,7 +46,7 @@ public class CarPartsReplacementScreen extends AbstractContainerScreen<CarPartsR
         int x = leftPos;
         int y = topPos;
         graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xFFC6C6C6);
-        graphics.fill(x + 6, y + 18, x + 170, y + 88, 0xFFDADADA);
+        graphics.fill(x + 6, y + 18, x + 170, y + 83, 0xFFDADADA);
         graphics.fill(x + 176, y + 18, x + 280, y + 142, 0xFFE0E0E0);
         graphics.fill(x + 6, y + 90, x + 170, y + 170, 0xFFD0D0D0);
         drawSlot(graphics, x + 44, y + 48);
@@ -69,8 +74,13 @@ public class CarPartsReplacementScreen extends AbstractContainerScreen<CarPartsR
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // A screen transition can share a frame with an already blurred screen.
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
+        graphics.fill(0, 0, width, height, 0xA010151D);
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
     }

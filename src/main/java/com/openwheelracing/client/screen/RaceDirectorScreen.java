@@ -127,21 +127,22 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         int x = leftPos;
         int y = topPos;
-        graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xFF1F2328);
-        graphics.fill(x + 6, y + 16, x + imageWidth - 6, y + 58, 0xFF2F3640);
-        graphics.fill(x + 6, y + 66, x + 192, y + 330, 0xFF2A3038);
+        graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xFF10151C);
+        graphics.fill(x, y, x + imageWidth, y + 2, flagColor(menu.getSnapshot().globalFlag()));
+        graphics.fill(x + 6, y + 16, x + imageWidth - 6, y + 58, 0xFF1D2935);
+        graphics.fill(x + 6, y + 66, x + 192, y + 330, 0xFF1A222C);
         graphics.fill(x + MAP_X - 4, y + MAP_Y - 4, x + MAP_X + MAP_WIDTH + 4, y + MAP_Y + MAP_HEIGHT + 4, 0xFF15191F);
-        graphics.fill(x + RIGHT_X - 4, y + 66, x + imageWidth - 6, y + 330, 0xFF2A3038);
+        graphics.fill(x + RIGHT_X - 4, y + 66, x + imageWidth - 6, y + 330, 0xFF1A222C);
         if (menu.getMonitorType() != com.openwheelracing.content.block.entity.RaceMonitorType.BOARD) {
             graphics.fill(x + MAP_X - 4, y + 342, x + MAP_X + MAP_WIDTH + 4, y + 416, 0xFF15191F);
         }
         if (menu.showsTeamTerminal()) {
-            graphics.fill(x + LEFT_X, y + 90, x + LEFT_X + COLUMN_WIDTH, y + 250, 0xFF242A31);
-            graphics.fill(x + RIGHT_X, y + 90, x + RIGHT_X + COLUMN_WIDTH, y + 250, 0xFF242A31);
-            graphics.fill(x + LEFT_X, y + 270, x + RIGHT_X + COLUMN_WIDTH, y + 326, 0xFF242A31);
+            graphics.fill(x + LEFT_X, y + 90, x + LEFT_X + COLUMN_WIDTH, y + 250, 0xFF141E28);
+            graphics.fill(x + RIGHT_X, y + 90, x + RIGHT_X + COLUMN_WIDTH, y + 250, 0xFF141E28);
+            graphics.fill(x + LEFT_X, y + 270, x + RIGHT_X + COLUMN_WIDTH, y + 326, 0xFF141E28);
         } else {
-            graphics.fill(x + RIGHT_X, y + 88, x + RIGHT_X + COLUMN_WIDTH, y + 244, 0xFF242A31);
-            graphics.fill(x + RIGHT_X, y + 250, x + RIGHT_X + COLUMN_WIDTH, y + 326, 0xFF242A31);
+            graphics.fill(x + RIGHT_X, y + 88, x + RIGHT_X + COLUMN_WIDTH, y + 244, 0xFF141E28);
+            graphics.fill(x + RIGHT_X, y + 250, x + RIGHT_X + COLUMN_WIDTH, y + 326, 0xFF141E28);
         }
     }
 
@@ -470,19 +471,41 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
     }
 
     private void drawTeamCar(GuiGraphics graphics, TeamCarRow car, int x, int y, int width) {
-        graphics.fill(x + 8, y + 8, x + 18, y + 18, car.liveryColor());
-        graphics.drawString(font, fit("#" + car.entityId() + " " + car.liveryName(), width - 34), x + 24, y + 8, 0xFFE8EDF2, false);
-        graphics.drawString(font, fit(Component.translatable("screen.openwheelracing.team_terminal.rider", car.riderName()).getString(), width - 16), x + 8, y + 22, 0xFFC9D1D9, false);
-        graphics.drawString(font, String.format("SPD %3.0f km/h  G%s", car.speedKmh(), gearLabel(car.gear())), x + 8, y + 40, 0xFFE8EDF2, false);
-        graphics.drawString(font, String.format("RPM %d", car.rpm()), x + 8, y + 54, 0xFFE8EDF2, false);
-        graphics.drawString(font, String.format("ERS %3.0f%%  %+.0fkW", car.ersPercent(), car.ersPowerKw()), x + 8, y + 68, 0xFF99DDFF, false);
-        graphics.drawString(font, String.format("TYRE %3.0f%%  %3.0fC", car.tyrePercent(), car.tyreTemperatureC()), x + 8, y + 82, 0xFFFFD866, false);
-        graphics.drawString(font, String.format("DMG %3.0f%%", car.damagePercent()), x + 8, y + 96, car.damagePercent() > 70.0f ? 0xFFFF7777 : 0xFFC9D1D9, false);
-        ComponentDamageDisplay.drawCompact(graphics, font, car.componentDamage(), x + 8, y + 108, 0xFFC9D1D9);
+        graphics.fill(x, y, x + 3, y + 160, car.safetyCar() ? 0xFFFFD866 : car.liveryColor());
+        String position = car.safetyCar() ? "SC" : car.liveRank() > 0 ? "P" + car.liveRank() : "P—";
+        graphics.drawString(font, fit(position + "  " + car.riderName(), width - 28), x + 8, y + 8, 0xFFE8EDF2, false);
+        graphics.drawString(font, fit(car.liveryName(), width - 16), x + 8, y + 21, 0xFFC9D1D9, false);
+        graphics.drawString(font, String.format(java.util.Locale.ROOT, "%3.0f km/h  G%s  %d RPM", car.speedKmh(), gearLabel(car.gear()), car.rpm()), x + 8, y + 37, 0xFFE8EDF2, false);
+        drawPedal(graphics, x + 8, y + 53, 76, "THR", car.throttle(), 0xFF7EE787);
+        drawPedal(graphics, x + 92, y + 53, 76, "BRK", car.brake(), 0xFFFF7777);
+        String tyre = car.tyre().isBlank() ? "—" : String.format(java.util.Locale.ROOT, "%s  %.0f%%  %.0f°C", car.tyre(), car.tyrePercent(), car.tyreTemperatureC());
+        graphics.drawString(font, fit(tyre, width - 16), x + 8, y + 75, 0xFFFFD866, false);
+        graphics.drawString(font, String.format(java.util.Locale.ROOT, "ERS %.0f%%  %+.0f kW", car.ersPercent(), car.ersPowerKw()), x + 8, y + 88, 0xFF99DDFF, false);
         String lapText = "LST " + telemetryLapTime(car.lastLapMillis()) + "  BST " + telemetryLapTime(car.bestLapMillis());
-        graphics.drawString(font, fit(lapText, width - 16), x + 8, y + 122, 0xFF7EE787, false);
-        if (car.aiOwned()) graphics.drawString(font, String.format(java.util.Locale.ROOT, "AI PUSH x%.4f", car.aiPaceScale()), x + 8, y + 136, 0xFFFFD866, false);
-        graphics.drawString(font, car.inPitLane() ? "MAP PIT" : (car.onMap() ? "MAP TRACK" : "MAP OFF"), x + 8, y + 150, car.onMap() ? 0xFF7EE787 : 0xFFFF7777, false);
+        graphics.drawString(font, fit(lapText, width - 16), x + 8, y + 101, 0xFFE8EDF2, false);
+        String gaps = "GAP " + gapText(car.gap()) + "  INT " + gapText(car.interval());
+        graphics.drawString(font, fit(gaps, width - 16), x + 8, y + 114, 0xFF99DDFF, false);
+        ComponentDamageDisplay.drawCompact(graphics, font, car.componentDamage(), x + 8, y + 127, 0xFFC9D1D9);
+        String location = car.inPitLane() ? "PIT" : car.onMap() ? "TRACK" : "OFF MAP";
+        String ai = car.aiOwned() ? String.format(java.util.Locale.ROOT, "  AI x%.4f", car.aiPaceScale()) : "";
+        graphics.drawString(font, fit(String.format(java.util.Locale.ROOT, "DMG %.0f%%  %s%s", car.damagePercent(), location, ai), width - 16),
+            x + 8, y + 147, car.damagePercent() > 70.0f ? 0xFFFF7777 : 0xFFC9D1D9, false);
+    }
+
+    private void drawPedal(GuiGraphics graphics, int x, int y, int width, String label, float input, int color) {
+        int percent = Math.round(Math.clamp(input, 0.0f, 1.0f) * 100.0f);
+        graphics.drawString(font, label + " " + percent + "%", x, y, color, false);
+        graphics.fill(x, y + 11, x + width, y + 14, 0xFF354350);
+        graphics.fill(x, y + 11, x + width * percent / 100, y + 14, color);
+    }
+
+    private static String gapText(com.openwheelracing.content.race.timing.RaceGap gap) {
+        return switch (gap.type()) {
+            case LEADER -> "P1";
+            case TIME_MILLIS -> String.format(java.util.Locale.ROOT, "+%.3f", gap.millis() / 1000.0);
+            case LAPS -> "+" + gap.laps() + "L";
+            case UNAVAILABLE -> "—";
+        };
     }
 
     private void drawDirectorTelemetry(GuiGraphics graphics, RaceDirectorSnapshot snapshot) {
@@ -691,10 +714,10 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
 
     private static int flagColor(RaceFlagMode flag) {
         return switch (flag) {
+            case CHECKERED -> 0xFFF4F7FA;
             case GREEN -> 0xFF7EE787;
-            case YELLOW, VIRTUAL_SAFETY_CAR -> 0xFFFFD866;
+            case YELLOW, VIRTUAL_SAFETY_CAR, SAFETY_CAR -> 0xFFFFD866;
             case RED -> 0xFFFF7777;
-            case SAFETY_CAR -> 0xFF79C0FF;
         };
     }
 
@@ -711,12 +734,14 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
             boolean active = menu.getSnapshot().globalFlag() == flag;
             int color = flagColor(flag);
             graphics.fill(getX(), getY(), getX() + width, getY() + height, 0xFF101418);
-            graphics.fill(getX() + 1, getY() + 1, getX() + width - 1, getY() + height - 1, active ? color : dim(color));
+            graphics.fill(getX() + 1, getY() + 1, getX() + width - 1, getY() + height - 1, active ? color : isHoveredOrFocused() ? 0xFF354350 : 0xFF222E3A);
             if (active) {
                 graphics.fill(getX(), getY(), getX() + width, getY() + 1, 0xFFFFFFFF);
                 graphics.fill(getX(), getY() + height - 1, getX() + width, getY() + height, 0xFFFFFFFF);
             }
-            graphics.drawCenteredString(font, getMessage(), getX() + width / 2, getY() + 4, flagTextColor(flag));
+            if (!active) graphics.fill(getX() + 2, getY() + 3, getX() + 4, getY() + height - 3, color);
+            graphics.drawCenteredString(font, fit(getMessage().getString(), width - 9), getX() + width / 2 + 1, getY() + 4,
+                active ? flagTextColor(flag) : 0xFFE8EDF2);
         }
 
         @Override
@@ -734,15 +759,8 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
         }
     }
 
-    private static int dim(int argb) {
-        int r = (argb >> 16) & 0xFF;
-        int g = (argb >> 8) & 0xFF;
-        int b = argb & 0xFF;
-        return 0xFF000000 | (r / 3 << 16) | (g / 3 << 8) | b / 3;
-    }
-
     private static int flagTextColor(RaceFlagMode flag) {
-        return flag == RaceFlagMode.YELLOW || flag == RaceFlagMode.VIRTUAL_SAFETY_CAR ? 0xFF1F2328 : 0xFFFFFFFF;
+        return flag == RaceFlagMode.CHECKERED || flag == RaceFlagMode.YELLOW || flag == RaceFlagMode.VIRTUAL_SAFETY_CAR || flag == RaceFlagMode.SAFETY_CAR ? 0xFF1F2328 : 0xFFFFFFFF;
     }
 
     private static String state(boolean enabled) {

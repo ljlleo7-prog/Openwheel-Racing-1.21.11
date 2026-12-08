@@ -42,11 +42,12 @@ class WheelCoordinateConventionTest {
 
     @Test
     void positiveYawRotatesForceFreeVelocityTowardBodyLeftCoordinates() {
-        VehiclePhysics.BodyAcceleration acceleration = VehiclePhysics.minecraftBodyAcceleration(
-            30.0, 0.0, 0.5, 0.0, 0.0, 769.0);
-
-        assertEquals(0.0, acceleration.longitudinal(), 1.0E-12);
-        assertEquals(15.0, acceleration.lateral(), 1.0E-12);
+        var sideways = VehiclePhysics.rotateVelocityIntoNewHeading(30.0, 0.0, Math.PI / 2);
+        assertEquals(0.0, sideways.longitudinal(), 1e-12);
+        assertEquals(30.0, sideways.lateral(), 1e-12);
+        var backwards = VehiclePhysics.rotateVelocityIntoNewHeading(sideways.longitudinal(), sideways.lateral(), Math.PI / 2);
+        assertEquals(-30.0, backwards.longitudinal(), 1e-12);
+        assertEquals(0.0, backwards.lateral(), 1e-12);
     }
 
     @Test

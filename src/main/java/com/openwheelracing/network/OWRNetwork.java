@@ -6,6 +6,8 @@ import com.openwheelracing.content.entity.VehiclePhysics;
 import com.openwheelracing.content.entity.VehiclePhysicsPreset;
 import com.openwheelracing.content.entity.VehiclePhysicsPresetState;
 import com.openwheelracing.OpenwheelRacing;
+import com.openwheelracing.content.menu.TeamVaultMenu;
+import com.openwheelracing.content.vault.TeamVaultClient.CarChoice;
 import com.openwheelracing.content.car.CarLiveryTexture;
 import com.openwheelracing.content.car.PrototypeCarSetup;
 import com.openwheelracing.content.car.ServerLiveryTextures;
@@ -46,20 +48,25 @@ import com.openwheelracing.content.track.TrackMapAutoDetector;
 import com.openwheelracing.content.track.TrackDefinition;
 import com.openwheelracing.content.track.survey.SurveyRoute;
 import com.openwheelracing.registry.OWRItems;
+import com.openwheelracing.registry.OWRSoundEvents;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
@@ -70,7 +77,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class OWRNetwork {
-    private static final String PROTOCOL = "32";
+    private static final String PROTOCOL = "42";
 
     public static final int TIMING_STATUS_UNREACHED = 0;
     public static final int TIMING_STATUS_SLOWER = 1;
@@ -84,14 +91,18 @@ public final class OWRNetwork {
         PayloadRegistrar registrar = event.registrar(PROTOCOL);
         LiveMapNetwork.register(registrar);
         VehicleRollbackNetwork.register(registrar);
+        CarKinematicsNetwork.register(registrar);
         TechnicalRulesNetwork.register(registrar);
         registrar.playToServer(TuneCarMessage.TYPE, codec(TuneCarMessage::encode, TuneCarMessage::decode), TuneCarMessage::handle);
-        registrar.playToServer(ApplyCarSetupMessage.TYPE, codec(ApplyCarSetupMessage::encode, ApplyCarSetupMessage::decode), ApplyCarSetupMessage::handle);
+        registrar.playToServer(ApplyCarSetupMessage.TYPE, ApplyCarSetupMessage.STREAM_CODEC, ApplyCarSetupMessage::handle);
         registrar.playToServer(RepairCarMessage.TYPE, codec(RepairCarMessage::encode, RepairCarMessage::decode), RepairCarMessage::handle);
         registrar.playToServer(StartPartReplacementMessage.TYPE, codec(StartPartReplacementMessage::encode, StartPartReplacementMessage::decode), StartPartReplacementMessage::handle);
         registrar.playToServer(CycleLiveryMessage.TYPE, codec(CycleLiveryMessage::encode, CycleLiveryMessage::decode), CycleLiveryMessage::handle);
         registrar.playToServer(SetLiveryColorMessage.TYPE, codec(SetLiveryColorMessage::encode, SetLiveryColorMessage::decode), SetLiveryColorMessage::handle);
         registrar.playToServer(UploadLiveryTextureMessage.TYPE, codec(UploadLiveryTextureMessage::encode, UploadLiveryTextureMessage::decode), UploadLiveryTextureMessage::handle);
+        LiveryTransferPayloads.register(registrar);
+        registrar.playToClient(TeamVaultCarsMessage.TYPE, codec(TeamVaultCarsMessage::encode, TeamVaultCarsMessage::decode), TeamVaultCarsMessage::handle);
+        registrar.playToServer(TeamVaultCheckoutCarMessage.TYPE, codec(TeamVaultCheckoutCarMessage::encode, TeamVaultCheckoutCarMessage::decode), TeamVaultCheckoutCarMessage::handle);
         registrar.playToServer(SetLiveryTextureMessage.TYPE, codec(SetLiveryTextureMessage::encode, SetLiveryTextureMessage::decode), SetLiveryTextureMessage::handle);
         registrar.playToServer(ShiftMessage.TYPE, codec(ShiftMessage::encode, ShiftMessage::decode), ShiftMessage::handle);
         registrar.playToServer(ExitCarMessage.TYPE, codec(ExitCarMessage::encode, ExitCarMessage::decode), ExitCarMessage::handle);
@@ -101,6 +112,10 @@ public final class OWRNetwork {
         registrar.playToServer(ToggleDrsMessage.TYPE, codec(ToggleDrsMessage::encode, ToggleDrsMessage::decode), ToggleDrsMessage::handle);
         registrar.playToServer(CycleErsModeMessage.TYPE, codec(CycleErsModeMessage::encode, CycleErsModeMessage::decode), CycleErsModeMessage::handle);
         registrar.playToServer(SetErsModeMessage.TYPE, codec(SetErsModeMessage::encode, SetErsModeMessage::decode), SetErsModeMessage::handle);
+        registrar.playToServer(AdjustCockpitControlMessage.TYPE,
+            codec(AdjustCockpitControlMessage::encode, AdjustCockpitControlMessage::decode), AdjustCockpitControlMessage::handle);
+        registrar.playToServer(SetDriverPedalProfilesMessage.TYPE, SetDriverPedalProfilesMessage.STREAM_CODEC,
+            SetDriverPedalProfilesMessage::handle);
         registrar.playToServer(SetErsThresholdsMessage.TYPE, codec(SetErsThresholdsMessage::encode, SetErsThresholdsMessage::decode), SetErsThresholdsMessage::handle);
         registrar.playToServer(MountCarMessage.TYPE, codec(MountCarMessage::encode, MountCarMessage::decode), MountCarMessage::handle);
         registrar.playToServer(TrackEditorPlaceMessage.TYPE, codec(TrackEditorPlaceMessage::encode, TrackEditorPlaceMessage::decode), TrackEditorPlaceMessage::handle);
@@ -175,7 +190,12 @@ public final class OWRNetwork {
     }
 
     public static void sendLiveryTexture(ServerPlayer player, String textureId, byte[] pngBytes) {
-        PacketDistributor.sendToPlayer(player, new LiveryTextureCacheMessage(textureId, pngBytes));
+        for (CustomPacketPayload payload : liveryPayloads(textureId, pngBytes)) PacketDistributor.sendToPlayer(player, payload);
+    }
+
+    private static List<? extends CustomPacketPayload> liveryPayloads(String id, byte[] bytes) {
+        if (bytes.length <= LiveryTransfer.CHUNK_BYTES) return List.of(new LiveryTextureCacheMessage(id, bytes));
+        return LiveryTransfer.split(id, bytes).stream().map(LiveryTransferPayloads.Download::new).toList();
     }
 
     public static void syncVisibleLiveries(ServerPlayer player) {
@@ -193,12 +213,16 @@ public final class OWRNetwork {
         String safe = CarLiveryTexture.sanitize(textureId);
         for (Entity entity : level.getAllEntities()) {
             if (entity instanceof OpenwheelCarEntity car && car.getLiveryTexture().id().equals(safe)) {
-                PacketDistributor.sendToPlayersTrackingEntity(car, new LiveryTextureCacheMessage(safe, pngBytes));
+                for (CustomPacketPayload payload : liveryPayloads(safe, pngBytes)) PacketDistributor.sendToPlayersTrackingEntity(car, payload);
             }
         }
     }
 
     public static void sendToServer(CustomPacketPayload payload) {
+        if (payload instanceof UploadLiveryTextureMessage upload && upload.pngBytes.length > LiveryTransfer.CHUNK_BYTES) {
+            for (LiveryTransfer.Chunk chunk : LiveryTransfer.split(upload.textureId, upload.pngBytes)) sendToServer(new LiveryTransferPayloads.Upload(chunk));
+            return;
+        }
         try {
             Class<?> distributor = Class.forName("net.neoforged.neoforge.client.network.ClientPacketDistributor");
             Method method = distributor.getMethod("sendToServer", CustomPacketPayload.class, CustomPacketPayload[].class);
@@ -247,6 +271,65 @@ public final class OWRNetwork {
         return Math.max(-mechanicalLock, Math.min(mechanicalLock, value));
     }
 
+    public record TeamVaultCarsMessage(int menuId, List<CarChoice> cars) implements CustomPacketPayload {
+        private static final Type<TeamVaultCarsMessage> TYPE = payloadType("team_vault_cars");
+
+        private static void encode(TeamVaultCarsMessage message, FriendlyByteBuf buffer) {
+            buffer.writeVarInt(message.menuId);
+            buffer.writeVarInt(message.cars.size());
+            for (CarChoice row : message.cars) {
+                buffer.writeUUID(row.id());
+                buffer.writeUtf(row.code(), 36);
+            }
+        }
+
+        private static TeamVaultCarsMessage decode(FriendlyByteBuf buffer) {
+            int menuId = buffer.readVarInt();
+            int count = buffer.readVarInt();
+            if (count < 0 || count > 1000) throw new IllegalArgumentException("Invalid vault car count");
+            List<CarChoice> cars = new ArrayList<>(count);
+            for (int index = 0; index < count; index++) cars.add(new CarChoice(buffer.readUUID(), buffer.readUtf(36)));
+            return new TeamVaultCarsMessage(menuId, cars);
+        }
+
+        private static void handle(TeamVaultCarsMessage message, IPayloadContext context) {
+            context.enqueueWork(() -> {
+                if (context.player().containerMenu instanceof TeamVaultMenu menu && menu.containerId == message.menuId)
+                    menu.setCars(message.cars);
+            });
+        }
+
+        @Override
+        public Type<TeamVaultCarsMessage> type() {
+            return TYPE;
+        }
+    }
+
+    public record TeamVaultCheckoutCarMessage(int menuId, UUID carId) implements CustomPacketPayload {
+        private static final Type<TeamVaultCheckoutCarMessage> TYPE = payloadType("team_vault_checkout_car");
+
+        private static void encode(TeamVaultCheckoutCarMessage message, FriendlyByteBuf buffer) {
+            buffer.writeVarInt(message.menuId);
+            buffer.writeUUID(message.carId);
+        }
+
+        private static TeamVaultCheckoutCarMessage decode(FriendlyByteBuf buffer) {
+            return new TeamVaultCheckoutCarMessage(buffer.readVarInt(), buffer.readUUID());
+        }
+
+        private static void handle(TeamVaultCheckoutCarMessage message, IPayloadContext context) {
+            context.enqueueWork(() -> {
+                if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof TeamVaultMenu menu
+                    && menu.containerId == message.menuId) menu.checkoutCar(player, message.carId);
+            });
+        }
+
+        @Override
+        public Type<TeamVaultCheckoutCarMessage> type() {
+            return TYPE;
+        }
+    }
+
     public record TuneCarMessage(int slot, int delta) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<TuneCarMessage> TYPE = payloadType("tune_car_message");
 
@@ -280,6 +363,9 @@ public final class OWRNetwork {
     public record ApplyCarSetupMessage(int power, int gearing, int frontWing, int rearWing, int antiRoll, int brakeBias) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<ApplyCarSetupMessage> TYPE = payloadType("apply_car_setup_message");
 
+        static final StreamCodec<RegistryFriendlyByteBuf, ApplyCarSetupMessage> STREAM_CODEC =
+            codec(ApplyCarSetupMessage::encode, ApplyCarSetupMessage::decode);
+
         @Override public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
 
         private static void encode(ApplyCarSetupMessage message, FriendlyByteBuf buffer) {
@@ -299,7 +385,7 @@ public final class OWRNetwork {
                 if (player == null || !(player.containerMenu instanceof CarAssemblyMenu menu) || !menu.allowsSetup()) return;
                 PrototypeCarSetup current = PrototypeCarItem.getSetup(menu.getOutputStack());
                 PrototypeCarSetup requested = new PrototypeCarSetup(1, current.grip(), current.aero(), message.gearing,
-                    message.frontWing, message.rearWing, message.antiRoll, message.brakeBias);
+                    message.frontWing, message.rearWing, message.antiRoll, message.brakeBias, current.brakeProfile(), current.throttleProfile());
                 if (menu.queueSetup(requested)) menu.slotsChanged(menu.getContainer());
             });
         }
@@ -425,7 +511,7 @@ public final class OWRNetwork {
     }
 
     public record UploadLiveryTextureMessage(String textureId, byte[] pngBytes) implements CustomPacketPayload {
-        private static final int MAX_BYTES = 1_048_576;
+        private static final int MAX_BYTES = 8_388_608;
         public static final CustomPacketPayload.Type<UploadLiveryTextureMessage> TYPE = payloadType("upload_livery_texture_message");
 
         @Override
@@ -556,7 +642,7 @@ public final class OWRNetwork {
             float lowSpeedSteeringGain, float highSpeedSteeringGain, float speedResponseCurve,
             float tractionControlStrength, float tractionControlEnvelope, float absEnvelope,
             float brakingYawAdjustment, float neutralYawAdjustment, float throttleYawAdjustment,
-            float stabilityAssistStrength, boolean keyboardSteeringSource, int motionEpoch) implements CustomPacketPayload {
+            float stabilityAssistStrength, boolean keyboardSteeringSource, int motionEpoch, boolean throttleOverride) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<DriveInputMessage> TYPE = payloadType("drive_input_message");
 
         @Override
@@ -587,6 +673,7 @@ public final class OWRNetwork {
             buffer.writeFloat(message.stabilityAssistStrength);
             buffer.writeBoolean(message.keyboardSteeringSource);
             buffer.writeInt(message.motionEpoch);
+            buffer.writeBoolean(message.throttleOverride);
         }
 
         private static DriveInputMessage decode(FriendlyByteBuf buffer) {
@@ -599,7 +686,7 @@ public final class OWRNetwork {
                 buffer.readFloat(), buffer.readFloat(), buffer.readFloat(),
                 buffer.readFloat(), buffer.readFloat(), buffer.readFloat(),
                 buffer.readFloat(), buffer.readFloat(), buffer.readFloat(), buffer.readFloat(),
-                buffer.readBoolean(), buffer.readInt());
+                buffer.readBoolean(), buffer.readInt(), buffer.readBoolean());
         }
 
         private static void handle(DriveInputMessage message, IPayloadContext context) {
@@ -624,7 +711,7 @@ public final class OWRNetwork {
                 float steeringAngle = !wheelAllowed && !message.keyboardSteeringSource
                     ? 0.0f
                     : sanitizeSteeringAngle(message.steeringAngleRadians);
-                car.applyDriveInput(message.sequence, throttle, brake, steeringAngle, keyboardSource);
+                car.applyDriveInput(message.sequence, throttle, brake, steeringAngle, keyboardSource, message.throttleOverride);
                 car.setKeyboardSteeringTuning(message.lowSpeedSteeringRate, message.highSpeedSteeringRate, message.lowSpeedCenteringRate, message.highSpeedCenteringRate,
                     message.lowSpeedSteeringGain, message.highSpeedSteeringGain, message.speedResponseCurve);
                 car.setTractionControlStrength(message.tractionControlStrength);
@@ -766,6 +853,76 @@ public final class OWRNetwork {
                     return;
                 }
                 car.setErsMode(message.mode);
+            });
+        }
+    }
+
+    public record AdjustCockpitControlMessage(int carId, OpenwheelCarEntity.CockpitControl control, int direction)
+            implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<AdjustCockpitControlMessage> TYPE = payloadType("adjust_cockpit_control");
+
+        @Override public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
+
+        private static void encode(AdjustCockpitControlMessage message, FriendlyByteBuf buffer) {
+            buffer.writeVarInt(message.carId);
+            buffer.writeEnum(message.control);
+            buffer.writeByte(message.direction);
+        }
+
+        private static AdjustCockpitControlMessage decode(FriendlyByteBuf buffer) {
+            return new AdjustCockpitControlMessage(buffer.readVarInt(),
+                buffer.readEnum(OpenwheelCarEntity.CockpitControl.class), buffer.readByte());
+        }
+
+        private static void handle(AdjustCockpitControlMessage message, IPayloadContext context) {
+            context.enqueueWork(() -> {
+                if (!(context.player() instanceof ServerPlayer player)
+                        || !(player.getVehicle() instanceof OpenwheelCarEntity car)
+                        || car.getId() != message.carId || car.getControllingPassenger() != player
+                        || car.isDrivingSuspended() || Math.abs(message.direction) != 1) {
+                    return;
+                }
+                int before = car.cockpitControlValue(message.control);
+                int applied = car.adjustCockpitControl(message.control, message.direction);
+                boolean atLimit = before == applied;
+                String indicator = atLimit ? "■" : applied > before ? "▲" : "▼";
+                ChatFormatting color = switch (message.control) {
+                    case BRAKE_PRESSURE -> ChatFormatting.GOLD;
+                    case BRAKE_BIAS -> ChatFormatting.AQUA;
+                    case STEERING_RATIO -> ChatFormatting.LIGHT_PURPLE;
+                };
+                String label = "message.openwheelracing.cockpit."
+                    + message.control.name().toLowerCase(java.util.Locale.ROOT);
+                player.displayClientMessage(Component.translatable(label, indicator, applied).withStyle(color), true);
+                float basePitch = switch (message.control) {
+                    case BRAKE_PRESSURE -> 0.72f;
+                    case BRAKE_BIAS -> 1.08f;
+                    case STEERING_RATIO -> 1.55f;
+                };
+                float pitch = atLimit ? basePitch : basePitch * (applied > before ? 1.10f : 0.90f);
+                player.connection.send(new ClientboundSoundPacket(OWRSoundEvents.DRS_BEEP, SoundSource.PLAYERS,
+                    player.getX(), player.getY(), player.getZ(), atLimit ? 0.4f : 0.85f, pitch, player.getRandom().nextLong()));
+            });
+        }
+    }
+
+    public record SetDriverPedalProfilesMessage(int carId, long brake, long throttle) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<SetDriverPedalProfilesMessage> TYPE = payloadType("driver_pedal_profiles");
+        static final StreamCodec<RegistryFriendlyByteBuf, SetDriverPedalProfilesMessage> STREAM_CODEC = codec(
+            (message, buffer) -> {
+                buffer.writeVarInt(message.carId);
+                buffer.writeLong(message.brake);
+                buffer.writeLong(message.throttle);
+            }, buffer -> new SetDriverPedalProfilesMessage(buffer.readVarInt(), buffer.readLong(), buffer.readLong()));
+
+        @Override public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
+
+        private static void handle(SetDriverPedalProfilesMessage message, IPayloadContext context) {
+            context.enqueueWork(() -> {
+                if (context.player() instanceof ServerPlayer player && player.getVehicle() instanceof OpenwheelCarEntity car
+                        && car.getId() == message.carId && car.getControllingPassenger() == player) {
+                    car.setDriverPedalProfiles(message.brake, message.throttle);
+                }
             });
         }
     }
@@ -1055,14 +1212,15 @@ public final class OWRNetwork {
     }
 
     public static void sendRaceFlag(ServerPlayer player, ServerLevel level, boolean announce) {
-        PacketDistributor.sendToPlayer(player, new RaceFlagUpdateMessage(OWRRaceControlState.get(level).getGlobalFlag().ordinal(), announce));
+        PacketDistributor.sendToPlayer(player, new RaceFlagUpdateMessage(OWRRaceControlState.get(level).getGlobalFlag().ordinal(), announce,
+            OWRRaceControlState.get(level).getDriverSignal(player.getUUID()).ordinal()));
     }
 
     public static void broadcastRaceFlag(ServerLevel level, RaceFlagMode flag, boolean announce) {
-        RaceFlagUpdateMessage message = new RaceFlagUpdateMessage(flag.ordinal(), announce);
+        OWRRaceControlState state = OWRRaceControlState.get(level);
         for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
             if (player.level().dimension().equals(level.dimension())) {
-                PacketDistributor.sendToPlayer(player, message);
+                PacketDistributor.sendToPlayer(player, new RaceFlagUpdateMessage(flag.ordinal(), announce, state.getDriverSignal(player.getUUID()).ordinal()));
             }
         }
     }
@@ -1227,13 +1385,13 @@ public final class OWRNetwork {
         return new RaceParticipantKey(id, kind);
     }
 
-    private static void encodeGap(FriendlyByteBuf buffer, RaceGap gap) {
+    public static void encodeGap(FriendlyByteBuf buffer, RaceGap gap) {
         buffer.writeByte(gap.type().ordinal());
         buffer.writeLong(gap.millis());
         buffer.writeVarInt(gap.laps());
     }
 
-    private static RaceGap decodeGap(FriendlyByteBuf buffer) {
+    public static RaceGap decodeGap(FriendlyByteBuf buffer) {
         RaceGap.Type type = enumValue(RaceGap.Type.values(), buffer.readUnsignedByte(), RaceGap.Type.UNAVAILABLE);
         return new RaceGap(type, buffer.readLong(), buffer.readVarInt());
     }
@@ -1394,7 +1552,7 @@ public final class OWRNetwork {
     }
 
     public record LiveryTextureCacheMessage(String textureId, byte[] pngBytes) implements CustomPacketPayload {
-        private static final int MAX_BYTES = 1_048_576;
+        private static final int MAX_BYTES = 8_388_608;
         public static final CustomPacketPayload.Type<LiveryTextureCacheMessage> TYPE = payloadType("livery_texture_cache_message");
 
         @Override
@@ -1416,7 +1574,7 @@ public final class OWRNetwork {
         }
     }
 
-    public record RaceFlagUpdateMessage(int flag, boolean announce) implements CustomPacketPayload {
+    public record RaceFlagUpdateMessage(int flag, boolean announce, int driverSignal) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<RaceFlagUpdateMessage> TYPE = payloadType("race_flag_update_message");
 
         @Override
@@ -1427,10 +1585,11 @@ public final class OWRNetwork {
         private static void encode(RaceFlagUpdateMessage message, FriendlyByteBuf buffer) {
             buffer.writeInt(message.flag);
             buffer.writeBoolean(message.announce);
+            buffer.writeVarInt(message.driverSignal);
         }
 
         private static RaceFlagUpdateMessage decode(FriendlyByteBuf buffer) {
-            return new RaceFlagUpdateMessage(buffer.readInt(), buffer.readBoolean());
+            return new RaceFlagUpdateMessage(buffer.readInt(), buffer.readBoolean(), buffer.readVarInt());
         }
 
         private static void handle(RaceFlagUpdateMessage message, IPayloadContext context) {
@@ -1674,11 +1833,11 @@ public final class OWRNetwork {
                 }
                 OWRRaceControlState state = OWRRaceControlState.get(player.level());
                 RaceFlagMode requested = RaceFlagMode.fromOrdinal(message.flag);
-                RaceFlagMode next = state.getGlobalFlag() == requested ? RaceFlagMode.GREEN : requested;
+                RaceFlagMode next = state.getManualGlobalFlag() == requested ? RaceFlagMode.GREEN : requested;
                 state.clearSectorSignals();
                 state.setGlobalFlag(next);
                 if (player.level() instanceof ServerLevel serverLevel) {
-                    broadcastRaceFlag(serverLevel, next, true);
+                    broadcastRaceFlag(serverLevel, state.getGlobalFlag(), true);
                 }
                 sendRaceDirectorSnapshot(player, menu.createSnapshot(player.level()));
             });
@@ -1724,6 +1883,7 @@ public final class OWRNetwork {
                             java.util.UUID driver = car.getBasicAiIdentity().map(com.openwheelracing.content.ai.BasicAiDriverIdentity::driverId)
                                 .orElseGet(() -> car.getFirstPassenger() == null ? null : car.getFirstPassenger().getUUID());
                             state.setDriverSignal(driver, com.openwheelracing.content.race.RaceSignal.fromOrdinal(message.second));
+                            if (car.getControllingPassenger() instanceof ServerPlayer target) sendRaceFlag(target, target.level(), false);
                         }
                     }
                     default -> { return; }
@@ -1894,10 +2054,8 @@ public final class OWRNetwork {
                     return;
                 }
                 String operation = message.operation.toLowerCase(java.util.Locale.ROOT);
-                if ((operation.equals("register") || operation.equals("unregister")) && message.arguments.size() >= 2
-                    && player.level().getServer().getPlayerList().getPlayerByName(message.arguments.get(1)) == null) {
-                    operation += "_ai";
-                }
+                if (operation.equals("register")) operation = "register_saved";
+                if (operation.equals("unregister")) operation = "unregister_ai";
                 String command = setupCommand(operation, message.arguments);
                 if (command == null) {
                     return;
@@ -1913,7 +2071,7 @@ public final class OWRNetwork {
                 int expectedArguments = switch (operation) {
                     case "create", "delete", "open" -> 1;
                     case "remove", "unregister", "unregister_ai" -> 2;
-                    case "move", "register", "register_ai" -> 3;
+                    case "move", "register_saved", "register_ai" -> 3;
                     case "add" -> 10;
                     default -> -1;
                 };
@@ -1925,7 +2083,7 @@ public final class OWRNetwork {
                     case "remove" -> "owr gp remove " + quote(args.get(0)) + " " + integer(args.get(1));
                     case "move" -> "owr gp move " + quote(args.get(0)) + " "
                         + integer(args.get(1)) + " " + integer(args.get(2));
-                    case "register", "register_ai" -> "owr gp " + operation + " " + quote(args.get(0)) + " "
+                    case "register_saved", "register_ai" -> "owr gp " + operation + " " + quote(args.get(0)) + " "
                         + quote(args.get(1)) + " " + quote(args.get(2));
                     case "unregister", "unregister_ai" -> "owr gp " + operation + " " + quote(args.get(0)) + " " + quote(args.get(1));
                     case "add" -> "owr gp add " + quote(args.get(0)) + " " + word(args.get(1))
@@ -2741,16 +2899,13 @@ public final class OWRNetwork {
         return new TrackDefinition.Point3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
     }
 
-    private static void applyLiveryTextureCache(LiveryTextureCacheMessage message) {
+    static void applyLiveryTextureCache(LiveryTextureCacheMessage message) {
         try {
             Class<?> minecraftClass = Class.forName("net.minecraft.client.Minecraft");
             Object minecraft = minecraftClass.getMethod("getInstance").invoke(null);
             Class<?> textures = Class.forName("com.openwheelracing.client.livery.ClientLiveryTextures");
-            Method save = textures.getMethod("saveSynced", minecraftClass, String.class, byte[].class);
+            Method save = textures.getMethod("receiveSynced", minecraftClass, String.class, byte[].class);
             save.invoke(null, minecraft, message.textureId, message.pngBytes);
-            Class<?> renderer = Class.forName("com.openwheelracing.client.render.OpenwheelCarRenderer");
-            Method invalidate = renderer.getMethod("invalidateLiveryCache", String.class);
-            invalidate.invoke(null, message.textureId);
         } catch (ReflectiveOperationException ignored) {
         }
     }
@@ -2760,6 +2915,8 @@ public final class OWRNetwork {
             Class<?> client = Class.forName("com.openwheelracing.client.hud.RaceFlagClient");
             Method method = client.getMethod("setGlobalFlag", RaceFlagMode.class, boolean.class);
             method.invoke(null, RaceFlagMode.fromOrdinal(message.flag), message.announce);
+            client.getMethod("setDriverSignal", com.openwheelracing.content.race.RaceSignal.class)
+                .invoke(null, com.openwheelracing.content.race.RaceSignal.fromOrdinal(message.driverSignal));
         } catch (ReflectiveOperationException ignored) {
         }
     }

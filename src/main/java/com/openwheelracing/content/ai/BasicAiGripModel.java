@@ -1,5 +1,7 @@
 package com.openwheelracing.content.ai;
 
+import com.openwheelracing.content.entity.VehiclePhysicsPreset;
+
 public final class BasicAiGripModel {
     private static final double GRAVITY = 9.81;
     private static final double AIR_DENSITY = 1.225;
@@ -18,11 +20,17 @@ public final class BasicAiGripModel {
     }
 
     public static State build(Input input) {
+        return build(input, VehiclePhysicsPreset.CLASSIC);
+    }
+
+    public static State build(Input input, VehiclePhysicsPreset preset) {
         double temperature = temperatureFactor(input.tyreTemperatureC(), input.workingTemperatureMinC(), input.workingTemperatureMaxC());
         double wear = Math.max(0.45, 1.0 - input.tyreWearPercent() / 180.0);
         double wheelDamage = Math.max(0.35, 1.0 - input.worstWheelDamagePercent() / 155.0);
-        double condition = clamp(temperature * wear * wheelDamage * input.setupGripMultiplier() * input.surfaceGrip(), 0.10, 1.25);
+        double condition = clamp(temperature * wear * wheelDamage * input.setupGripMultiplier() * input.surfaceGrip(), 0.10, 1.25)
+            * preset.tyreGripMultiplier();
         double aeroDamage = Math.sqrt(clamp(input.frontAeroFactor() * input.rearAeroFactor(), 0.15, 1.0));
+        double downforceArea = BASE_DOWNFORCE_AREA * input.aeroMultiplier() * aeroDamage * preset.downforceMultiplier();
         double powerFactor = clamp(input.powerFactor(), 0.10, 1.25);
         double dragFactor = Math.max(0.5, input.dragFactor());
         double[] lateral = new double[BIN_COUNT];
@@ -31,7 +39,7 @@ public final class BasicAiGripModel {
         double[] brake = new double[BIN_COUNT];
         for (int index = 0; index < BIN_COUNT; index++) {
             double speed = index * SPEED_BIN;
-            double downforce = 0.5 * AIR_DENSITY * BASE_DOWNFORCE_AREA * input.aeroMultiplier() * aeroDamage * speed * speed;
+            double downforce = 0.5 * AIR_DENSITY * downforceArea * speed * speed;
             double loadRatio = (MASS_KG * GRAVITY + downforce) / (MASS_KG * GRAVITY);
             double loadSensitivity = Math.max(0.78, 1.0 - LOAD_SENSITIVITY * (loadRatio - 1.0));
             lateral[index] = BASE_LATERAL_MU * condition * loadSensitivity * GRAVITY * loadRatio;

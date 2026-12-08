@@ -25,6 +25,7 @@ All bindings can be changed under **Options > Controls > Openwheel Racing**. Ste
 | Control | Key | Description |
 | --- | --- | --- |
 | Throttle | `W` | Apply power |
+| Classic / Era throttle override | Hold `Left Alt` with throttle | Bypass throttle limits while keeping the RPM limiter. Hold brake in first gear near standstill for a burnout |
 | Brake | `S` | Brake the car |
 | Steer left/right | `A` / `D` | Steer; response changes with speed |
 | Shift up/down | `I` / `K` | Select the next or previous gear |
@@ -34,6 +35,9 @@ All bindings can be changed under **Options > Controls > Openwheel Racing**. Ste
 | Toggle traction control | `C` | Enable or disable traction control |
 | Toggle DRS | `0` | Open or close DRS when permitted |
 | Previous/next ERS mode | `J` / `L` | Cycle through Harvest, Balanced, and Attack |
+| Brake pressure down/up | `4` / `5` | Adjust pressure by 2 percentage points. Gold, low beep |
+| Front brake bias down/up | `6` / `7` | Move brake bias rearward/forward by 2 percentage points. Cyan, mid beep |
+| Steering ratio down/up | `8` / `9` | Adjust ratio by 2 percentage points. Higher ratios soften steering. Purple, high beep |
 | Track editor | `B` | Open the in-game circuit editing tools |
 
 The in-car HUD shows speed, gear, RPM, lap and split information, tyre condition, damage, assists, DRS, and ERS status. ERS harvests energy under braking and deploys it under throttle according to the selected mode. DRS is subject to the current race and track conditions.
@@ -43,6 +47,12 @@ The in-car HUD shows speed, gear, RPM, lap and split information, tyre condition
 Build the racing surface from asphalt, kerbs, pit-lane blocks, and barriers. Add one start/finish marker and place checkpoint markers around the lap in driving order. Cross the start/finish line to begin a lap, pass every checkpoint in order, and cross the line again to record the time. The HUD and action-bar messages report lap starts, checkpoints, splits, invalid laps, and completed times.
 
 A lap can be rejected for skipping checkpoints, going the wrong way, leaving the valid track surface when off-track enforcement is enabled, or falling below the Race Director's minimum lap time. The `B` track editor provides the fuller circuit-definition workflow, including the centerline, start/finish, checkpoints, grid positions, boundaries, racing line, and route survey.
+
+### Lighting a circuit
+
+Craft a **Track Light** with a glowstone block surrounded by eight iron ingots, or find it in the Openwheel Racing creative tab. It shines away from the face you place it against. Attach it to the underside of an overhead support to light the track below. Right-click the fixture with an empty hand to cycle through 20, 32, 44, and 56 blocks of reach. The lens opening grows with the range. Down-facing lights widen their coverage near the road to a radius of up to 32 blocks and fill gaps between emitters. In the server test, fixtures mounted 32 blocks above a flat, 13-block-wide road and spaced 44 blocks apart keep the entire road between them at block light 13 or higher. Solid blocks can obstruct the projection, which refreshes every few seconds.
+
+Resource packs can replace `openwheelracing:block/track_light` and its textures. The fixture uses Minecraft block light, so shader packs that use the standard block-light map pick up the illumination. The shader pack controls the final appearance and shadow effects.
 
 ### Pit stops, setup, and repairs
 
@@ -176,3 +186,5 @@ Current project version: `1.16.2`.
 See the license files in this repository for details.
 
 The car model was derived from *NEW F1 CAR 2026* (2026) by Abu Saif, licensed under [Creative Commons Attribution 4.0](http://creativecommons.org/licenses/by/4.0/). This mod rotates the model and remeshes it to 10% of its original density.
+
+The safety car engine loops use [Generic V8 Engine Sound](https://opengameart.org/content/generic-v8-engine-sound) by DerMeehdrescher / Meehdrescher Studios under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The adapted loops are mono Ogg Vorbis files with a 4 dB gain increase. The deceleration clip is pitched down for low RPM. The adapted audio is available under the same license.

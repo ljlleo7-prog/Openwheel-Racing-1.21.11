@@ -42,7 +42,8 @@ public class ColoredObjModel {
         float liveryMaxU,
         float liveryMinV,
         float liveryMaxV,
-        int liveryProjection
+        int liveryProjection,
+        float[] vertexNormals
     ) {
         public boolean hasLiveryRegion() {
             return liveryRegionWidth > 0 && liveryRegionHeight > 0;
@@ -131,6 +132,13 @@ public class ColoredObjModel {
 
         AtlasRegion[] regions = buildLiveryAtlas ? buildLiveryRegions(parsedFaces) : new AtlasRegion[parsedFaces.size()];
         List<Face> faces = new ArrayList<>(parsedFaces.size());
+        List<List<ParsedFace>> incident = new ArrayList<>(positions.size());
+        if (buildLiveryAtlas) {
+            for (int i = 0; i < positions.size(); i++) incident.add(new ArrayList<>());
+            for (ParsedFace face : parsedFaces) {
+                for (int index : face.vertexIndices()) incident.get(index).add(face);
+            }
+        }
         for (int i = 0; i < parsedFaces.size(); i++) {
             ParsedFace face = parsedFaces.get(i);
             AtlasRegion region = regions[i];
@@ -145,11 +153,34 @@ public class ColoredObjModel {
                 face.nx(), face.ny(), face.nz(),
                 face.materialRgb(), face.group(), face.vertexCount(),
                 region.x(), region.y(), region.width(), region.height(),
-                region.minU(), region.maxU(), region.minV(), region.maxV(), region.projection()
+                region.minU(), region.maxU(), region.minV(), region.maxV(), region.projection(),
+                buildLiveryAtlas ? smoothNormals(face, incident) : null
             ));
         }
 
         return new ColoredObjModel(faces);
+    }
+
+    private static float[] smoothNormals(ParsedFace face, List<List<ParsedFace>> incident) {
+        // Smooth curved surfaces. Keep separate parts, materials and creases of 45° or more sharp.
+        float[] normals = new float[12];
+        for (int corner = 0; corner < face.vertexCount(); corner++) {
+            float x = 0, y = 0, z = 0;
+            for (ParsedFace neighbor : incident.get(face.vertexIndices()[corner])) {
+                if (!face.group().equals(neighbor.group()) || face.materialRgb() != neighbor.materialRgb()) continue;
+                float dot = face.nx() * neighbor.nx() + face.ny() * neighbor.ny() + face.nz() * neighbor.nz();
+                if (dot <= 0.70710677f) continue;
+                x += neighbor.nx();
+                y += neighbor.ny();
+                z += neighbor.nz();
+            }
+            float length = (float) Math.sqrt(x * x + y * y + z * z);
+            normals[corner * 3] = length > 0 ? x / length : face.nx();
+            normals[corner * 3 + 1] = length > 0 ? y / length : face.ny();
+            normals[corner * 3 + 2] = length > 0 ? z / length : face.nz();
+        }
+        if (face.vertexCount() == 3) System.arraycopy(normals, 6, normals, 9, 3);
+        return normals;
     }
 
     private static int[] vertexIndices(String[] tokens) {

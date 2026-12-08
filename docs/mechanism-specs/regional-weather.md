@@ -12,6 +12,8 @@ Rain and snow wet exposed track surfaces using the existing multi-minute moistur
 
 Car-based drying remains immediate at tyre-contact positions, using tyre temperature, speed, slip/scrub, and the existing per-tick update budget. It does not use Gaussian deadlines, neighboring-block smoothing, or the natural-weather sweep. Natural drying preserves a car-dried line that is already below the weather target; subsequent rain can wet it again.
 
+ERA uses each wheel's estimated contact friction power for both smoke and accelerated drying. A hard lockup can also displace water before the tread heats up. Hot rolling tyres dry the line more gradually. ERA water cooling acts at the moving tread contact and grows with surface water depth. The carcass exchanges heat with the tread and the air.
+
 Snow renders and accumulates without a snowy biome. Accumulation respects valid supporting blocks, loaded chunks, and `maxSnowAccumulationHeight`; normal block-light melting still applies. Biome-driven water freezing is replaced along with the precipitation tick; the custom schedule does not create ice. Lightning is restricted to exposed positions in storm regions. Nether and End weather behavior is unchanged.
 
 ## Configuration and access

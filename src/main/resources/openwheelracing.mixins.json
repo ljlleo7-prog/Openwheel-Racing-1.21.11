@@ -9,7 +9,8 @@
     "client.VehicleCorrectionEpochMixin",
     "client.LocalVehicleStateMixin",
     "client.WeatherEffectRendererMixin",
-    "client.MinecraftMixin"
+    "client.MinecraftMixin",
+    "client.GuiMixin"
   ],
   "injectors": {
     "defaultRequire": 1

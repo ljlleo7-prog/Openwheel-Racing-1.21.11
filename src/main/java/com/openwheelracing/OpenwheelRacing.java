@@ -45,14 +45,18 @@ public final class OpenwheelRacing {
     public OpenwheelRacing(IEventBus modBus) {
         modBus.addListener(BasicAiFleetChunkTickets::register);
         com.openwheelracing.content.block.TrackWeatherGameTests.register(modBus);
+        com.openwheelracing.content.block.TrackLightGameTests.register(modBus);
         com.openwheelracing.content.recovery.CarRecoveryGameTests.register(modBus);
         com.openwheelracing.content.entity.LapCaptureGameTests.register(modBus);
+        com.openwheelracing.content.entity.PhotogateGameTests.register(modBus);
         com.openwheelracing.content.entity.LapNetworkGameTests.register(modBus);
         com.openwheelracing.content.entity.BlockRollbackGameTests.register(modBus);
         com.openwheelracing.content.entity.ClientAuthorityGameTests.register(modBus);
+        com.openwheelracing.content.vault.TeamVaultGameTests.register(modBus);
         com.openwheelracing.content.entity.SurveyCompensationGameTests.register(modBus);
         modBus.addListener(this::commonSetup);
         modBus.addListener(OWRNetwork::register);
+        modBus.addListener(com.openwheelracing.network.PhotogateSettingsPayload::register);
         modBus.addListener(com.openwheelracing.network.RegionalWeatherPayload::register);
         OWRDataComponents.register(modBus);
         OWREntities.register(modBus);
@@ -89,6 +93,9 @@ public final class OpenwheelRacing {
     }
 
     private void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+            com.openwheelracing.network.PhotogateSettingsPayload.send(player);
+        }
         syncPlayerCircuit(event);
     }
 

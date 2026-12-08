@@ -156,6 +156,13 @@ public final class GrandPrixWeekendService {
             .map(session -> session.config().sessionId() == sessionId).orElse(false);
     }
 
+    public static boolean isRunningRace(ServerLevel level, long sessionId) {
+        return gridWeekend(level).flatMap(weekend -> weekend.activeSession(level.getGameTime()))
+            .map(session -> session.config().sessionId() == sessionId
+                && session.config().type() == GrandPrixWeekend.SessionType.RACE
+                && session.state() == RaceSessionState.RUNNING).orElse(false);
+    }
+
     public static boolean ownsStartLights(ServerLevel level) {
         return gridWeekend(level).isPresent();
     }
@@ -205,7 +212,7 @@ public final class GrandPrixWeekendService {
 
     public static void resetCarTiming(ServerLevel level) {
         for (var entity : level.getAllEntities()) {
-            if (entity instanceof OpenwheelCarEntity car && car.participatesInRaceTiming()) car.resetSessionLapTiming();
+            if (entity instanceof OpenwheelCarEntity car && car.supportsLapTiming()) car.resetSessionLapTiming();
         }
     }
 

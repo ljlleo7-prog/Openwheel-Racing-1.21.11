@@ -39,6 +39,15 @@ class WheelSpeedSynchronizationTest {
     }
 
     @Test
+    void equalWheelAndRoadSpeedsInOppositeDirectionsReportTwoHundredPercentSlip() {
+        var forwardTravel = VehiclePhysics.wheelSpeedSynchronization(-30.0 / 0.33, 0.33, 30.0, true);
+        var reverseTravel = VehiclePhysics.wheelSpeedSynchronization(30.0 / 0.33, 0.33, -30.0, true);
+
+        assertEquals(-2.0, forwardTravel.relativeDifference(), 1.0E-12);
+        assertEquals(-2.0, reverseTravel.relativeDifference(), 1.0E-12);
+    }
+
+    @Test
     void wheelspinReportingIsNotCappedAtTwoHundredPercent() {
         VehiclePhysics.WheelSpeedSynchronization sync = VehiclePhysics.wheelSpeedSynchronization(
             120.0 / 0.33, 0.33, 30.0);

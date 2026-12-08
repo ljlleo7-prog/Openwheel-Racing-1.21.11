@@ -61,7 +61,8 @@ public final class TrackEditorPlacementService {
                 return PlacementResult.BLOCKED;
             }
             if (!previous.equals(entry.getValue())) {
-                undo.add(new TrackEditorUndoStore.Entry(pos.immutable(), previous));
+                BlockState undoState = previous.is(OWRBlocks.TRACK_LIGHT_EMITTER.get()) ? Blocks.AIR.defaultBlockState() : previous;
+                undo.add(new TrackEditorUndoStore.Entry(pos.immutable(), undoState));
             }
         }
 
@@ -80,7 +81,7 @@ public final class TrackEditorPlacementService {
         for (BlockPos pos : surfacePositions) {
             for (int dy = 1; dy <= clearHeight; dy++) {
                 BlockPos clearPos = pos.above(dy);
-                if (!level.isInWorldBounds(clearPos)) {
+                if (!level.isInWorldBounds(clearPos) || level.getBlockState(clearPos).is(OWRBlocks.TRACK_LIGHT_EMITTER.get())) {
                     continue;
                 }
                 placements.putIfAbsent(clearPos, Blocks.AIR.defaultBlockState());
@@ -317,8 +318,22 @@ public final class TrackEditorPlacementService {
         if (!fullSurface || !level.hasChunkAt(pos)) {
             return pos;
         }
-        int surfaceY = level.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ()) - 1;
+        int surfaceY = surfaceY(level, pos.getX(), pos.getZ());
         return surfaceY < level.getMinY() ? pos : new BlockPos(pos.getX(), surfaceY, pos.getZ());
+    }
+
+    public static int surfaceY(Level level, int x, int z) {
+        // The motion-blocking heightmap skips projected emitters even in tall, open columns.
+        int minY = level.getMinY();
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1; y >= minY; y--) {
+            cursor.set(x, y, z);
+            BlockState state = level.getBlockState(cursor);
+            if (!state.is(OWRBlocks.TRACK_LIGHT.get()) && !state.getCollisionShape(level, cursor).isEmpty()) {
+                return y;
+            }
+        }
+        return minY - 1;
     }
 
     private static void addThickPoint(LinkedHashMap<BlockPos, BlockState> placements, BlockPos center, int width, TrackEditorMaterial material, Direction facing) {

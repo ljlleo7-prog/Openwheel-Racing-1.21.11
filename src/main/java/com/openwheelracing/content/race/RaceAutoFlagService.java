@@ -1,6 +1,9 @@
 package com.openwheelracing.content.race;
 
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
+import com.openwheelracing.content.race.timing.LiveRaceTimingService;
+import com.openwheelracing.content.race.timing.LiveRaceTimingSnapshot;
+import com.openwheelracing.content.race.weekend.GrandPrixWeekendService;
 import com.openwheelracing.content.race.weekend.RaceStartProcedure;
 import com.openwheelracing.content.track.TrackDefinition;
 import com.openwheelracing.content.track.TrackDefinitionsData;
@@ -9,6 +12,7 @@ import com.openwheelracing.content.track.survey.SurveyRouteGeometry;
 import com.openwheelracing.content.track.survey.SurveyRouteModel;
 import com.openwheelracing.content.track.survey.SurveyRouteSpatialIndex;
 import com.openwheelracing.content.track.survey.TrackSurveyData;
+import com.openwheelracing.network.OWRNetwork;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -48,7 +52,30 @@ public final class RaceAutoFlagService {
         for (ServerLevel level : event.getServer().getAllLevels()) {
             OWRRaceControlState state = OWRRaceControlState.get(level);
             tickStartSequence(level, state);
-            if (autoFlagTick) tickAutoFlags(level, state);
+            if (autoFlagTick) {
+                tickAutoFlags(level, state);
+                updateCheckered(level);
+            }
+        }
+    }
+
+    public static void updateCheckered(ServerLevel level) {
+        OWRRaceControlState state = OWRRaceControlState.get(level);
+        RaceFlagMode before = state.getGlobalFlag();
+        boolean finalLap = false;
+        if (state.isAutoCheckered()) {
+            long sessionId = OWRLapRecords.get(level).getActiveSessionId();
+            var activeTrack = TrackDefinitionsData.get(level).activeTrack(level.dimension().identifier().toString());
+            finalLap = LiveRaceTimingService.latestSnapshot(level)
+                .filter(snapshot -> snapshot.sessionId() == sessionId
+                    && activeTrack.filter(track -> track.trackId().equals(snapshot.trackId())).isPresent())
+                .filter(snapshot -> GrandPrixWeekendService.allowsLapRecording(level))
+                .map(LiveRaceTimingSnapshot::leaderOnFinalLap)
+                .orElse(false);
+        }
+        state.setAutomaticFinalLap(finalLap);
+        if (before != state.getGlobalFlag()) {
+            OWRNetwork.broadcastRaceFlag(level, state.getGlobalFlag(), finalLap);
         }
     }
 
@@ -214,7 +241,7 @@ public final class RaceAutoFlagService {
     }
 
     private static void tickStartSequence(ServerLevel level, OWRRaceControlState state) {
-        if (com.openwheelracing.content.race.weekend.GrandPrixWeekendService.ownsStartLights(level)) {
+        if (GrandPrixWeekendService.ownsStartLights(level)) {
             START_DUE.remove(level);
             return;
         }

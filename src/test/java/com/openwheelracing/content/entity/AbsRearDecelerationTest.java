@@ -25,6 +25,14 @@ class AbsRearDecelerationTest {
     }
 
     @Test
+    void reverseClutchTorqueIsPreservedWhileRearAbsLimitsPedalBraking() {
+        double result = VehiclePhysics.absLimitedRearRequest(
+            -15_000.0, -5_000.0, 8_000.0, 10_000.0, 10_000.0, 1.0, true);
+
+        assertEquals(-11_000.0, result, 1.0E-9);
+    }
+
+    @Test
     void lateralSaturationStillAllowsModestBrakeSlip() {
         double result = VehiclePhysics.absLimitedBrakeForce(
             -5_000.0, 10_000.0, 10_000.0, 10_000.0, 1.06);

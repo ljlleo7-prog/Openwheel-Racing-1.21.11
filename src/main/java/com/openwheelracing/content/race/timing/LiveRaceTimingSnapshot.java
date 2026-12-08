@@ -54,6 +54,16 @@ public record LiveRaceTimingSnapshot(
             routeLengthMeters, rows, recentPositionChanges, lapLimit, remainingRaceTicks);
     }
 
+    public boolean leaderOnFinalLap() {
+        if (!active() || lapLimit() <= 0 || rows().isEmpty()
+            || "QUALIFYING".equals(sessionType()) || "PRACTICE".equals(sessionType())) return false;
+        var leader = rows().getFirst();
+        return leader.position() == 1
+            && leader.confidence() == RaceProgressConfidence.CONFIRMED
+            && leader.absoluteProgressMeters() >= 0
+            && leader.completedLaps() >= lapLimit() - 1;
+    }
+
     public static LiveRaceTimingSnapshot inactive(long revision, long serverTick, String reason) {
         return new LiveRaceTimingSnapshot(false, reason, 0L, "", "", "", ZERO_UUID, ZERO_UUID, revision, serverTick, 0.0,
             List.of(), List.of(), 0, -1L);

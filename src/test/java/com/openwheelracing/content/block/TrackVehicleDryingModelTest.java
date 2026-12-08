@@ -3,9 +3,24 @@ package com.openwheelracing.content.block;
 import com.openwheelracing.content.car.TyreType;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TrackVehicleDryingModelTest {
+    @Test
+    void eraScrubDriesFarMoreAggressivelyThanRollingEvenOnColdTyres() {
+        double rolling = TrackVehicleDryingModel.eraDryingChance(2, TyreType.SLICK, 70, 50, 0, 50, 0);
+        double hotRolling = TrackVehicleDryingModel.eraDryingChance(2, TyreType.SLICK, 115, 50, 0, 50, 0);
+        double sideslip = TrackVehicleDryingModel.eraDryingChance(2, TyreType.SLICK, 70, 50, 20, 50, 60_000);
+        double wetBurnout = TrackVehicleDryingModel.eraDryingChance(3, TyreType.SLICK, 70, 0, 0, 20, 50_000);
+        double lockup = TrackVehicleDryingModel.eraDryingChance(2, TyreType.SLICK, 70, 50, 0, 0, 50_000);
+        assertTrue(hotRolling > rolling);
+        assertTrue(sideslip > 0.9 && sideslip > rolling * 5);
+        assertTrue(wetBurnout > 0.85);
+        assertTrue(lockup > 0.95);
+        assertEquals(0.0, TrackVehicleDryingModel.eraDryingChance(2, TyreType.SLICK, 120, 0, 0, 0, 0));
+        assertEquals(0.0, TrackVehicleDryingModel.eraDryingChance(0, TyreType.SLICK, 120, 50, 20, 0, 60_000));
+    }
     @Test
     void coldTyresStillHaveAVisibleDryingChance() {
         double chance = TrackVehicleDryingModel.dryingChance(1, TyreType.SLICK, 25.0, 80.0, 0.0);
@@ -59,5 +74,22 @@ class TrackVehicleDryingModelTest {
 
         assertTrue(fastRolling > slowRolling * 3.5);
         assertTrue(fastSpinning > fastRolling * 3.0);
+    }
+    @Test
+    void movingLockedTyreDisplacesWaterEvenWithoutHeat() {
+        double fullLock = TrackVehicleDryingModel.lockupDryingChance(2, 8.0, 0.0);
+        double partialLock = TrackVehicleDryingModel.lockupDryingChance(2, 8.0, 2.0);
+        assertTrue(fullLock >= 0.90);
+        assertTrue(partialLock > 0.0 && partialLock < fullLock);
+        assertEquals(fullLock, TrackVehicleDryingModel.lockupDryingChance(2, -8.0, 0.0), 1.0E-12);
+        assertTrue(TrackVehicleDryingModel.lockupDryingChance(3, 8.0, 0.0) < fullLock);
+    }
+
+    @Test
+    void dryPatchesAndTyresThatAreStationaryRollingOrSpinningGetNoLockupBonus() {
+        assertEquals(0.0, TrackVehicleDryingModel.lockupDryingChance(0, 8.0, 0.0));
+        assertEquals(0.0, TrackVehicleDryingModel.lockupDryingChance(2, 0.0, 0.0));
+        assertEquals(0.0, TrackVehicleDryingModel.lockupDryingChance(2, 8.0, 8.0));
+        assertEquals(0.0, TrackVehicleDryingModel.lockupDryingChance(2, 8.0, 16.0));
     }
 }

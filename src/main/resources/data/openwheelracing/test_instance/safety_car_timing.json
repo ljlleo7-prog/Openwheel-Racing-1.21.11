@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "openwheelracing:safety_car_timing",
+  "environment": "openwheelracing:lap_network",
+  "structure": "openwheelracing:car_recovery",
+  "max_ticks": 70,
+  "sky_access": true
+}

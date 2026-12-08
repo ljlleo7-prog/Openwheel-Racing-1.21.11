@@ -22,6 +22,24 @@ class TyreThermalModelTest {
     }
 
     @Test
+    void lockedBrakingTyreHeatsTheSurfaceWithoutTreatingOrdinaryBrakingAsASlide() {
+        double force = -4_000.0;
+        double speed = 25.0;
+        double lockedPower = VehiclePhysics.tyreBrakeScrubHeatPowerWatts(force, speed, 0.0);
+        double partialPower = VehiclePhysics.tyreBrakeScrubHeatPowerWatts(force, speed, 12.5);
+        assertEquals(0.0, VehiclePhysics.tyreBrakeScrubHeatPowerWatts(force, speed, 22.5));
+        assertTrue(partialPower > 0.0 && partialPower < lockedPower);
+        assertEquals(lockedPower, VehiclePhysics.tyreBrakeScrubHeatPowerWatts(-force, -speed, 0.0));
+        assertEquals(0.0, VehiclePhysics.tyreBrakeScrubHeatPowerWatts(-force, speed, 0.0));
+
+        var rolling = VehiclePhysics.nextTyreThermalState(60, 60, 0, 5_000, 2_000, 1, speed, 1, 1, 1, 0.95, 0, 1, true);
+        var locked = VehiclePhysics.nextTyreThermalState(60, 60, 0, 5_000 + lockedPower, 2_000,
+            1, speed, 1, 1, 1, 0.95, 0, 1, true);
+        assertTrue(locked.surfaceTemperatureC() - rolling.surfaceTemperatureC() > 4.0);
+        assertTrue(locked.carcassTemperatureC() - rolling.carcassTemperatureC() < 0.5);
+    }
+
+    @Test
     void dynamicAmbientControlsCoolingFloor() {
         double rainyCooling = VehiclePhysics.tyreCoolingDeltaC(40.0, 30.0, 1.0, 20.0);
         double sunnyCooling = VehiclePhysics.tyreCoolingDeltaC(40.0, 30.0, 1.0, 36.0);
@@ -492,7 +510,7 @@ class TyreThermalModelTest {
         for (int tick = 0; tick < ticks; tick++) {
             state = VehiclePhysics.nextTyreThermalState(
                 state.surfaceTemperatureC(), state.carcassTemperatureC(), state.slipExposure(),
-                frictionHeatPower, brakeHeatPower, 1.0, speed, 1.0, 1.0, 1.0,
+                frictionHeatPower, brakeHeatPower, 1.0, speed, 1.0, 1.0, 1.0, 1.0,
                 demand, slipAngle, 0.05, true
             );
         }

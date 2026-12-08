@@ -10,6 +10,20 @@ final class CarSoundPhysics {
     private CarSoundPhysics() {
     }
 
+    static float crossfadeGain(float rpm, int index, int availableSamples, float[] sampleRpms) {
+        if ((availableSamples & (1 << index)) == 0) return 0.0f;
+
+        int neighbor = index;
+        int step = rpm < sampleRpms[index] ? -1 : 1;
+        do {
+            neighbor += step;
+        } while (neighbor >= 0 && neighbor < sampleRpms.length && (availableSamples & (1 << neighbor)) == 0);
+        if (neighbor < 0 || neighbor >= sampleRpms.length) return 1.0f;
+
+        float blend = Math.clamp((rpm - sampleRpms[index]) / (sampleRpms[neighbor] - sampleRpms[index]), 0.0f, 1.0f);
+        return 1.0f - blend * blend * (3.0f - 2.0f * blend);
+    }
+
     static float attenuation(double distance) {
         if (distance >= MAX_AUDIBLE_DISTANCE) {
             return 0.0f;

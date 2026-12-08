@@ -3,7 +3,9 @@ package com.openwheelracing.client.screen;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.openwheelracing.client.livery.ClientLiveryTextures;
 import com.openwheelracing.client.livery.ClientLiveryTextures.TemplateRegion;
+import com.openwheelracing.client.livery.LiveryAtlasExport;
 import com.openwheelracing.client.livery.LiveryPreviewRenderer;
+import com.openwheelracing.client.render.ColoredObjModel;
 import com.openwheelracing.client.render.OpenwheelCarRenderer;
 import com.openwheelracing.content.car.CarLiveryColors;
 import com.openwheelracing.content.car.CarLiveryTexture;
@@ -22,6 +24,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -69,6 +72,9 @@ public class LiveryEditorScreen extends Screen {
 
     private float yaw = 35.0f;
     private boolean paintingTexture;
+    private boolean paintingPreview;
+    private double lastPreviewX;
+    private double lastPreviewY;
     private boolean panningTexture;
     private boolean rotating;
     private double lastPanX;
@@ -104,8 +110,10 @@ public class LiveryEditorScreen extends Screen {
 
         if (liveryImage == null) {
             texture = PrototypeCarItem.getLiveryTexture(stack);
-            pictureMode = texture.isPicture();
-            NativeImage loaded = ClientLiveryTextures.loadOrCreate(Minecraft.getInstance(), texture, PrototypeCarItem.getLiveryColors(stack).body());
+            pictureMode = texture.isPicture() || !texture.isPresent();
+            NativeImage loaded = texture.isPresent()
+                ? ClientLiveryTextures.loadOrCreate(Minecraft.getInstance(), texture, PrototypeCarItem.getLiveryColors(stack).body())
+                : ClientLiveryTextures.independentTemplate(Minecraft.getInstance(), PrototypeCarItem.getLiveryColors(stack));
             liveryImage = texture != null && texture.isPresent() ? copyImage(loaded) : loaded;
             annotations = buildAnnotations();
             previewDirty = true;
@@ -141,6 +149,9 @@ public class LiveryEditorScreen extends Screen {
             .bounds(controlsX + 260, controlsY + 72, 44, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Redo"), button -> redo())
             .bounds(controlsX + 308, controlsY + 72, 44, 20).build());
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.livery.export"), button -> exportAtlas())
+            .tooltip(Tooltip.create(Component.translatable("screen.openwheelracing.livery.export_hint")))
+            .bounds(controlsX + 356, controlsY + 72, 48, 20).build());
     }
 
     @Override
@@ -194,6 +205,10 @@ public class LiveryEditorScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (importedPicture != null && insidePreview(event.x(), event.y()) && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && preview != null) {
+            if (canvasSize() == 1024) {
+                pastePictureOnCar(event.x(), event.y());
+                return true;
+            }
             int px = (int) event.x() - previewX, py = (int) event.y() - previewY;
             pastePictureAtUv(preview.hitU(px, py), preview.hitV(px, py));
             return true;
@@ -206,6 +221,14 @@ public class LiveryEditorScreen extends Screen {
             paintingTexture = true;
             beginHistoryEdit();
             paintTextureAt(event.x(), event.y());
+            return true;
+        }
+        if (insidePreview(event.x(), event.y()) && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT && preview != null) {
+            paintingPreview = true;
+            beginHistoryEdit();
+            lastPreviewX = event.x();
+            lastPreviewY = event.y();
+            paintPreviewAt(event.x(), event.y());
             return true;
         }
         if (insideTexture(event.x(), event.y()) && (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT || event.button() == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) && textureZoomIndex != FIT_TEXTURE_ZOOM_INDEX) {
@@ -223,6 +246,16 @@ public class LiveryEditorScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (paintingPreview) {
+            int steps = Math.max(1, (int) Math.ceil(Math.hypot(event.x() - lastPreviewX, event.y() - lastPreviewY) / Math.max(1, brushRadius / 2.0)));
+            for (int i = 1; i <= steps; i++) {
+                paintPreviewAt(lastPreviewX + (event.x() - lastPreviewX) * i / steps,
+                    lastPreviewY + (event.y() - lastPreviewY) * i / steps);
+            }
+            lastPreviewX = event.x();
+            lastPreviewY = event.y();
+            return true;
+        }
         if (paintingTexture) {
             paintTextureAt(event.x(), event.y());
             return true;
@@ -244,6 +277,7 @@ public class LiveryEditorScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         paintingTexture = false;
+        paintingPreview = false;
         panningTexture = false;
         rotating = false;
         return super.mouseReleased(event);
@@ -381,6 +415,37 @@ public class LiveryEditorScreen extends Screen {
         }
     }
 
+    private void pastePictureOnCar(double screenX, double screenY) {
+        var placement = PictureLivery.fit(importedPicture.getWidth(), importedPicture.getHeight(),
+            (int) screenX - previewX - viewSize / 4, (int) screenY - previewY - viewSize / 4, viewSize / 2, viewSize / 2);
+        beginHistoryEdit();
+        for (int y = 0; y < placement.height(); y++) for (int x = 0; x < placement.width(); x++) {
+            int px = placement.x() + x, py = placement.y() + y;
+            if (px < 0 || py < 0 || px >= viewSize || py >= viewSize) continue;
+            int u = preview.hitU(px, py), v = preview.hitV(px, py);
+            if (u < 0 || v < 0) continue;
+            int color = importedPicture.getPixel(x * importedPicture.getWidth() / placement.width(), y * importedPicture.getHeight() / placement.height());
+            liveryImage.setPixel(u, v, PictureLivery.composite(color, liveryImage.getPixel(u, v)));
+        }
+        previewDirty = true;
+        textureDirty = true;
+        status = Component.translatable("screen.openwheelracing.livery.placed", importedName, "3D view").getString();
+    }
+
+    private void paintPreviewAt(double screenX, double screenY) {
+        if (preview == null) return;
+        int centerX = (int) screenX - previewX, centerY = (int) screenY - previewY;
+        for (int dy = -brushRadius; dy <= brushRadius; dy++) for (int dx = -brushRadius; dx <= brushRadius; dx++) {
+            if (dx * dx + dy * dy > brushRadius * brushRadius) continue;
+            int x = centerX + dx, y = centerY + dy;
+            if (x < 0 || y < 0 || x >= viewSize || y >= viewSize) continue;
+            int u = preview.hitU(x, y), v = preview.hitV(x, y);
+            if (u >= 0 && v >= 0 && u < canvasSize() && v < canvasSize()) liveryImage.setPixel(u, v, brushColor());
+        }
+        previewDirty = true;
+        textureDirty = true;
+    }
+
     private void paintTextureAt(double screenX, double screenY) {
         int centerU = textureUCoordinate(screenX);
         int centerV = textureVCoordinate(screenY);
@@ -395,7 +460,7 @@ public class LiveryEditorScreen extends Screen {
                     }
                     int u = centerU + dx;
                     int v = centerV + dy;
-                    if (u < 0 || v < 0 || u >= ClientLiveryTextures.SIZE || v >= ClientLiveryTextures.SIZE) {
+                    if (u < 0 || v < 0 || u >= canvasSize() || v >= canvasSize()) {
                         continue;
                     }
                     liveryImage.setPixel(u, v, color);
@@ -409,26 +474,26 @@ public class LiveryEditorScreen extends Screen {
     private int textureUCoordinate(double screenX) {
         int localX = Math.max(0, Math.min(viewSize - 1, (int) (screenX - textureX)));
         if (textureZoomIndex == FIT_TEXTURE_ZOOM_INDEX) {
-            return clamp(localX * ClientLiveryTextures.SIZE / viewSize, 0, ClientLiveryTextures.SIZE - 1);
+            return clamp(localX * canvasSize() / viewSize, 0, canvasSize() - 1);
         }
-        return clamp(textureViewU + localX / textureZoomFactor(), 0, ClientLiveryTextures.SIZE - 1);
+        return clamp(textureViewU + localX / textureZoomFactor(), 0, canvasSize() - 1);
     }
 
     private int textureVCoordinate(double screenY) {
         int localY = Math.max(0, Math.min(viewSize - 1, (int) (screenY - textureY)));
         if (textureZoomIndex == FIT_TEXTURE_ZOOM_INDEX) {
-            return clamp(localY * ClientLiveryTextures.SIZE / viewSize, 0, ClientLiveryTextures.SIZE - 1);
+            return clamp(localY * canvasSize() / viewSize, 0, canvasSize() - 1);
         }
-        return clamp(textureViewV + localY / textureZoomFactor(), 0, ClientLiveryTextures.SIZE - 1);
+        return clamp(textureViewV + localY / textureZoomFactor(), 0, canvasSize() - 1);
     }
 
     private NativeImage renderTextureView() {
         NativeImage image = new NativeImage(viewSize, viewSize, true);
         if (textureZoomIndex == FIT_TEXTURE_ZOOM_INDEX) {
             for (int y = 0; y < viewSize; y++) {
-                int sourceV = y * ClientLiveryTextures.SIZE / viewSize;
+                int sourceV = y * canvasSize() / viewSize;
                 for (int x = 0; x < viewSize; x++) {
-                    int sourceU = x * ClientLiveryTextures.SIZE / viewSize;
+                    int sourceU = x * canvasSize() / viewSize;
                     image.setPixel(x, y, liveryImage.getPixel(sourceU, sourceV));
                 }
             }
@@ -436,9 +501,9 @@ public class LiveryEditorScreen extends Screen {
         }
         int factor = textureZoomFactor();
         for (int y = 0; y < viewSize; y++) {
-            int sourceV = clamp(textureViewV + y / factor, 0, ClientLiveryTextures.SIZE - 1);
+            int sourceV = clamp(textureViewV + y / factor, 0, canvasSize() - 1);
             for (int x = 0; x < viewSize; x++) {
-                int sourceU = clamp(textureViewU + x / factor, 0, ClientLiveryTextures.SIZE - 1);
+                int sourceU = clamp(textureViewU + x / factor, 0, canvasSize() - 1);
                 image.setPixel(x, y, liveryImage.getPixel(sourceU, sourceV));
             }
         }
@@ -494,13 +559,13 @@ public class LiveryEditorScreen extends Screen {
 
     private void clampTextureView() {
         int visible = visibleTexturePixels();
-        textureViewU = clamp(textureViewU, 0, Math.max(0, ClientLiveryTextures.SIZE - visible));
-        textureViewV = clamp(textureViewV, 0, Math.max(0, ClientLiveryTextures.SIZE - visible));
+        textureViewU = clamp(textureViewU, 0, Math.max(0, canvasSize() - visible));
+        textureViewV = clamp(textureViewV, 0, Math.max(0, canvasSize() - visible));
     }
 
     private int visibleTexturePixels() {
         if (textureZoomIndex == FIT_TEXTURE_ZOOM_INDEX) {
-            return ClientLiveryTextures.SIZE;
+            return canvasSize();
         }
         return Math.max(1, (viewSize + textureZoomFactor() - 1) / textureZoomFactor());
     }
@@ -515,24 +580,26 @@ public class LiveryEditorScreen extends Screen {
 
     private int texturePixelScreenX(int u) {
         if (textureZoomIndex == FIT_TEXTURE_ZOOM_INDEX) {
-            return textureX + u * viewSize / ClientLiveryTextures.SIZE;
+            return textureX + u * viewSize / canvasSize();
         }
         return textureX + (u - textureViewU) * textureZoomFactor();
     }
 
     private int texturePixelScreenY(int v) {
         if (textureZoomIndex == FIT_TEXTURE_ZOOM_INDEX) {
-            return textureY + v * viewSize / ClientLiveryTextures.SIZE;
+            return textureY + v * viewSize / canvasSize();
         }
         return textureY + (v - textureViewV) * textureZoomFactor();
     }
 
     private int texturePixelScreenSize() {
         if (textureZoomIndex == FIT_TEXTURE_ZOOM_INDEX) {
-            return Math.max(1, Math.round(viewSize / (float) ClientLiveryTextures.SIZE));
+            return Math.max(1, Math.round(viewSize / (float) canvasSize()));
         }
         return textureZoomFactor();
     }
+
+    private int canvasSize() { return liveryImage == null ? 512 : liveryImage.getWidth(); }
 
     private int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
@@ -556,7 +623,7 @@ public class LiveryEditorScreen extends Screen {
             if (selected != null) {
                 importPicture(Path.of(selected));
                 if (asAtlas && importedPicture != null) {
-                    if (importedPicture.getWidth() != ClientLiveryTextures.SIZE || importedPicture.getHeight() != ClientLiveryTextures.SIZE) {
+                    if ((importedPicture.getWidth() != 512 && importedPicture.getWidth() != 1024) || importedPicture.getHeight() != importedPicture.getWidth()) {
                         status = Component.translatable("screen.openwheelracing.livery.atlas_size").getString();
                         importedPicture.close();
                         importedPicture = null;
@@ -567,10 +634,30 @@ public class LiveryEditorScreen extends Screen {
                     replaceLiveryImage(importedPicture);
                     importedPicture = null;
                     pictureMode = true;
+                    annotations = buildAnnotations();
                     liveryImage.setPixel(0, 0, 0xFFFFFFFF);
                     status = Component.translatable("screen.openwheelracing.livery.atlas_loaded").getString();
                 }
             }
+        }
+    }
+
+    private void exportAtlas() {
+        try (MemoryStack memory = MemoryStack.stackPush()) {
+            String selected = TinyFileDialogs.tinyfd_saveFileDialog(
+                Component.translatable("screen.openwheelracing.livery.export_hint").getString(),
+                "picture_v2_export.png", memory.pointers(memory.UTF8("*.png")), "PNG");
+            if (selected == null) return;
+            Path target = Path.of(selected.toLowerCase(java.util.Locale.ROOT).endsWith(".png") ? selected : selected + ".png");
+            var model = ColoredObjModel.load(minecraft.getResourceManager(),
+                Identifier.fromNamespaceAndPath("openwheelracing", "objmodels/f1_car_2026.obj"));
+            try (NativeImage png = LiveryAtlasExport.toIndependent(liveryImage, pictureMode,
+                    PrototypeCarItem.getLiveryColors(stack), model.faces)) {
+                png.writeToFile(target);
+            }
+            status = Component.translatable("screen.openwheelracing.livery.exported", target.getFileName()).getString();
+        } catch (IOException | RuntimeException e) {
+            status = Component.translatable("screen.openwheelracing.livery.export_failed", e.getMessage()).getString();
         }
     }
 
@@ -643,7 +730,7 @@ public class LiveryEditorScreen extends Screen {
         try {
             if (pictureMode) {
                 // An immutable id avoids altering other cars sharing an older texture.
-                texture = new CarLiveryTexture("picture_v1_" + java.util.UUID.randomUUID());
+                texture = new CarLiveryTexture((canvasSize() == 1024 ? "picture_v2_" : "picture_v1_") + java.util.UUID.randomUUID());
                 liveryImage.setPixel(0, 0, 0xFFFFFFFF);
                 ClientLiveryTextures.save(Minecraft.getInstance(), texture.id(), liveryImage);
             } else if (texture == null || !texture.isPresent() || texture.isPicture()) {
@@ -663,6 +750,10 @@ public class LiveryEditorScreen extends Screen {
 
     private void reset() {
         beginHistoryEdit();
+        if (canvasSize() == 1024) {
+            replaceLiveryImage(ClientLiveryTextures.independentTemplate(Minecraft.getInstance(), PrototypeCarItem.getLiveryColors(stack)));
+            return;
+        }
         ClientLiveryTextures.fillTemplate(liveryImage, PrototypeCarItem.getLiveryColors(stack).body());
         if (pictureMode) replaceLiveryImage(ClientLiveryTextures.pictureBase(liveryImage, PrototypeCarItem.getLiveryColors(stack)));
         previewDirty = true;
@@ -704,6 +795,7 @@ public class LiveryEditorScreen extends Screen {
     private void restoreHistory(HistoryEntry entry) {
         pictureMode = entry.picture();
         replaceLiveryImage(entry.image());
+        annotations = buildAnnotations();
     }
 
     private void replaceLiveryImage(NativeImage image) {
@@ -721,6 +813,7 @@ public class LiveryEditorScreen extends Screen {
     }
 
     private List<TextureAnnotation> buildAnnotations() {
+        if (canvasSize() == 1024) return List.of();
         List<TextureAnnotation> result = new ArrayList<>();
         int colorIndex = 0;
         for (TemplateRegion region : ClientLiveryTextures.templateRegions(Minecraft.getInstance())) {

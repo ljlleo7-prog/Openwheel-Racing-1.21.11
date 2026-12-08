@@ -14,8 +14,8 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /** Simulation frames are distinct from the legacy, idle-suppressed input sequence. */
 public final class VehicleRollbackNetwork {
-    public static final int MOTION_STATE_SIZE = 80;
-    public static final int MOTION_COUNTER_SIZE = 18;
+    public static final int MOTION_STATE_SIZE = 92;
+    public static final int MOTION_COUNTER_SIZE = 19;
     public static final int CHECKING = 0, REWOUND = 1, CONFIRMED = 2, UNVERIFIED = 3, SYNC = 4, RECONCILE = 5, BLOCKED = 6, SERVER_CONTROL = 7, DRIVER_CONTROL = 8, CAR_CONTACT = 9;
     private VehicleRollbackNetwork() {}
 
@@ -29,7 +29,14 @@ public final class VehicleRollbackNetwork {
     public record Frame(int entityId, int epoch, int sequence, int inputSequence, Vec3 position,
                         float yaw, float throttle, float brake, float steering, boolean keyboard,
                         boolean collision, int gear, boolean enabled, int correctionSerial,
-                        java.util.UUID vehicleUuid, String dimension, OpenwheelCarEntity.RollbackMotion motion) implements CustomPacketPayload {
+                        java.util.UUID vehicleUuid, String dimension, OpenwheelCarEntity.RollbackMotion motion, boolean throttleOverride) implements CustomPacketPayload {
+        public Frame(int entityId, int epoch, int sequence, int inputSequence, Vec3 position, float yaw, float throttle,
+                     float brake, float steering, boolean keyboard, boolean collision, int gear, boolean enabled,
+                     int correctionSerial, java.util.UUID vehicleUuid, String dimension, OpenwheelCarEntity.RollbackMotion motion) {
+            this(entityId, epoch, sequence, inputSequence, position, yaw, throttle, brake, steering, keyboard, collision,
+                gear, enabled, correctionSerial, vehicleUuid, dimension, motion, false);
+        }
+
         public static final Type<Frame> TYPE = new Type<>(Identifier.fromNamespaceAndPath("openwheelracing", "vehicle_frame"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Frame> STREAM_CODEC = StreamCodec.of(Frame::write, Frame::read);
         @Override public Type<Frame> type() { return TYPE; }
@@ -40,11 +47,12 @@ public final class VehicleRollbackNetwork {
             b.writeVarInt(f.gear); b.writeBoolean(f.enabled); b.writeInt(f.correctionSerial);
             b.writeUUID(f.vehicleUuid); b.writeUtf(f.dimension, 256);
             writeMotion(b, f.motion);
+            b.writeBoolean(f.throttleOverride);
         }
         private static Frame read(RegistryFriendlyByteBuf b) {
             return new Frame(b.readVarInt(), b.readVarInt(), b.readInt(), b.readInt(), readVector(b),
                 b.readFloat(), b.readFloat(), b.readFloat(), b.readFloat(), b.readBoolean(), b.readBoolean(),
-                b.readVarInt(), b.readBoolean(), b.readInt(), b.readUUID(), b.readUtf(256), readMotion(b));
+                b.readVarInt(), b.readBoolean(), b.readInt(), b.readUUID(), b.readUtf(256), readMotion(b), b.readBoolean());
         }
         private static void handle(Frame f, IPayloadContext context) {
             context.enqueueWork(() -> {

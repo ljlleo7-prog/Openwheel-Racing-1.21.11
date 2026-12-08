@@ -26,6 +26,7 @@ public final class LiveryPreviewRenderer {
     private static final int METAL = rgb(155, 155, 150);
 
     private static ColoredObjModel carModel;
+    private static IndependentLiveryAtlas independentAtlas;
 
     private LiveryPreviewRenderer() {}
 
@@ -50,7 +51,10 @@ public final class LiveryPreviewRenderer {
         float cosPitch = (float) Math.cos(pitch);
         float scale = Math.min(width / 2.45f, height / 6.5f);
 
-        for (ColoredObjModel.Face face : carModel.faces) {
+        if (livery.getWidth() == 1024 && independentAtlas == null) independentAtlas = new IndependentLiveryAtlas(carModel.faces);
+        IndependentLiveryAtlas independent = livery.getWidth() == 1024 ? independentAtlas : null;
+        for (int faceIndex = 0; faceIndex < carModel.faces.size(); faceIndex++) {
+            ColoredObjModel.Face face = carModel.faces.get(faceIndex);
             // Back-face cull: skip faces whose normal points away from the camera
             if (!isFrontFacing(face.nx(), face.ny(), face.nz(), sinYaw, cosYaw, sinPitch, cosPitch)) {
                 continue;
@@ -63,6 +67,13 @@ public final class LiveryPreviewRenderer {
             Uv buv = uvForVertex(face, face.x1(), face.y1(), face.z1());
             Uv cuv = uvForVertex(face, face.x2(), face.y2(), face.z2());
             Uv duv = uvForVertex(face, face.x3(), face.y3(), face.z3());
+            if (independent != null) {
+                float[] uv = independent.uvs(faceIndex, face.vertexCount());
+                auv = new Uv(uv[0] * 1024 - .5f, uv[1] * 1024 - .5f);
+                buv = new Uv(uv[2] * 1024 - .5f, uv[3] * 1024 - .5f);
+                cuv = new Uv(uv[4] * 1024 - .5f, uv[5] * 1024 - .5f);
+                duv = new Uv(uv[6] * 1024 - .5f, uv[7] * 1024 - .5f);
+            }
             int fallback = fallbackColor(face, fallbackColors);
             boolean paintable = LiveryUvMapping.isPaintableMaterial(face.materialRgb()) && face.hasLiveryRegion();
             int color = previewFaceColor(face, livery, fallback, paintable);
@@ -130,8 +141,8 @@ public final class LiveryPreviewRenderer {
                 }
                 depth[index] = z;
                 if (paintable) {
-                    hitU[index] = clamp(Math.round(auv.u * w0 + buv.u * w1 + cuv.u * w2), 0, ClientLiveryTextures.SIZE - 1);
-                    hitV[index] = clamp(Math.round(auv.v * w0 + buv.v * w1 + cuv.v * w2), 0, ClientLiveryTextures.SIZE - 1);
+                    hitU[index] = clamp(Math.round(auv.u * w0 + buv.u * w1 + cuv.u * w2), 0, (picture == null ? 512 : picture.getWidth()) - 1);
+                    hitV[index] = clamp(Math.round(auv.v * w0 + buv.v * w1 + cuv.v * w2), 0, (picture == null ? 512 : picture.getWidth()) - 1);
                 } else {
                     hitU[index] = -1;
                     hitV[index] = -1;

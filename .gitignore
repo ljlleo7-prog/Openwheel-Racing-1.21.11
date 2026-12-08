@@ -20,8 +20,17 @@ gradle-app.setting
 # JDT-specific (Eclipse Java Development Tools)
 .classpath
 
+# Generated local launch settings and desktop metadata.
+/.eclipse/configurations/*.launch
+/.vscode/launch.json
+.DS_Store
+
+# Local livery workbench distribution archive.
+/tools/livery-workbench.zip
+
 **/run/
 /docs/*
+!/docs/car-registry-and-parc-ferme.md
 *.mca
 net/*
 patches/*
@@ -35,8 +44,11 @@ patches/*
 # Local standalone website paths and hostname
 **/monitor.config.json
 
-# Private race monitor project: website, manager, listener add-on, docs and builds.
-/private/race-monitor/
+# Private projects, deployments, and local credentials.
+/private/
+**/.env
+**/.env.*
+!**/.env.example
 # Guard old locations against accidental reintroduction into the public repository.
 /tools/race-monitor/
 /tools/race-manager/

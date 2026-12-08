@@ -22,7 +22,7 @@ public class OWRRaceControlState extends SavedData {
         Codec.INT.optionalFieldOf("max_balanced_deploy_kw", 200).forGetter(OWRRaceControlState::getMaxBalancedDeployKw),
         Codec.INT.optionalFieldOf("max_attack_deploy_kw", 350).forGetter(OWRRaceControlState::getMaxAttackDeployKw),
         Codec.INT.optionalFieldOf("max_harvest_negative_kw", 350).forGetter(OWRRaceControlState::getMaxHarvestNegativeKw),
-        Codec.INT.optionalFieldOf("global_flag", RaceFlagMode.DEFAULT.ordinal()).forGetter(state -> state.getGlobalFlag().ordinal()),
+        Codec.INT.optionalFieldOf("global_flag", RaceFlagMode.DEFAULT.ordinal()).forGetter(state -> state.globalFlag.ordinal()),
         Codec.DOUBLE.optionalFieldOf("car_damage_modifier", 1.0).forGetter(OWRRaceControlState::getCarDamageModifier),
         Codec.DOUBLE.optionalFieldOf("tyre_wear_modifier", 1.0).forGetter(OWRRaceControlState::getTyreWearModifier),
         Codec.INT.optionalFieldOf("race_lap_limit", DEFAULT_RACE_LAP_LIMIT).forGetter(OWRRaceControlState::getRaceLapLimit),
@@ -53,6 +53,8 @@ public class OWRRaceControlState extends SavedData {
     private final java.util.Map<String, Integer> sectorFlags;
     private final java.util.Map<String, Integer> driverFlags;
     private boolean autoFlagging;
+    private boolean autoCheckered;
+    private boolean automaticFinalLap;
     private int startPhase;
     private RaceSignal pitEntrySignal;
     private RaceSignal pitExitSignal;
@@ -82,6 +84,7 @@ public class OWRRaceControlState extends SavedData {
         this.sectorFlags = new java.util.HashMap<>(signals.sectorFlags());
         this.driverFlags = new java.util.HashMap<>(signals.driverFlags());
         this.autoFlagging = signals.autoFlagging();
+        this.autoCheckered = signals.autoCheckered();
         this.startPhase = clamp(signals.startPhase(), 0, RaceStartLights.FORMATION_GREEN);
         this.pitEntrySignal = RaceSignal.fromOrdinal(signals.pitEntrySignal());
         this.pitExitSignal = RaceSignal.fromOrdinal(signals.pitExitSignal());
@@ -159,8 +162,12 @@ public class OWRRaceControlState extends SavedData {
         return maxHarvestNegativeKw;
     }
 
-    public RaceFlagMode getGlobalFlag() {
+    public RaceFlagMode getManualGlobalFlag() {
         return globalFlag;
+    }
+
+    public RaceFlagMode getGlobalFlag() {
+        return globalFlag == RaceFlagMode.GREEN && automaticFinalLap ? RaceFlagMode.CHECKERED : globalFlag;
     }
 
     public double getCarDamageModifier() {
@@ -191,7 +198,7 @@ public class OWRRaceControlState extends SavedData {
     }
     public RaceSignal signalForGlobalFlag() {
         return switch (globalFlag) {
-            case GREEN -> RaceSignal.GREEN;
+            case GREEN, CHECKERED -> RaceSignal.GREEN;
             case YELLOW -> RaceSignal.YELLOW;
             case RED -> RaceSignal.RED;
             case SAFETY_CAR -> RaceSignal.SAFETY_CAR;
@@ -199,17 +206,18 @@ public class OWRRaceControlState extends SavedData {
         };
     }
     private SignalSettings signalSettings() {
-        return new SignalSettings(sectorFlags, driverFlags, autoFlagging, startPhase, pitEntrySignal.ordinal(), pitExitSignal.ordinal(), pitWeatherSignal.ordinal());
+        return new SignalSettings(sectorFlags, driverFlags, autoFlagging, autoCheckered, startPhase, pitEntrySignal.ordinal(), pitExitSignal.ordinal(), pitWeatherSignal.ordinal());
     }
 
     private record SignalSettings(java.util.Map<String, Integer> sectorFlags, java.util.Map<String, Integer> driverFlags,
-            boolean autoFlagging, int startPhase, int pitEntrySignal, int pitExitSignal, int pitWeatherSignal) {
-        private static final SignalSettings DEFAULT = new SignalSettings(java.util.Map.of(), java.util.Map.of(), false, 0,
+            boolean autoFlagging, boolean autoCheckered, int startPhase, int pitEntrySignal, int pitExitSignal, int pitWeatherSignal) {
+        private static final SignalSettings DEFAULT = new SignalSettings(java.util.Map.of(), java.util.Map.of(), false, false, 0,
             RaceSignal.GREEN.ordinal(), RaceSignal.GREEN.ordinal(), RaceSignal.OFF.ordinal());
         private static final Codec<SignalSettings> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("sector_flags", java.util.Map.of()).forGetter(SignalSettings::sectorFlags),
             Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("driver_flags", java.util.Map.of()).forGetter(SignalSettings::driverFlags),
             Codec.BOOL.optionalFieldOf("auto_flagging", false).forGetter(SignalSettings::autoFlagging),
+            Codec.BOOL.optionalFieldOf("auto_checkered", false).forGetter(SignalSettings::autoCheckered),
             Codec.INT.optionalFieldOf("start_phase", 0).forGetter(SignalSettings::startPhase),
             Codec.INT.optionalFieldOf("pit_entry", RaceSignal.GREEN.ordinal()).forGetter(SignalSettings::pitEntrySignal),
             Codec.INT.optionalFieldOf("pit_exit", RaceSignal.GREEN.ordinal()).forGetter(SignalSettings::pitExitSignal),
@@ -231,6 +239,19 @@ public class OWRRaceControlState extends SavedData {
         if (signal == null || signal == RaceSignal.OFF) driverFlags.remove(driverId.toString()); else driverFlags.put(driverId.toString(), signal.ordinal());
         markChanged();
     }
+    public boolean isAutoCheckered() { return autoCheckered; }
+
+    public void setAutoCheckered(boolean enabled) {
+        if (autoCheckered != enabled) {
+            autoCheckered = enabled;
+            markChanged();
+        }
+    }
+
+    public void setAutomaticFinalLap(boolean value) {
+        automaticFinalLap = value;
+    }
+
     public void setAutoFlagging(boolean enabled) { if (autoFlagging != enabled) { autoFlagging = enabled; markChanged(); } }
     public void setStartPhase(int phase) { int next = clamp(phase, 0, RaceStartLights.FORMATION_GREEN); if (startPhase != next) { startPhase = next; markChanged(); } }
     public void setPitSignal(PitLightMode mode, RaceSignal signal) {

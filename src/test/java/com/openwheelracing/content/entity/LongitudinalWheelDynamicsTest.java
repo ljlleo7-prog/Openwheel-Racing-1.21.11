@@ -66,6 +66,26 @@ class LongitudinalWheelDynamicsTest {
     }
 
     @Test
+    void reverseClutchTransmitsBrakeTorqueAboveTheReverseSpeedLimit() {
+        double forwardSpeed = 30.0;
+        double reverseSpeedLimit = 60.0 / 3.6;
+        assertEquals(0.0, VehiclePhysics.reverseGearTravelSpeed(forwardSpeed), 1.0E-12);
+        assertTrue(VehiclePhysics.reverseGearTravelSpeed(-forwardSpeed) > reverseSpeedLimit);
+        double axleForce = -VehiclePhysics.slippingClutchDriveForce(95_000.0, 4_000.0, 13_000.0, reverseSpeedLimit, 5.0);
+        assertTrue(axleForce < -15_000.0);
+        double slip = VehiclePhysics.unassistedBrakingSlip(0.08, axleForce * 0.5, 0.0, 6_000.0, 6_000.0);
+        double angularTarget = VehiclePhysics.brakingWheelAngularTarget(forwardSpeed, 0.33, forwardSpeed, slip);
+        assertEquals(-1.0, VehiclePhysics.kinematicLongitudinalSlip(angularTarget, 0.33, forwardSpeed), 1.0E-12);
+    }
+
+    @Test
+    void slippingClutchRpmMovesTowardTheLoadedTargetWithoutSurging() {
+        assertEquals(1_075.0, VehiclePhysics.slippingClutchRpm(900.0, 4_000.0, 0.05), 1.0E-12);
+        assertEquals(3_650.0, VehiclePhysics.slippingClutchRpm(4_000.0, 900.0, 0.05), 1.0E-12);
+        assertEquals(4_000.0, VehiclePhysics.slippingClutchRpm(3_950.0, 4_000.0, 0.05), 1.0E-12);
+    }
+
+    @Test
     void brakingTargetReducesWheelSpeedInEitherRollingDirection() {
         double forward = VehiclePhysics.brakingWheelAngularTarget(30.0, 0.33, 30.0, 0.20);
         double reverse = VehiclePhysics.brakingWheelAngularTarget(-30.0, 0.33, 30.0, 0.20);

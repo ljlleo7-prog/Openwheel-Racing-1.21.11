@@ -9,6 +9,8 @@ import com.openwheelracing.content.race.OWRRaceControlState;
 import com.openwheelracing.content.race.RaceDirectorLapRow;
 import com.openwheelracing.content.race.RaceDirectorSnapshot;
 import com.openwheelracing.content.race.TeamCarRow;
+import com.openwheelracing.content.race.timing.LiveRaceTimingService;
+import com.openwheelracing.content.race.timing.RaceTimingRow;
 import com.openwheelracing.content.race.PitLanePenaltyData;
 import com.openwheelracing.content.race.PitLanePenaltyRow;
 import com.openwheelracing.content.race.BoPDriverRow;
@@ -55,6 +57,9 @@ public class RaceDirectorMenu extends AbstractContainerMenu {
     private int lastMoistureRevision = Integer.MIN_VALUE;
     private long lastMoistureSurfaceSendTick = Long.MIN_VALUE;
     private long lastGrandPrixSendTick = Long.MIN_VALUE;
+    private final java.util.Map<UUID, Integer> terminalLastLaps = new java.util.HashMap<>();
+    private int terminalLapRevision = Integer.MIN_VALUE;
+    private long terminalSessionId = Long.MIN_VALUE;
     private int telemetryCarId = -1;
     private long lastTelemetrySendTick = Long.MIN_VALUE;
     private UUID lastTelemetryDriverId = new UUID(0L, 0L);
@@ -361,10 +366,38 @@ public class RaceDirectorMenu extends AbstractContainerMenu {
                 cars.add(car);
             }
         }
-        cars.sort(java.util.Comparator.comparingInt(car -> selectionRank(car.getId())));
+        cars.sort(java.util.Comparator.<OpenwheelCarEntity>comparingInt(car -> selectionRank(car.getId()))
+            .thenComparing(car -> !car.isSafetyCar()));
+        OWRLapRecords records = OWRLapRecords.get(level);
+        long sessionId = records.getActiveSessionId();
+        if (terminalSessionId != sessionId || terminalLapRevision != records.getRevision()) {
+            terminalSessionId = sessionId;
+            terminalLapRevision = records.getRevision();
+            terminalLastLaps.clear();
+            String dimension = level.dimension().identifier().toString();
+            for (var lap : records.allLaps()) {
+                if (lap.sessionId() == sessionId && lap.dimensionId().equals(dimension) && lap.lapMillis() > 0) {
+                    terminalLastLaps.put(lap.driverId(), lap.lapMillis());
+                }
+            }
+        }
+        UUID circuitId = TrackDefinitionsData.get(level).activeTrack(level.dimension().identifier().toString())
+            .map(TrackDefinition::trackId).orElse(null);
+        var timingByEntity = new java.util.HashMap<Integer, RaceTimingRow>();
+        LiveRaceTimingService.latestSnapshot(level)
+            .filter(snapshot -> snapshot.active() && snapshot.sessionId() == sessionId && snapshot.trackId().equals(circuitId))
+            .ifPresent(snapshot -> snapshot.rows().forEach(row -> timingByEntity.put(row.entityId(), row)));
         java.util.ArrayList<TeamCarRow> rows = new java.util.ArrayList<>();
         for (int index = 0; index < cars.size() && rows.size() < 24; index++) {
-            rows.add(TeamCarRow.fromCar(cars.get(index), map, index + 1));
+            OpenwheelCarEntity car = cars.get(index);
+            RaceTimingRow timing = timingByEntity.get(car.getId());
+            var passenger = car.getControllingPassenger();
+            var rider = passenger != null ? passenger.getUUID()
+                : car.getBasicAiIdentity().map(identity -> identity.driverId()).orElse(null);
+            if (timing != null && !timing.participant().id().equals(rider)) timing = null;
+            int lastLap = car.getCompletedLapTicks();
+            if (lastLap <= 0 && rider != null) lastLap = terminalLastLaps.getOrDefault(rider, 0);
+            rows.add(TeamCarRow.fromCar(car, map, timing, lastLap));
         }
         return rows;
     }

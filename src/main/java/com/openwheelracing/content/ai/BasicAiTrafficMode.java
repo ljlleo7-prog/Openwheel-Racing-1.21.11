@@ -40,7 +40,7 @@ public enum BasicAiTrafficMode {
     public static BasicAiTrafficMode resolve(BasicAiTrafficMode override, RaceFlagMode flag) {
         BasicAiTrafficMode requested = override == null || override == AUTO ? RACE : override;
         BasicAiTrafficMode restriction = switch (flag == null ? RaceFlagMode.RED : flag) {
-            case GREEN -> RACE;
+            case GREEN, CHECKERED -> RACE;
             case YELLOW -> FORMATION;
             case VIRTUAL_SAFETY_CAR -> VSC;
             case SAFETY_CAR -> SAFETY_CAR;

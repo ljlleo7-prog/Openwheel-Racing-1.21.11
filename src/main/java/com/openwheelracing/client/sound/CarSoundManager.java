@@ -150,6 +150,9 @@ public final class CarSoundManager {
         }
 
         void assign(SoundManager soundManager, OpenwheelCarEntity car, Vec3 listenerPosition) {
+            if (soundSet != null && !soundSet.matchesEngineType(car)) {
+                stop(soundManager);
+            }
             if (soundSet == null) {
                 soundSet = CarSoundSet.start(soundManager, car, listenerPosition);
             } else {
@@ -170,8 +173,7 @@ public final class CarSoundManager {
                 return;
             }
 
-            soundSet.replaceCar(car);
-            soundSet.updateListener(listenerPosition);
+            assign(soundManager, car, listenerPosition);
             soundSet.updateEngine(soundManager);
         }
 

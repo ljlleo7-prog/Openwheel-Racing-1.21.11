@@ -5,6 +5,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CarContactImpulseTest {
     @Test
+    void inelasticContactPreservesMomentumWithMinimalRebound() {
+        for (double secondMass : new double[] {800, 1000, 1600}) {
+            var result = VehiclePhysics.resolvePlanarCollision(4, 2, 1000,
+                0, 2, secondMass, 1, 0, VehiclePhysics.CAR_CONTACT_RESTITUTION);
+            assertEquals(4000, 1000 * result.firstVelocityX() + secondMass * result.secondVelocityX(), 1e-9);
+            assertEquals(.2, result.secondVelocityX() - result.firstVelocityX(), 1e-9);
+            assertEquals(2, result.firstVelocityZ());
+            assertEquals(2, result.secondVelocityZ());
+            assertTrue(1000 * result.firstVelocityX() * result.firstVelocityX()
+                + secondMass * result.secondVelocityX() * result.secondVelocityX() < 16000);
+        }
+    }
+
+    @Test
     void centeredImpactPreservesTangentialMotionAndMomentum() {
         var result = VehiclePhysics.resolveRigidPlanarCollision(4, 2, 1000, 0, 1500, 2, 0,
             0, 2, 1500, 0, 2000, -2, 0, 1, 0, .28);

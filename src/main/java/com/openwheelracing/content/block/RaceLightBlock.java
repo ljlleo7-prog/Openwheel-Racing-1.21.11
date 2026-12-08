@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 public class RaceLightBlock extends BaseEntityBlock {
     public static final MapCodec<RaceLightBlock> CODEC = simpleCodec(properties -> new RaceLightBlock(properties, RaceLightType.FLAG));
     public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
-    public static final EnumProperty<RaceSignal> SIGNAL = EnumProperty.create("signal", RaceSignal.class);
+    public static final EnumProperty<RaceSignal> SIGNAL = EnumProperty.create("signal", RaceSignal.class, signal -> signal != RaceSignal.WARNING);
     private final RaceLightType type;
 
     public RaceLightBlock(Properties properties, RaceLightType type) {

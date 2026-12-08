@@ -28,6 +28,8 @@ public final class LiveRaceClassificationEngine {
     private final double swapMarginMeters;
     private final int swapConfirmationTicks;
     private final Map<RaceParticipantKey, ParticipantState> participants = new HashMap<>();
+    private record GapPair(RaceParticipantKey ahead, RaceParticipantKey behind) { }
+    private final Map<GapPair, RaceGap> measuredGaps = new HashMap<>();
     private final Deque<RacePositionChange> positionChanges = new ArrayDeque<>();
     private List<RaceParticipantKey> stableOrder = List.of();
     private List<RaceParticipantKey> pendingOrder = List.of();
@@ -55,6 +57,7 @@ public final class LiveRaceClassificationEngine {
 
     /** Re-anchor cars moved during a stoppage without awarding laps or interpolating stopped time. */
     public void resumeAt(List<RaceTimingObservation> observations) {
+        measuredGaps.clear();
         pendingOrder = List.of();
         pendingOrderTicks = 0;
         for (RaceTimingObservation observation : observations) {
@@ -167,6 +170,7 @@ public final class LiveRaceClassificationEngine {
     public void reset(double routeLengthMeters) {
         this.routeLengthMeters = routeLengthMeters;
         participants.clear();
+        measuredGaps.clear();
         stableOrder = List.of();
         pendingOrder = List.of();
         pendingOrderTicks = 0;
@@ -196,6 +200,7 @@ public final class LiveRaceClassificationEngine {
         state.previousAbsoluteProgressMeters = state.absoluteProgressMeters;
         state.latestReferenceIndex = (long) Math.floor(state.absoluteProgressMeters / referenceSpacingMeters);
         state.referenceTimes.clear();
+        measuredGaps.keySet().removeIf(pair -> pair.ahead().equals(participant) || pair.behind().equals(participant));
         state.previousMillis = Long.MIN_VALUE;
         if (raceContinuity) {
             List<RaceParticipantKey> order = participants.values().stream().sorted(rawComparator()).map(value -> value.key).toList();
@@ -218,6 +223,7 @@ public final class LiveRaceClassificationEngine {
         state.previousAbsoluteProgressMeters = state.absoluteProgressMeters;
         state.latestReferenceIndex = (long) Math.floor(state.absoluteProgressMeters / referenceSpacingMeters);
         state.referenceTimes.clear();
+        measuredGaps.keySet().removeIf(pair -> pair.ahead().equals(participant) || pair.behind().equals(participant));
         state.previousMillis = Long.MIN_VALUE;
         stableOrder = participants.values().stream().sorted(rawComparator()).map(value -> value.key).toList();
         pendingOrder = List.of();
@@ -377,23 +383,31 @@ public final class LiveRaceClassificationEngine {
     }
 
     private RaceGap gapBetween(ParticipantState ahead, ParticipantState behind) {
-        if (ahead == null) {
-            return RaceGap.leader();
+        if (ahead == null || ahead == behind) return RaceGap.leader();
+        GapPair pair = new GapPair(ahead.key, behind.key);
+        RaceGap previous = measuredGaps.getOrDefault(pair, RaceGap.unavailable());
+        // Uncertain observations must not erase a measured interval or invent a lap deficit.
+        if (!ahead.confidence.canInitiatePositionChange() || !behind.confidence.canInitiatePositionChange()
+            || ahead.absoluteProgressMeters < behind.absoluteProgressMeters) return previous;
+        double distance = ahead.absoluteProgressMeters - behind.absoluteProgressMeters;
+        int wholeLaps = (int) Math.floor(distance / routeLengthMeters);
+        if (wholeLaps > 0) {
+            RaceGap gap = RaceGap.laps(wholeLaps);
+            measuredGaps.put(pair, gap);
+            return gap;
         }
-        if (ahead.confidence != RaceProgressConfidence.CONFIRMED || behind.confidence != RaceProgressConfidence.CONFIRMED
-            || ahead.absoluteProgressMeters < behind.absoluteProgressMeters) return RaceGap.unavailable();
-        double absoluteDifference = ahead.absoluteProgressMeters - behind.absoluteProgressMeters;
-        int lapDifference = (int) Math.floor(Math.max(0.0, absoluteDifference) / routeLengthMeters);
-        long reference = behind.latestReferenceIndex;
-        if (reference < 0) {
-            return lapDifference > 0 ? RaceGap.laps(lapDifference) : RaceGap.unavailable();
+        // A completed-lap counter difference at the finish is not a full lap of separation.
+        // Search absolute (unwrapped) references so the time interval continues across that seam.
+        for (var reference : behind.referenceTimes.descendingMap().entrySet()) {
+            Long aheadMillis = ahead.referenceTimes.get(reference.getKey());
+            if (aheadMillis != null && reference.getValue() >= aheadMillis) {
+                RaceGap gap = RaceGap.time(reference.getValue() - aheadMillis);
+                measuredGaps.put(pair, gap);
+                return gap;
+            }
         }
-        Long aheadMillis = ahead.referenceTimes.get(reference);
-        Long behindMillis = behind.referenceTimes.get(reference);
-        if (aheadMillis == null || behindMillis == null) {
-            return lapDifference > 0 ? RaceGap.laps(lapDifference) : RaceGap.unavailable();
-        }
-        return RaceGap.time(Math.max(0L, behindMillis - aheadMillis));
+        // Keep only a compatible time measurement after a car unlaps itself.
+        return previous.type() == RaceGap.Type.TIME_MILLIS ? previous : RaceGap.unavailable();
     }
 
     private UUID stateTrackId() {
@@ -431,7 +445,7 @@ public final class LiveRaceClassificationEngine {
 
     private static final class ParticipantState {
         private final RaceParticipantKey key;
-        private final Map<Long, Long> referenceTimes = new HashMap<>();
+        private final java.util.NavigableMap<Long, Long> referenceTimes = new java.util.TreeMap<>();
         private String displayName = "";
         private int entityId;
         private int initialOrderHint = Integer.MAX_VALUE;
@@ -509,7 +523,7 @@ public final class LiveRaceClassificationEngine {
                         absoluteProgressMeters = candidateAbsolute;
                         routeDistanceMeters = distance;
                         latestReferenceIndex = (long) Math.floor(absoluteProgressMeters / referenceSpacing);
-                        addReferenceCrossings(previousAbsoluteProgressMeters, absoluteProgressMeters, previousMillis, now, referenceSpacing);
+                        addReferenceCrossings(previousAbsoluteProgressMeters, absoluteProgressMeters, previousMillis, now, referenceSpacing, routeLength);
                         previousMillis = now;
                         lastAcceptedMillis = now;
                     }
@@ -529,7 +543,7 @@ public final class LiveRaceClassificationEngine {
             confidence = RaceProgressConfidence.STALE;
         }
 
-        private void addReferenceCrossings(double previous, double current, long previousMillis, long currentMillis, double spacing) {
+        private void addReferenceCrossings(double previous, double current, long previousMillis, long currentMillis, double spacing, double routeLength) {
             if (previousMillis == Long.MIN_VALUE || current <= previous || current - previous > MAX_ACCEPTED_FORWARD_METERS) {
                 return;
             }
@@ -540,8 +554,9 @@ public final class LiveRaceClassificationEngine {
                 long millis = previousMillis + Math.round((currentMillis - previousMillis) * fraction);
                 referenceTimes.put(reference, millis);
             }
-            long minimum = Math.max(0L, last - MAX_REFERENCE_HISTORY);
-            referenceTimes.keySet().removeIf(reference -> reference < minimum);
+            long history = Math.max(MAX_REFERENCE_HISTORY, (long) Math.ceil(2.0 * routeLength / spacing));
+            long minimum = last - history;
+            referenceTimes.headMap(minimum, false).clear();
         }
 
         private static double wrap(double distance, double length) {

@@ -10,6 +10,7 @@ import com.openwheelracing.OpenwheelRacing;
 import com.openwheelracing.content.track.TrackEditorMaterial;
 import com.openwheelracing.content.track.TrackEditorMode;
 import com.openwheelracing.content.track.TrackEditorOperation;
+import com.openwheelracing.content.track.TrackEditorPlacementService;
 import com.openwheelracing.content.track.TrackEditorPreset;
 import com.openwheelracing.network.OWRNetwork;
 import com.openwheelracing.registry.OWRBlocks;
@@ -31,7 +32,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.Heightmap;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.DataInputStream;
@@ -1125,7 +1125,7 @@ public class TrackEditorScreen extends Screen {
         if (!level.hasChunkAt(chunkCheck)) {
             return new TerrainSample(fallbackY, (byte) 0, false);
         }
-        int y = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
+        int y = TrackEditorPlacementService.surfaceY(level, x, z);
         if (y < level.getMinY()) {
             return new TerrainSample(fallbackY, (byte) 1, true);
         }

@@ -31,6 +31,10 @@ final class CarSoundSet {
         return soundSet;
     }
 
+    boolean matchesEngineType(OpenwheelCarEntity car) {
+        return this.car.isSafetyCar() == car.isSafetyCar();
+    }
+
     void replaceCar(OpenwheelCarEntity car) {
         this.car = car;
         engine.replaceCar(car);

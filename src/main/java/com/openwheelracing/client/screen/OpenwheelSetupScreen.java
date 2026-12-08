@@ -2,7 +2,10 @@ package com.openwheelracing.client.screen;
 
 import com.openwheelracing.client.input.OWRClientInputHandler;
 import com.openwheelracing.client.input.WheelInputSettings;
+import com.openwheelracing.content.entity.EraSlickCompound;
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
+import com.openwheelracing.content.entity.VehiclePhysicsPreset;
+import com.openwheelracing.content.entity.VehiclePhysicsPresetState;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -49,6 +52,10 @@ public class OpenwheelSetupScreen extends Screen {
         int buttonWidth = 160;
         int left = x + 16;
         int right = x + 204;
+        addRenderableWidget(Button.builder(Component.translatable("gui.openwheelracing.pedal.open"),
+            button -> minecraft.setScreen(new PedalProfileScreen(this, settings)))
+            .bounds(right, y + 3, buttonWidth, 18).build());
+
 
         addRenderableWidget(Button.builder(hudToggleLabel("physics_debug", settings.showPhysicsDebugHud), button -> {
             settings.showPhysicsDebugHud = !settings.showPhysicsDebugHud;
@@ -194,17 +201,18 @@ public class OpenwheelSetupScreen extends Screen {
             graphics.hLine(x + 1, x + GRAPH_WIDTH - 2, gy, 0x333F464F);
         }
         int color = muGraph ? TYRE_MU_COLOR : TYRE_WEAR_COLOR;
+        boolean era = VehiclePhysicsPresetState.clientPreset() == VehiclePhysicsPreset.ERA;
         for (int compound = 0; compound < 5; compound++) {
-            int minX = graphX(x, OpenwheelCarEntity.tyreWorkingTemperatureMin(compound));
-            int maxX = graphX(x, OpenwheelCarEntity.tyreWorkingTemperatureMax(compound));
+            int minX = graphX(x, era ? EraSlickCompound.forIndex(compound).workingMin() : OpenwheelCarEntity.tyreWorkingTemperatureMin(compound));
+            int maxX = graphX(x, era ? EraSlickCompound.forIndex(compound).workingMax() : OpenwheelCarEntity.tyreWorkingTemperatureMax(compound));
             graphics.fill(minX, y + 1, maxX, bottom - 1, compound == 2 ? 0x2234D058 : 0x111F6FEB);
         }
         for (int compound = 0; compound < 5; compound++) {
             int previousX = x;
-            int previousY = graphY(y, sampleTyreGraph(compound, GRAPH_TEMP_MIN, muGraph), muGraph);
+            int previousY = graphY(y, sampleTyreGraph(compound, GRAPH_TEMP_MIN, muGraph, era), muGraph);
             for (int temperature = GRAPH_TEMP_MIN + 2; temperature <= GRAPH_TEMP_MAX; temperature += 2) {
                 int nextX = graphX(x, temperature);
-                int nextY = graphY(y, sampleTyreGraph(compound, temperature, muGraph), muGraph);
+                int nextY = graphY(y, sampleTyreGraph(compound, temperature, muGraph, era), muGraph);
                 drawLine(graphics, previousX, previousY, nextX, nextY, color);
                 if (compound % 2 == 0) {
                     drawLine(graphics, previousX, previousY + 1, nextX, nextY + 1, color);
@@ -212,14 +220,18 @@ public class OpenwheelSetupScreen extends Screen {
                 previousX = nextX;
                 previousY = nextY;
             }
-            graphics.drawString(font, "C" + (compound + 1), graphX(x, OpenwheelCarEntity.tyreWorkingTemperatureMin(compound)) + 1, y + 5 + compound * 9, color, false);
+            graphics.drawString(font, "C" + (compound + 1), graphX(x, era ? EraSlickCompound.forIndex(compound).workingMin() : OpenwheelCarEntity.tyreWorkingTemperatureMin(compound)) + 1, y + 5 + compound * 9, color, false);
         }
         graphics.drawString(font, GRAPH_TEMP_MIN + "C", x, bottom + 3, 0xFF8B949E, false);
         String maxLabel = GRAPH_TEMP_MAX + "C";
         graphics.drawString(font, maxLabel, x + GRAPH_WIDTH - font.width(maxLabel), bottom + 3, 0xFF8B949E, false);
     }
 
-    private double sampleTyreGraph(int compound, double temperature, boolean muGraph) {
+    private double sampleTyreGraph(int compound, double temperature, boolean muGraph, boolean era) {
+        if (era) {
+            var slick = EraSlickCompound.forIndex(compound);
+            return muGraph ? slick.treadGrip(temperature) : slick.treadWearMultiplier(temperature);
+        }
         return muGraph
             ? OpenwheelCarEntity.tyreTemperatureMuMultiplier(compound, temperature)
             : OpenwheelCarEntity.tyreTemperatureWearMultiplier(compound, temperature);

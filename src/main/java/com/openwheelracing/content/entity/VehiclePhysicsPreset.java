@@ -4,10 +4,19 @@ import java.util.Locale;
 
 public enum VehiclePhysicsPreset {
     CLASSIC,
-    DYNAMIC;
+    DYNAMIC,
+    ERA;
 
     public boolean isDynamic() {
         return this == DYNAMIC;
+    }
+
+    public double downforceMultiplier() {
+        return this == ERA ? 0.95 : 1.0;
+    }
+
+    public double tyreGripMultiplier() {
+        return this == ERA ? 0.95 : 1.0;
     }
 
     public static VehiclePhysicsPreset fromName(String name) {

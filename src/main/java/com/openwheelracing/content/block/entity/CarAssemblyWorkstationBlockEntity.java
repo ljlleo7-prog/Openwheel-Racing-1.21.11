@@ -238,6 +238,7 @@ public class CarAssemblyWorkstationBlockEntity extends BlockEntity implements Co
 
         ItemStack result = recipe.result().copy();
         if (result.is(OWRItems.PROTOTYPE_CAR_SPAWN.get())) {
+            PrototypeCarItem.assignRegistryId(result, java.util.UUID.randomUUID());
             PrototypeCarSetup setup = result.getOrDefault(OWRDataComponents.CAR_SETUP.get(), PrototypeCarSetup.DEFAULT);
             int compound = TyreItem.getCompound(tyreStack);
             int remainingPercent = TyreItem.getRemainingPercent(tyreStack);

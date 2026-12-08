@@ -341,6 +341,78 @@ class LiveRaceClassificationEngineTest {
         assertEquals(1, bravo.gapToLeader().laps());
     }
 
+    @Test
+    void intervalRemainsTimeAcrossFinishAndTemporaryTrackingLoss() {
+        var engine = new LiveRaceClassificationEngine();
+        engine.advance(100, 1, 1000, List.of(
+            observation(ALPHA, "Alpha", 90, 1, 1000, RaceProgressConfidence.CONFIRMED),
+            observation(BRAVO, "Bravo", 70, 1, 1000, RaceProgressConfidence.CONFIRMED)));
+        engine.advance(100, 2, 2000, List.of(
+            observation(ALPHA, "Alpha", 5, 2, 2000, RaceProgressConfidence.CONFIRMED),
+            observation(BRAVO, "Bravo", 85, 2, 2000, RaceProgressConfidence.CONFIRMED)));
+        var row = engine.advance(100, 3, 3000, List.of(
+            observation(ALPHA, "Alpha", 20, 3, 3000, RaceProgressConfidence.DEGRADED),
+            observation(BRAVO, "Bravo", 0, 3, 3000, RaceProgressConfidence.DEGRADED))).rows().get(1);
+        assertEquals(RaceGap.time(1333), row.intervalAhead());
+        assertEquals(row.intervalAhead(), row.gapToLeader());
+        var lost = engine.advance(100, 4, 3050, List.of()).rows().get(1);
+        assertEquals(row.intervalAhead(), lost.intervalAhead());
+        assertEquals(row.gapToLeader(), lost.gapToLeader());
+    }
+
+    @Test
+    void longCircuitRetainsReferencesForSubLapIntervalsBeyondEightKilometers() {
+        var engine = new LiveRaceClassificationEngine();
+        for (int tick = 0; tick <= 300; tick++) {
+            var snapshot = engine.advance(20000, tick, 1 + tick * 50L, List.of(
+                observation(ALPHA, "Alpha", (9000 + tick * 40) % 20000, tick, 1 + tick * 50L, RaceProgressConfidence.CONFIRMED),
+                observation(BRAVO, "Bravo", tick * 40, tick, 1 + tick * 50L, RaceProgressConfidence.CONFIRMED)));
+            if (tick >= 226) {
+                var row = snapshot.rows().get(1);
+                assertEquals(RaceGap.time(11250), row.intervalAhead(), "tick=" + tick);
+                assertEquals(row.intervalAhead(), row.gapToLeader());
+            }
+            assertEquals(RaceGap.leader(), snapshot.rows().getFirst().gapToLeader());
+        }
+    }
+
+    @Test
+    void fullLapSeparationReportsLapsEvenWithSharedTimingHistory() {
+        var engine = new LiveRaceClassificationEngine();
+        engine.advance(100, 1, 50, List.of(
+            observation(ALPHA, "Alpha", 0, 1, 50, RaceProgressConfidence.CONFIRMED),
+            observation(BRAVO, "Bravo", 0, 1, 50, RaceProgressConfidence.CONFIRMED)));
+        engine.advance(100, 2, 100, List.of(
+            observation(ALPHA, "Alpha", 20, 2, 100, RaceProgressConfidence.CONFIRMED),
+            observation(BRAVO, "Bravo", 10, 2, 100, RaceProgressConfidence.CONFIRMED)));
+        engine.advance(100, 3, 150, List.of(
+            observation(ALPHA, "Alpha", 40, 3, 150, RaceProgressConfidence.CONFIRMED),
+            observation(BRAVO, "Bravo", 20, 3, 150, RaceProgressConfidence.CONFIRMED)));
+        assertEquals(RaceGap.Type.TIME_MILLIS, engine.currentSnapshot(3).rows().get(1).intervalAhead().type());
+        engine.adjustCompletedLaps(ALPHA, 1);
+        assertEquals(RaceGap.laps(1), engine.currentSnapshot(3).rows().get(1).intervalAhead());
+    }
+
+    @Test
+    void lappedDriverStillGetsTimeIntervalToPrecedingCarOnAnotherLapCounter() {
+        var engine = new LiveRaceClassificationEngine();
+        var charlie = key("00000000-0000-0000-0000-000000000003", RaceParticipantKind.AI);
+        LiveRaceTimingSnapshot snapshot = null;
+        for (int tick = 0; tick <= 20; tick++) {
+            long millis = 1 + tick * 50L;
+            snapshot = engine.advance(100, tick, millis, List.of(
+                observation(ALPHA, "Alpha", tick * 20 % 100, tick, millis, RaceProgressConfidence.CONFIRMED),
+                observation(BRAVO, "Bravo", tick * 10 % 100, tick, millis, RaceProgressConfidence.CONFIRMED),
+                observation(charlie, "Charlie", tick * 9 % 100, tick, millis, RaceProgressConfidence.CONFIRMED)));
+        }
+        var row = snapshot.rows().get(2);
+        assertEquals(charlie, row.participant());
+        assertEquals(RaceGap.laps(2), row.gapToLeader());
+        assertEquals(RaceGap.time(100), row.intervalAhead());
+        assertEquals(1, row.completedLaps());
+        assertEquals(2, snapshot.rows().get(1).completedLaps());
+    }
+
     private static RaceTimingObservation observation(RaceParticipantKey key, String name, double routeDistance, long tick, long millis,
                                                      RaceProgressConfidence confidence) {
         return new RaceTimingObservation(key, name, key.equals(ALPHA) ? 1 : 2, routeDistance, 10.0, confidence, tick, millis,

@@ -14,10 +14,13 @@ public final class OWRClientInputHandler {
     private static boolean shiftUpWasDown;
     private static boolean shiftDownWasDown;
     private static int autoShiftCooldownTicks;
-    private static final boolean[] onboardNumberWasDown = new boolean[9];
+    private static final boolean[] onboardNumberWasDown = new boolean[3];
     private static boolean sentIdleDriveInput;
     private static int driveInputSequence;
     private static boolean keyboardSteeringSource = true;
+    private static OpenwheelCarEntity pedalProfileCar;
+    private static long sentBrakeProfile;
+    private static long sentThrottleProfile;
     private static int lastSyncedCarId = Integer.MIN_VALUE;
     private static int sentBalancedClipStart = Integer.MIN_VALUE;
     private static int sentBalancedClipEnd = Integer.MIN_VALUE;
@@ -86,6 +89,7 @@ public final class OWRClientInputHandler {
 
         if (!(mc.player.getVehicle() instanceof OpenwheelCarEntity)) {
             lastSyncedCarId = Integer.MIN_VALUE;
+            pedalProfileCar = null;
             keyboardSteeringSource = true;
             mappedKeyboardThrottle = 0.0f;
             mappedKeyboardBrake = 0.0f;
@@ -95,6 +99,7 @@ public final class OWRClientInputHandler {
         OpenwheelCarEntity car = (OpenwheelCarEntity) mc.player.getVehicle();
         WheelInputSettings settings = WheelInputSettings.get();
         syncErsThresholdsIfNeeded(settings, car);
+        syncPedalProfiles(settings, car);
         KeyboardInputSettings keyboard = settings.keyboard.sanitized();
         car.setKeyboardSteeringTuning(keyboard.lowSpeedSteeringRate, keyboard.highSpeedSteeringRate, keyboard.lowSpeedCenteringRate, keyboard.highSpeedCenteringRate,
             keyboard.lowSpeedSteeringGain, keyboard.highSpeedSteeringGain, keyboard.speedResponseCurve);
@@ -127,12 +132,13 @@ public final class OWRClientInputHandler {
         car.setAssistGripEnvelopes(settings.tractionControlEnvelope, settings.absEnvelope);
         car.setYawAdjustments(settings.brakingYawAdjustment, settings.neutralYawAdjustment, settings.throttleYawAdjustment);
         car.setKeyboardStabilityAssistStrength(stabilityAssistStrength);
-        car.tickLocalClientMovement(driveInputSequence + 1, throttle, brake, steering, keyboardSteeringSource);
+        boolean throttleOverride = isDown(OWRKeyMappings.THROTTLE_OVERRIDE);
+        car.tickLocalClientMovement(driveInputSequence + 1, throttle, brake, steering, keyboardSteeringSource, throttleOverride);
         sendDriveInputIfNeeded(keyboardThrottle, keyboardBrake, wheelThrottle, wheelBrake,
             (float) car.getSteeringAngleRadians(), keyboard,
             settings.tractionControlStrength, settings.tractionControlEnvelope, settings.absEnvelope,
             settings.brakingYawAdjustment, settings.neutralYawAdjustment, settings.throttleYawAdjustment,
-            stabilityAssistStrength, keyboardSteeringSource);
+            stabilityAssistStrength, keyboardSteeringSource, throttleOverride);
 
         boolean shiftUpDown = isDown(OWRKeyMappings.SHIFT_UP) || wheel.pressed(WheelInputSettings.ButtonRole.SHIFT_UP);
         boolean shiftDownDown = isDown(OWRKeyMappings.SHIFT_DOWN) || wheel.pressed(WheelInputSettings.ButtonRole.SHIFT_DOWN);
@@ -259,11 +265,16 @@ public final class OWRClientInputHandler {
 
     public static boolean handleOnboardNumberKey(int keyCode) {
         int slot = keyCode - GLFW.GLFW_KEY_1;
-        if (slot < 0 || slot >= 9 || onboardCar() == null) {
+        OpenwheelCarEntity car = onboardCar();
+        if (slot < 0 || slot >= 9 || car == null) {
             return false;
         }
         if (slot < 3) {
             setErsMode(slot);
+        } else if (!car.isDrivingSuspended()) {
+            int adjustment = slot - 3;
+            OWRNetwork.sendToServer(new OWRNetwork.AdjustCockpitControlMessage(
+                car.getId(), OpenwheelCarEntity.CockpitControl.values()[adjustment / 2], adjustment % 2 == 0 ? -1 : 1));
         }
         return true;
     }
@@ -284,6 +295,18 @@ public final class OWRClientInputHandler {
             }
             onboardNumberWasDown[i] = down;
         }
+    }
+
+    private static void syncPedalProfiles(WheelInputSettings settings, OpenwheelCarEntity car) {
+        if (pedalProfileCar == car && sentBrakeProfile == settings.localBrakeProfile
+                && sentThrottleProfile == settings.localThrottleProfile) {
+            return;
+        }
+        pedalProfileCar = car;
+        sentBrakeProfile = settings.localBrakeProfile;
+        sentThrottleProfile = settings.localThrottleProfile;
+        car.setDriverPedalProfiles(sentBrakeProfile, sentThrottleProfile);
+        OWRNetwork.sendToServer(new OWRNetwork.SetDriverPedalProfilesMessage(car.getId(), sentBrakeProfile, sentThrottleProfile));
     }
 
     private static void syncErsThresholdsIfNeeded(WheelInputSettings settings, OpenwheelCarEntity car) {
@@ -345,7 +368,7 @@ public final class OWRClientInputHandler {
             float steeringAngleRadians,
             KeyboardInputSettings keyboard, float tractionControlStrength, float tractionControlEnvelope,
             float absEnvelope, float brakingYawAdjustment, float neutralYawAdjustment,
-            float throttleYawAdjustment, float stabilityAssistStrength, boolean keyboardSteeringSource) {
+            float throttleYawAdjustment, float stabilityAssistStrength, boolean keyboardSteeringSource, boolean throttleOverride) {
         boolean idle = keyboardThrottle == 0.0f && keyboardBrake == 0.0f
             && wheelThrottle == 0.0f && wheelBrake == 0.0f && Math.abs(steeringAngleRadians) < 1.0E-5f;
         if (idle && sentIdleDriveInput) {
@@ -359,7 +382,7 @@ public final class OWRClientInputHandler {
             tractionControlStrength, tractionControlEnvelope, absEnvelope,
             brakingYawAdjustment, neutralYawAdjustment, throttleYawAdjustment,
             stabilityAssistStrength, keyboardSteeringSource,
-            Minecraft.getInstance().player.getVehicle() instanceof OpenwheelCarEntity car ? car.getRollbackEpoch() : 0));
+            Minecraft.getInstance().player.getVehicle() instanceof OpenwheelCarEntity car ? car.getRollbackEpoch() : 0, throttleOverride));
     }
 
     /** Poll the raw GLFW key state regardless of Minecraft conflict context. */
