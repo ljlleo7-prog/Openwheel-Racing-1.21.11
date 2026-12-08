@@ -6,8 +6,10 @@ import com.openwheelracing.registry.OWRBlocks;
 import com.openwheelracing.registry.OWREntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
@@ -33,6 +35,17 @@ public final class PhotogateGameTests {
 
     private static void passage(GameTestHelper helper) {
         var level = helper.getLevel();
+        Block photogate = OWRBlocks.PHOTOGATE.get();
+        Block asphalt = OWRBlocks.ASPHALT_TRACK.get();
+        helper.assertTrue(BuiltInRegistries.BLOCK.getKey(photogate).toString().equals("openwheelracing:photogate")
+            && BuiltInRegistries.BLOCK.getKey(asphalt).toString().equals("openwheelracing:asphalt_track"),
+            "Photogates and asphalt must use their own registry keys");
+        for (Block block : new Block[] {photogate, asphalt}) {
+            for (var state : block.getStateDefinition().getPossibleStates()) {
+                helper.assertTrue(Block.stateById(Block.getId(state)) == state,
+                    "Block update state IDs must round-trip for " + state);
+            }
+        }
         BlockPos gate = helper.absolutePos(new BlockPos(1, 1, 1));
         BlockPos lamp = gate.west();
         level.setBlockAndUpdate(gate, OWRBlocks.PHOTOGATE.get().defaultBlockState()
@@ -90,7 +103,12 @@ public final class PhotogateGameTests {
                     server.getCommands().performPrefixedCommand(source, toggle);
                     move(car, beamEnd.add(-0.1, 0.0, -3.5), new Vec3(0.0, 0.0, 4.0));
                     helper.assertTrue(level.getBestNeighborSignal(lamp) == 14, "Global enable must restore detection");
-                    helper.succeed();
+                    level.setBlockAndUpdate(gate, asphalt.defaultBlockState());
+                    helper.runAfterDelay(5, () -> {
+                        helper.assertTrue(level.getBlockState(gate).is(asphalt),
+                            "A queued photogate pulse reset must preserve replacement asphalt");
+                        helper.succeed();
+                    });
                 });
             });
         });

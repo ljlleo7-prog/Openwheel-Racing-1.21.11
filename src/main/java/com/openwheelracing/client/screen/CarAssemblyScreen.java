@@ -17,8 +17,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
 public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> {
-    private static final int[] WORKSTATION_SLOT_X = {52, 52, 18, 52, 86, 86, 130};
-    private static final int[] WORKSTATION_SLOT_Y = {36, 70, 53, 16, 70, 36, 45};
+    private static final int[] WORKSTATION_SLOT_X = {18, 44, 70, 96, 18, 44, 130, 70, 96};
+    private static final int[] WORKSTATION_SLOT_Y = {34, 34, 34, 34, 72, 72, 45, 72, 72};
     private int colorPickerChannel = -1;
     private CarWorkstationType visibleWorkstationType;
     private int pickerRed;
@@ -99,7 +99,7 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
         }
         graphics.fill(x + 6, y + 120, x + 250, y + 210, 0xFFD0D0D0);
         if (menu.allowsConstruction()) {
-            graphics.fill(x + 70, y + 44, x + 95, y + 49, 0xFF55555A);
+            graphics.fill(x + 18, y + 100, x + 18 + 24, y + 105, 0xFF55555A);
         }
         for (int slot = 0; slot < WORKSTATION_SLOT_X.length; slot++) {
             if (slot == 6 || menu.allowsConstruction()) {
@@ -117,13 +117,10 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
 
         int progress = menu.getScaledProgress();
         if (progress > 0) {
-            graphics.fill(x + 96, y + 44, x + 96 + progress, y + 49, 0xFF55AAFF);
+            graphics.fill(x + 18, y + 100, x + 18 + progress, y + 105, 0xFF55AAFF);
         }
 
         graphics.drawString(font, title, x + 10, y + 10, 0xFF404040, false);
-        if (menu.allowsConstruction()) {
-            graphics.drawString(font, "Construction", x + 88, y + 32, 0xFF404040, false);
-        }
         if (menu.allowsSetup()) {
             graphics.drawString(font, "Setup", x + 190, y + 10, 0xFF404040, false);
             graphics.drawString(font, "P", x + 190, y + 30, 0xFF404040, false);

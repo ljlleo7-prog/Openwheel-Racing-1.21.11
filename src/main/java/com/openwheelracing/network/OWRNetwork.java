@@ -879,7 +879,7 @@ public final class OWRNetwork {
                 if (!(context.player() instanceof ServerPlayer player)
                         || !(player.getVehicle() instanceof OpenwheelCarEntity car)
                         || car.getId() != message.carId || car.getControllingPassenger() != player
-                        || car.isDrivingSuspended() || Math.abs(message.direction) != 1) {
+                        || car.isDrivingSuspended() || !car.hasActiveElectronics() || Math.abs(message.direction) != 1) {
                     return;
                 }
                 int before = car.cockpitControlValue(message.control);
@@ -978,7 +978,7 @@ public final class OWRNetwork {
         private static void handle(SetErsThresholdsMessage message, IPayloadContext context) {
             context.enqueueWork(() -> {
                 ServerPlayer player = context.player() instanceof ServerPlayer serverPlayer ? serverPlayer : null;
-                if (player == null || !(player.getVehicle() instanceof OpenwheelCarEntity car)) {
+                if (player == null || !(player.getVehicle() instanceof OpenwheelCarEntity car) || !car.hasActiveElectronics()) {
                     return;
                 }
                 OWRRaceControlState raceControl = OWRRaceControlState.get(player.level());

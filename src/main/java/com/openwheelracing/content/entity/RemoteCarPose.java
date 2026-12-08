@@ -13,7 +13,7 @@ public final class RemoteCarPose {
     private static final double MAX_EXTRAPOLATION_DISTANCE = 8.0;
     private static final long BLEND_NANOS = 50_000_000L;
     private static final long CORRECTION_BLEND_NANOS = 75_000_000L;
-    private static final long KINEMATIC_TIMEOUT_NANOS = 500_000_000L;
+    private static final long KINEMATIC_TIMEOUT_NANOS = 2_000_000_000L;
 
     public record Pose(double x, double y, double z, float yaw) {
         double distanceSquared(Pose other) {

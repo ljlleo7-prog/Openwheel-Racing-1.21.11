@@ -63,7 +63,6 @@ public final class OWRCreativeTabs {
             }
             output.accept(TyreItem.create(PrototypeCarSetup.DEFAULT.grip(), com.openwheelracing.content.car.TyreType.INTERMEDIATE, 1, 100));
             output.accept(TyreItem.create(PrototypeCarSetup.DEFAULT.grip(), com.openwheelracing.content.car.TyreType.WET, 1, 100));
-            output.accept(OWRItems.AERO_KIT.get());
             output.accept(OWRItems.FRONT_WING.get());
             output.accept(OWRItems.REAR_WING.get());
             output.accept(OWRItems.GEARBOX.get());

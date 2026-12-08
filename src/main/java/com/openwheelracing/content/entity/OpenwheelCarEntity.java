@@ -9,6 +9,8 @@ import com.openwheelracing.content.ai.BasicAiDriverIdentity;
 import com.openwheelracing.content.ai.AiGearboxPolicy;
 import com.openwheelracing.content.ai.BasicAiFleetManager;
 import com.openwheelracing.content.block.PhotogateBlock;
+import com.openwheelracing.content.car.CarHardware;
+import com.openwheelracing.content.car.CarHardware.Slot;
 import com.openwheelracing.content.car.CarComponentDamage;
 import com.openwheelracing.content.car.CarLivery;
 import com.openwheelracing.content.car.CarLiveryColors;
@@ -149,6 +151,8 @@ public class OpenwheelCarEntity extends Entity {
     private static final EntityDataAccessor<Float> PIT_LANE_PROJECTED_SPEED = SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> TYRE_SERVICE_PHASE = SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> TYRE_SERVICE_DURATION = SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> HARDWARE_TUNING =
+        SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> ABS_ENABLED = SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> TRACTION_CONTROL_ENABLED = SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> LIVERY = SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.INT);
@@ -1170,7 +1174,7 @@ public class OpenwheelCarEntity extends Entity {
         int sourceHalfRttMs = driverHalfRttMs();
         long eventNanos = System.nanoTime() - sourceHalfRttMs * 1_000_000L;
         CarContact vehicleContact = firstCarContact(before, reportedCarContact ? incoming : proposed,
-            incoming, reportedCarContact ? .03 : .015, eventNanos);
+            incoming, reportedCarContact ? .03 : .015, sourceHalfRttMs > 0 ? eventNanos : Long.MIN_VALUE);
         boolean independentDriving = vehicleContact != null && vehicleContact.other().usesAcceptedClientMotion()
             && vehicleContact.other().getControllingPassenger() instanceof ServerPlayer otherDriver
             && com.openwheelracing.network.TechnicalRulesNetwork.verified(otherDriver.getUUID())
@@ -1542,7 +1546,7 @@ public class OpenwheelCarEntity extends Entity {
         }
         int maxGear = vehicleProfile().maxForwardGear();
         int gear = Math.max(1, getGear());
-        int projectedLowerRpm = gear <= 1 ? getRpm() : (int) Math.round(getSpeedKmh() / Math.max(1.0, vehicleProfile().gearTopSpeedKmh(gear - 1) * setup.topSpeedCoefficient()) * vehicleProfile().redlineRpm());
+        int projectedLowerRpm = gear <= 1 ? getRpm() : (int) Math.round(getSpeedKmh() / Math.max(1.0, vehicleProfile().gearTopSpeedKmh(gear - 1) * setup.topSpeedCoefficient() * hardwareFactor(Slot.GEARBOX)) * vehicleProfile().redlineRpm());
         AiGearboxPolicy.Decision decision = aiGearboxPolicy.decide(new AiGearboxPolicy.State(gear, maxGear, getRpm(), (int) Math.round(vehicleProfile().redlineRpm()), autonomousThrottle, autonomousBrake,
             0, aiShiftCooldownTicks, projectedLowerRpm));
         aiShiftCooldownTicks = decision.cooldownTicks();
@@ -1749,6 +1753,7 @@ public class OpenwheelCarEntity extends Entity {
         builder.define(PIT_LANE_PROJECTED_SPEED, 0.0f);
         builder.define(TYRE_SERVICE_PHASE, TYRE_PHASE_NONE);
         builder.define(TYRE_SERVICE_DURATION, 0);
+        builder.define(HARDWARE_TUNING, CarHardware.LEGACY.physicsBits());
         builder.define(ABS_ENABLED, false);
         builder.define(TRACTION_CONTROL_ENABLED, false);
         builder.define(LIVERY, 0);
@@ -1800,8 +1805,8 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     public void setDriverPedalProfiles(long brake, long throttle) {
-        entityData.set(ERA_BRAKE_PROFILE, new PedalProfile(brake).packed());
-        entityData.set(ERA_THROTTLE_PROFILE, new PedalProfile(throttle).packed());
+        entityData.set(ERA_BRAKE_PROFILE, new PedalProfile(hasActiveElectronics() ? brake : 0L).packed());
+        entityData.set(ERA_THROTTLE_PROFILE, new PedalProfile(hasActiveElectronics() ? throttle : 0L).packed());
     }
 
     public void applyTyreCompound(int compound) {
@@ -1966,6 +1971,7 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     public int adjustCockpitControl(CockpitControl control, int direction) {
+        if (!hasActiveElectronics()) return cockpitControlValue(control);
         int value = control.adjustedValue(cockpitControlValue(control), direction);
         switch (control) {
             case BRAKE_PRESSURE -> entityData.set(COCKPIT_BRAKE_PRESSURE, value);
@@ -2003,7 +2009,7 @@ public class OpenwheelCarEntity extends Entity {
         }
         VehicleProfile profile = vehicleProfile();
         double speedKmh = gear < 0 ? profile.reverseTopSpeedKmh() : profile.gearTopSpeedKmh(gear);
-        return VehiclePhysics.speedKmhToBlocksPerTick(speedKmh * setup.topSpeedCoefficient());
+        return VehiclePhysics.speedKmhToBlocksPerTick(speedKmh * setup.topSpeedCoefficient() * hardwareFactor(Slot.GEARBOX));
     }
 
     public int getRpm() {
@@ -2027,7 +2033,7 @@ public class OpenwheelCarEntity extends Entity {
             return getRpm();
         }
         return (int) Math.round(getSpeedKmh() / Math.max(1.0,
-            vehicleProfile().gearTopSpeedKmh(gear) * setup.topSpeedCoefficient()) * vehicleProfile().redlineRpm());
+            vehicleProfile().gearTopSpeedKmh(gear) * setup.topSpeedCoefficient() * hardwareFactor(Slot.GEARBOX)) * vehicleProfile().redlineRpm());
     }
 
     public float getSpeedKmh() {
@@ -2294,11 +2300,11 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     public boolean isAbsEnabled() {
-        return entityData.get(ABS_ENABLED);
+        return hasActiveElectronics() && entityData.get(ABS_ENABLED);
     }
 
     public void setAbsEnabled(boolean enabled) {
-        entityData.set(ABS_ENABLED, enabled);
+        entityData.set(ABS_ENABLED, hasActiveElectronics() && enabled);
     }
 
     public void toggleAbs() {
@@ -2306,7 +2312,7 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     public boolean isTractionControlEnabled() {
-        return entityData.get(TRACTION_CONTROL_ENABLED);
+        return hasActiveElectronics() && entityData.get(TRACTION_CONTROL_ENABLED);
     }
 
     public void setTractionControlStrength(double strength) {
@@ -2333,7 +2339,7 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     public void setTractionControlEnabled(boolean enabled) {
-        entityData.set(TRACTION_CONTROL_ENABLED, enabled);
+        entityData.set(TRACTION_CONTROL_ENABLED, hasActiveElectronics() && enabled);
     }
 
     public void toggleTractionControl() {
@@ -2341,11 +2347,11 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     public boolean isDrsActive() {
-        return entityData.get(DRS_ACTIVE);
+        return hasActiveElectronics() && entityData.get(DRS_ACTIVE);
     }
 
     public void setDrsActive(boolean active) {
-        entityData.set(DRS_ACTIVE, active);
+        entityData.set(DRS_ACTIVE, hasActiveElectronics() && active);
     }
 
     public void toggleDrs() {
@@ -2389,7 +2395,7 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     public void setErsMode(int mode) {
-        entityData.set(ERS_MODE, clampErsMode(mode));
+        if (hasActiveElectronics()) entityData.set(ERS_MODE, clampErsMode(mode));
     }
 
     public int getErsBalancedClipStartKmh() {
@@ -3546,9 +3552,24 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     private UUID carRegistryId;
+    private CarHardware hardware = CarHardware.LEGACY;
+
+    public void setHardware(CarHardware hardware) {
+        this.hardware = hardware;
+        entityData.set(HARDWARE_TUNING, hardware.physicsBits());
+    }
+
+    public boolean hasActiveElectronics() {
+        return CarHardware.electronicsActive(entityData.get(HARDWARE_TUNING));
+    }
+
+    private double hardwareFactor(Slot slot) {
+        return CarHardware.physicsFactor(entityData.get(HARDWARE_TUNING), slot);
+    }
 
     public void setCarRegistryId(UUID registryId) {
-        carRegistryId = registryId;
+        CarHardware.Part chassis = hardware.parts().get(Slot.CHASSIS);
+        carRegistryId = chassis == null ? registryId : chassis.id();
     }
 
     protected ItemStack createPickupItem() {
@@ -3557,6 +3578,9 @@ public class OpenwheelCarEntity extends Entity {
         item.set(com.openwheelracing.registry.OWRDataComponents.TYRES_FITTED.get(), hasTyres());
         if (carRegistryId != null) {
             PrototypeCarItem.assignRegistryId(item, carRegistryId);
+        }
+        if (!hardware.parts().isEmpty()) {
+            CarHardware.applyChassis(item, hardware);
         }
         PrototypeCarItem.setLiveryColors(item, getLiveryColors());
         PrototypeCarItem.setLiveryTexture(item, getLiveryTexture());
@@ -3636,7 +3660,8 @@ public class OpenwheelCarEntity extends Entity {
 
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
-        carRegistryId = input.read("CarRegistryId", net.minecraft.core.UUIDUtil.CODEC).orElse(null);
+        setHardware(input.read("CarHardware", CarHardware.CODEC).orElse(CarHardware.LEGACY));
+        setCarRegistryId(input.read("CarRegistryId", net.minecraft.core.UUIDUtil.CODEC).orElse(null));
         // Ownership is deliberately transient. A reloaded suspended car safely lowers itself.
         recoveryLowering = input.getBooleanOr("MarshalRecovery", false);
         entityData.set(RECOVERING, recoveryLowering);
@@ -3794,6 +3819,7 @@ public class OpenwheelCarEntity extends Entity {
 
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
+        if (!hardware.parts().isEmpty()) output.store("CarHardware", CarHardware.CODEC, hardware);
         if (carRegistryId != null) {
             output.store("CarRegistryId", net.minecraft.core.UUIDUtil.CODEC, carRegistryId);
         }
@@ -5153,7 +5179,7 @@ public class OpenwheelCarEntity extends Entity {
         double rearStaticWeight = 1.0 - frontStaticWeight;
         double frontAxleDistance = wheelbase * rearStaticWeight;
         double rearAxleDistance = wheelbase * frontStaticWeight;
-        double yawInertia = profile.yawInertia() * entityData.get(BOP_WEIGHT_MULTIPLIER);
+        double yawInertia = profile.yawInertia() * entityData.get(BOP_WEIGHT_MULTIPLIER) * hardwareFactor(Slot.CHASSIS);
         double wake = eraBalance ? slipstreamStrength() : 0.0;
         slipstreamCoolingMultiplier = SlipstreamPhysics.coolingMultiplier(wake);
         double dragArea = profile.dragArea() * SlipstreamPhysics.dragMultiplier(wake);
@@ -5169,9 +5195,9 @@ public class OpenwheelCarEntity extends Entity {
         boolean activeAbs = (keyboardSteering || safetyCar || eraBalance) && isAbsEnabled();
         boolean safetyCarServiceAbs = safetyCar && activeAbs && brake > 0.0;
         double brakeFrontBias = safetyCar ? profile.brakeFrontBias() : setup.brakeFrontBias();
-        double brakeBiasTrim = entityData.get(COCKPIT_BRAKE_BIAS_TRIM) / 100.0;
-        double brakePressure = entityData.get(COCKPIT_BRAKE_PRESSURE) / 100.0;
-        double steeringRatio = entityData.get(COCKPIT_STEERING_RATIO) / 100.0;
+        double brakeBiasTrim = hasActiveElectronics() ? entityData.get(COCKPIT_BRAKE_BIAS_TRIM) / 100.0 : 0.0;
+        double brakePressure = hasActiveElectronics() ? entityData.get(COCKPIT_BRAKE_PRESSURE) / 100.0 : 1.0;
+        double steeringRatio = hasActiveElectronics() ? entityData.get(COCKPIT_STEERING_RATIO) / 100.0 : 1.0;
         double tyreRelaxationScale = safetyCar ? 0.5 : 1.0;
 
         Vec3 delta = getDeltaMovement();
@@ -5219,6 +5245,15 @@ public class OpenwheelCarEntity extends Entity {
         }
         double gearTopSpeed = gearTopSpeed(gear, setup);
         SurfaceProfile surface = getCurrentSurface();
+        PhysicsTelemetryLogger.SurfaceSample surfaceSample = null;
+        if (recordPhysics) {
+            BlockPos surfacePos = referenceSurfacePos(position());
+            BlockState surfaceState = level().getBlockState(surfacePos);
+            surfaceSample = new PhysicsTelemetryLogger.SurfaceSample(surface.name(),
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(surfaceState.getBlock()).toString(),
+                Block.getId(surfaceState), surfacePos.getX(), surfacePos.getY(), surfacePos.getZ(),
+                level().hasChunkAt(surfacePos));
+        }
         double pitSpeedLimit = surface == SurfaceProfile.PIT_LANE ? VehiclePhysics.PIT_SPEED_LIMIT_BLOCKS_PER_TICK : Double.MAX_VALUE;
 
         Vec3 forward = Vec3.directionFromRotation(0.0f, getYRot());
@@ -5231,7 +5266,7 @@ public class OpenwheelCarEntity extends Entity {
         double steeringDemand = steeringAngleProvided
             ? steering / Math.max(Math.toRadians(0.25), lowSpeedSteerAngle)
             : steering;
-        if (keyboardSteering) {
+        if (keyboardSteering && hasActiveElectronics()) {
             double frontSlip = Math.abs(debugFlSlipAngle) >= Math.abs(debugFrSlipAngle) ? debugFlSlipAngle : debugFrSlipAngle;
             double rearSlip = Math.abs(debugRlSlipAngle) >= Math.abs(debugRrSlipAngle) ? debugRlSlipAngle : debugRrSlipAngle;
             VehiclePhysics.KeyboardStabilityInputs stabilityInputs = VehiclePhysics.keyboardStabilityInputs(
@@ -5360,7 +5395,7 @@ public class OpenwheelCarEntity extends Entity {
             boolean centering = Math.abs(targetSteeringAngle) < Math.abs(steeringAngle) && Math.signum(targetSteeringAngle) != Math.signum(steeringError);
             double steeringRate = centering ? centeringRate : rackRate;
             steeringAngle = VehiclePhysics.advanceSteeringAngle(steeringAngle, targetSteeringAngle,
-                steeringRate * profile.steeringResponseMultiplier(), steeringLock, PHYSICS_DT);
+                steeringRate * profile.steeringResponseMultiplier() * hardwareFactor(Slot.STEERING), steeringLock, PHYSICS_DT);
             if (safetyCar && steerInput == 0.0 && Math.abs(steeringAngle) < SLIP_ANGLE_DEADBAND) {
                 steeringAngle = 0.0;
             }
@@ -6137,7 +6172,7 @@ public class OpenwheelCarEntity extends Entity {
                         velocityLong, velocityLat, yawRate, steeringDemand, Math.toDegrees(steeringAngle), throttle, brake,
                         finalBrakeDirection, finalLongitudinalLoadTransfer, finalFrontYawMoment, finalRearYawMoment,
                         finalDownforce, isAbsEnabled(), isTractionControlEnabled(), absEnvelope, tractionControlEnvelope,
-                        physicsPreset, keyboardSteering, onGround(), pedalThrottle, pedalBrake),
+                        physicsPreset, keyboardSteering, onGround(), pedalThrottle, pedalBrake, surfaceSample),
                     new PhysicsTelemetryLogger.WheelSample(finalFlLoad, finalFlMuLong, finalFlMuLat, finalFlLongLimit, finalFlLatLimit,
                         finalRawFlLongRequest, finalFlLongRequest, relaxedFlLatForce, finalFlLongForce, finalFlLatForce, finalFlDemand,
                         Math.toDegrees(finalFlSlipAngle), wheelAngularSpeedFl, tyreTemperatureFlC, tyreCarcassTemperatureFlC, thermalTelemetrySamples[0]),
@@ -7069,7 +7104,7 @@ public class OpenwheelCarEntity extends Entity {
             || Math.abs(Mth.wrapDegrees(yaw - lastBroadcastYaw)) > 0.05f
             || vel.lengthSqr() > 1e-6;
         long tick = level().getGameTime();
-        if (teleport || moved || tick - lastBroadcastTick >= 10) {
+        if (teleport || moved || tick - lastBroadcastTick >= 8) {
             boolean snap = teleport || lastBroadcastPos != null
                 && pos.distanceToSqr(lastBroadcastPos) > RemoteCarPose.MAX_OFFSET * RemoteCarPose.MAX_OFFSET;
             kinematicBroadcastSequence++;
@@ -7103,7 +7138,7 @@ public class OpenwheelCarEntity extends Entity {
             if (presented) {
                 pose = other.remoteContactPose();
                 otherVelocity = other.isDrivingSuspended() ? Vec3.ZERO : other.getDeltaMovement();
-            } else if (serverTimeAligned) {
+            } else if (serverTimeAligned && other.driverHalfRttMs() > 0) {
                 var aligned = other.serverPoseAt(serverQueryNanos);
                 if (aligned.isPresent()) {
                     var sample = aligned.get();
@@ -7124,7 +7159,6 @@ public class OpenwheelCarEntity extends Entity {
                 ? (other.remoteContactPose.hasActiveKinematics(remotePoseClock.getAsLong()) ? other.lastRemoteEndToEndLatencyMs : 0)
                 : driverHalfRttMs() + other.driverHalfRttMs();
             double effectiveSkin = CarContactForgiveness.effectiveSkin(skin, endToEndLatencyMs);
-            double closingDeadband = CarContactForgiveness.closingDeadband(endToEndLatencyMs);
             for (CarComponentDefinition own : damageableComponentDefinitions()) {
                 double boxSkin = Math.max(0.0, effectiveSkin);
                 AABB ownBox = own.worldBox(this).move(before.subtract(position())).expandTowards(movement).inflate(boxSkin, 0, boxSkin);
@@ -7151,7 +7185,7 @@ public class OpenwheelCarEntity extends Entity {
                     Vec3 lever = new Vec3(moving.centerX() + rx * moving.rightX() + fz * moving.forwardX() - before.x,
                         0, moving.centerZ() + rx * moving.rightZ() + fz * moving.forwardZ() - before.z);
                     double closing = relative.dot(normal);
-                    if (closing <= closingDeadband) continue; // Rolling together, separating, or below netcode graze deadband.
+                    if (closing <= 1e-6) continue; // Rolling together or separating is not an impact.
                     best = new CarContact(other, contact.time(), closing, normal, lever, own.component, part.component, endToEndLatencyMs);
                 }
             }
@@ -7180,10 +7214,7 @@ public class OpenwheelCarEntity extends Entity {
             otherVelocity.x, otherVelocity.z,
             fixed ? 1e12 : other.vehicleProfile().massKg() * other.entityData.get(BOP_WEIGHT_MULTIPLIER),
             contact.normal().x, contact.normal().z, VehiclePhysics.CAR_CONTACT_RESTITUTION);
-        double scale = CarContactForgiveness.impulseScale(contact.closingSpeed(), contact.endToEndLatencyMs());
-        double vx = incoming.x + (response.firstVelocityX() - incoming.x) * scale;
-        double vz = incoming.z + (response.firstVelocityZ() - incoming.z) * scale;
-        return new Vec3(vx, incoming.y, vz);
+        return new Vec3(response.firstVelocityX(), incoming.y, response.firstVelocityZ());
     }
 
     private boolean resolveCarContact(CarContact contact, Vec3 incoming, boolean authoritative) {
@@ -7198,11 +7229,10 @@ public class OpenwheelCarEntity extends Entity {
         double otherMass = fixed ? 1e12 : other.vehicleProfile().massKg() * other.entityData.get(BOP_WEIGHT_MULTIPLIER);
         var response = VehiclePhysics.resolvePlanarCollision(incoming.x, incoming.z, ownMass,
             otherVelocity.x, otherVelocity.z, otherMass, contact.normal().x, contact.normal().z, VehiclePhysics.CAR_CONTACT_RESTITUTION);
-        double scale = CarContactForgiveness.impulseScale(contact.closingSpeed(), contact.endToEndLatencyMs());
-        double ownDeltaX = (response.firstVelocityX() - incoming.x) * scale;
-        double ownDeltaZ = (response.firstVelocityZ() - incoming.z) * scale;
-        double otherDeltaX = (response.secondVelocityX() - otherVelocity.x) * scale;
-        double otherDeltaZ = (response.secondVelocityZ() - otherVelocity.z) * scale;
+        double ownDeltaX = response.firstVelocityX() - incoming.x;
+        double ownDeltaZ = response.firstVelocityZ() - incoming.z;
+        double otherDeltaX = response.secondVelocityX() - otherVelocity.x;
+        double otherDeltaZ = response.secondVelocityZ() - otherVelocity.z;
         double ownDeltaV = Math.hypot(ownDeltaX, ownDeltaZ);
         double otherDeltaV = Math.hypot(otherDeltaX, otherDeltaZ);
         int latencyMs = contact.endToEndLatencyMs();
@@ -7854,7 +7884,7 @@ public class OpenwheelCarEntity extends Entity {
 
     private double combustionPowerWatts(int rpm) {
         VehicleProfile profile = vehicleProfile();
-        return enginePowerWatts(rpm) * Math.max(0.0, profile.peakPowerWatts() - profile.ersPowerShareWatts()) / profile.peakPowerWatts();
+        return enginePowerWatts(rpm) * hardwareFactor(Slot.ENGINE) * Math.max(0.0, profile.peakPowerWatts() - profile.ersPowerShareWatts()) / profile.peakPowerWatts();
     }
 
     private static double engineBrakeForce(VehicleProfile profile, int gear, double estimatedRpm, double speedBlocksPerTick, double speedMetersPerSecond, double pitSpeedLimit, SurfaceProfile surface) {
@@ -7872,6 +7902,11 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     private ErsPowerResult calculateErsPower(double throttle, double brake, boolean liftInputConfirmed, int gear, double speedBlocksPerTick, double velocityLong, double lateralAccelerationG, double dt, SurfaceProfile surface) {
+        if (!hasActiveElectronics()) {
+            entityData.set(ERS_ACTIVITY, ERS_ACTIVITY_NEUTRAL);
+            entityData.set(ERS_POWER_KW, 0.0f);
+            return new ErsPowerResult(0.0);
+        }
         int mode = getErsMode();
         double speedKmh = speedBlocksPerTick * VehiclePhysics.KMH_PER_BLOCK_PER_TICK;
         double capacityJoules = getErsCapacityJoules();

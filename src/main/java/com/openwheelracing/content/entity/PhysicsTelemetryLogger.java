@@ -16,7 +16,8 @@ final class PhysicsTelemetryLogger implements AutoCloseable {
     private static final int CACHE_FLUSH_CHARS = 64 * 1024;
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
     private static final String HEADER = "tick,speed_kmh,velocity_long_mps,velocity_lat_mps,yaw_rate_radps,steer_input,steer_deg,throttle,brake,brake_direction,longitudinal_load_transfer_n,front_yaw_moment_nm,rear_yaw_moment_nm,downforce_n,abs_enabled,tc_enabled,abs_envelope,tc_envelope,preset,keyboard,grounded,pedal_throttle,pedal_brake,"
-        + wheelHeader("fl") + ',' + wheelHeader("fr") + ',' + wheelHeader("rl") + ',' + wheelHeader("rr") + '\n';
+        + wheelHeader("fl") + ',' + wheelHeader("fr") + ',' + wheelHeader("rl") + ',' + wheelHeader("rr")
+        + ",surface_profile,surface_block,surface_state_id,surface_x,surface_y,surface_z,surface_chunk_loaded\n";
 
     private final Path path;
     private final BufferedWriter writer;
@@ -83,6 +84,13 @@ final class PhysicsTelemetryLogger implements AutoCloseable {
         append(cache, fr);
         append(cache, rl);
         append(cache, rr);
+        SurfaceSample surface = car.surface();
+        cache.append(surface.profile()).append(',').append(surface.block()).append(',');
+        append(cache, surface.stateId());
+        append(cache, surface.x());
+        append(cache, surface.y());
+        append(cache, surface.z());
+        append(cache, surface.chunkLoaded());
         cache.setCharAt(cache.length() - 1, '\n');
         samples++;
         if (cache.length() >= CACHE_FLUSH_CHARS) {
@@ -170,13 +178,17 @@ final class PhysicsTelemetryLogger implements AutoCloseable {
         target.append(value ? '1' : '0').append(',');
     }
 
+    record SurfaceSample(String profile, String block, int stateId, int x, int y, int z, boolean chunkLoaded) {
+    }
+
     record CarSample(long tick, double speedKmh, double velocityLong, double velocityLat,
                      double yawRate, double steeringInput, double steerDegrees, double throttle, double brake,
                      double brakeDirection, double longitudinalLoadTransfer,
                      double frontYawMoment, double rearYawMoment, double downforce,
                      boolean absEnabled, boolean tcEnabled,
                      double absEnvelope, double tcEnvelope, VehiclePhysicsPreset preset,
-                     boolean keyboard, boolean grounded, double pedalThrottle, double pedalBrake) {
+                     boolean keyboard, boolean grounded, double pedalThrottle, double pedalBrake,
+                     SurfaceSample surface) {
     }
 
     record WheelSample(double load, double muLong, double muLat, double longLimit, double latLimit,

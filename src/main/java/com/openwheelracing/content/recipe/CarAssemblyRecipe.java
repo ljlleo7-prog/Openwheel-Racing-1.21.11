@@ -21,9 +21,11 @@ public record CarAssemblyRecipe(
     Ingredient chassis,
     Ingredient engine,
     Ingredient tires,
-    Ingredient aeroKit,
+    Ingredient electronics,
     Ingredient gearbox,
     Ingredient steeringControls,
+    Ingredient frontWing,
+    Ingredient rearWing,
     ItemStack result,
     int assemblyTime
 ) implements Recipe<CarAssemblyRecipe.Input> {
@@ -32,9 +34,11 @@ public record CarAssemblyRecipe(
         return chassis.test(input.getItem(0))
             && engine.test(input.getItem(1))
             && tires.test(input.getItem(2))
-            && aeroKit.test(input.getItem(3))
+            && electronics.test(input.getItem(3))
             && gearbox.test(input.getItem(4))
-            && steeringControls.test(input.getItem(5));
+            && steeringControls.test(input.getItem(5))
+            && frontWing.test(input.getItem(6))
+            && rearWing.test(input.getItem(7));
     }
 
     @Override
@@ -62,23 +66,25 @@ public record CarAssemblyRecipe(
         return RecipeBookCategories.CRAFTING_MISC;
     }
 
-    public record Input(ItemStack chassis, ItemStack engine, ItemStack tires, ItemStack aeroKit, ItemStack gearbox, ItemStack steeringControls) implements RecipeInput {
+    public record Input(ItemStack chassis, ItemStack engine, ItemStack tires, ItemStack electronics, ItemStack gearbox, ItemStack steeringControls, ItemStack frontWing, ItemStack rearWing) implements RecipeInput {
         @Override
         public ItemStack getItem(int index) {
             return switch (index) {
                 case 0 -> chassis;
                 case 1 -> engine;
                 case 2 -> tires;
-                case 3 -> aeroKit;
+                case 3 -> electronics;
                 case 4 -> gearbox;
                 case 5 -> steeringControls;
+                case 6 -> frontWing;
+                case 7 -> rearWing;
                 default -> ItemStack.EMPTY;
             };
         }
 
         @Override
         public int size() {
-            return 6;
+            return 8;
         }
     }
 
@@ -87,9 +93,11 @@ public record CarAssemblyRecipe(
             Ingredient.CODEC.fieldOf("chassis").forGetter(CarAssemblyRecipe::chassis),
             Ingredient.CODEC.fieldOf("engine").forGetter(CarAssemblyRecipe::engine),
             Ingredient.CODEC.fieldOf("tires").forGetter(CarAssemblyRecipe::tires),
-            Ingredient.CODEC.fieldOf("aero_kit").forGetter(CarAssemblyRecipe::aeroKit),
+            Ingredient.CODEC.fieldOf("electronics").forGetter(CarAssemblyRecipe::electronics),
             Ingredient.CODEC.fieldOf("gearbox").forGetter(CarAssemblyRecipe::gearbox),
             Ingredient.CODEC.fieldOf("steering_controls").forGetter(CarAssemblyRecipe::steeringControls),
+            Ingredient.CODEC.fieldOf("front_wing").forGetter(CarAssemblyRecipe::frontWing),
+            Ingredient.CODEC.fieldOf("rear_wing").forGetter(CarAssemblyRecipe::rearWing),
             ItemStack.CODEC.fieldOf("result").forGetter(CarAssemblyRecipe::result),
             com.mojang.serialization.Codec.INT.optionalFieldOf("assembly_time", 100).forGetter(CarAssemblyRecipe::assemblyTime)
         ).apply(instance, CarAssemblyRecipe::new));
@@ -99,13 +107,17 @@ public record CarAssemblyRecipe(
                 Ingredient.CONTENTS_STREAM_CODEC.encode(buffer, recipe.chassis);
                 Ingredient.CONTENTS_STREAM_CODEC.encode(buffer, recipe.engine);
                 Ingredient.CONTENTS_STREAM_CODEC.encode(buffer, recipe.tires);
-                Ingredient.CONTENTS_STREAM_CODEC.encode(buffer, recipe.aeroKit);
+                Ingredient.CONTENTS_STREAM_CODEC.encode(buffer, recipe.electronics);
                 Ingredient.CONTENTS_STREAM_CODEC.encode(buffer, recipe.gearbox);
                 Ingredient.CONTENTS_STREAM_CODEC.encode(buffer, recipe.steeringControls);
+                Ingredient.CONTENTS_STREAM_CODEC.encode(buffer, recipe.frontWing);
+                Ingredient.CONTENTS_STREAM_CODEC.encode(buffer, recipe.rearWing);
                 ItemStack.STREAM_CODEC.encode(buffer, recipe.result);
                 buffer.writeInt(recipe.assemblyTime);
             },
             buffer -> new CarAssemblyRecipe(
+                Ingredient.CONTENTS_STREAM_CODEC.decode(buffer),
+                Ingredient.CONTENTS_STREAM_CODEC.decode(buffer),
                 Ingredient.CONTENTS_STREAM_CODEC.decode(buffer),
                 Ingredient.CONTENTS_STREAM_CODEC.decode(buffer),
                 Ingredient.CONTENTS_STREAM_CODEC.decode(buffer),

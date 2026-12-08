@@ -21,18 +21,16 @@ class CarPoseHistoryTest {
     }
 
     @Test
-    void extrapolatesForwardWithinBoundAndClampsStaleQueries() {
+    void futureQueriesClampToLatestRecordedPoseWithoutInventingServerCollisions() {
         var history = new CarPoseHistory();
         history.record(1_000_000_000L, 0.0, 64.0, 0.0, 0.0, -0.4, 2.0, 0.0f, 0.0f);
 
-        // 25ms forward at 2 blocks/tick (40 blocks/s) = +1.0 block along +Z, y stays at 64.0.
         var near = history.sampleAt(1_025_000_000L).orElseThrow();
-        assertEquals(1.0, near.z(), 1e-6);
+        assertEquals(0.0, near.z(), 1e-6);
         assertEquals(64.0, near.y(), 1e-6);
 
-        // 10 seconds forward must clamp to MAX_EXTRAPOLATION_SECONDS (0.04s -> 1.6 blocks).
         var far = history.sampleAt(11_000_000_000L).orElseThrow();
-        assertEquals(40.0 * CarPoseHistory.MAX_EXTRAPOLATION_SECONDS, far.z(), 1e-6);
+        assertEquals(0.0, far.z(), 1e-6);
         assertEquals(64.0, far.y(), 1e-6);
     }
 

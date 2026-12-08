@@ -1,4 +1,6 @@
 {
+  "tooltip.openwheelracing.team_vault.model": "型号 %s",
+  "message.openwheelracing.cockpit.electronics_inactive": "需要启用赛车电子设备",
   "screen.openwheelracing.team_vault.choose_car": "选择赛车",
   "screen.openwheelracing.team_vault.no_cars": "暂无可领取的赛车",
   "screen.openwheelracing.team_vault.back_to_stock": "返回库存",
@@ -13,7 +15,7 @@
   "screen.openwheelracing.team_vault.transfer_unsupported": "请手持支持的赛车或部件进行存入。",
   "screen.openwheelracing.team_vault.transfer_save_failed": "无法保存物品栏。请刷新以恢复待处理的转移。",
   "hud.openwheelracing.overtake_active": "超车模式已激活",
-  "tooltip.openwheelracing.team_vault.registry_id": "赛车 ID %s",
+  "tooltip.openwheelracing.team_vault.registry_id": "底盘 ID %s",
   "screen.openwheelracing.team_vault.refresh": "刷新",
   "screen.openwheelracing.team_vault.connected": "共享车队库存",
   "screen.openwheelracing.team_vault.loading": "正在读取库存…",

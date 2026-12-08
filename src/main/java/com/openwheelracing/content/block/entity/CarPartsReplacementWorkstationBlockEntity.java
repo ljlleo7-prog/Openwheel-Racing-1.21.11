@@ -2,6 +2,10 @@ package com.openwheelracing.content.block.entity;
 
 import com.openwheelracing.content.block.CarPartsReplacementWorkstationBlock;
 import com.openwheelracing.content.car.CarComponentDamage;
+import com.openwheelracing.content.car.CarHardware;
+import com.openwheelracing.content.car.CarHardware.Part;
+import com.openwheelracing.content.car.CarHardware.Slot;
+import com.openwheelracing.registry.OWRDataComponents;
 import com.openwheelracing.content.item.PrototypeCarItem;
 import com.openwheelracing.content.item.TyreItem;
 import com.openwheelracing.content.menu.CarPartsReplacementMenu;
@@ -120,12 +124,31 @@ public class CarPartsReplacementWorkstationBlockEntity extends BlockEntity imple
         ReplacementKind kind = replacementKind(newPart);
         CarComponentDamage damage = PrototypeCarItem.getComponentDamage(car);
         ItemStack removed = removedPart(car, kind);
+        Slot hardwareSlot = switch (kind) {
+            case CHASSIS -> Slot.CHASSIS;
+            case ENGINE -> Slot.ENGINE;
+            case GEARBOX -> Slot.GEARBOX;
+            case STEERING_CONTROLS -> Slot.STEERING;
+            case ELECTRONICS -> Slot.ELECTRONICS;
+            case FRONT_WING -> Slot.FRONT_WING;
+            case REAR_WING -> Slot.REAR_WING;
+            case TIRES, NONE -> null;
+        };
+        if (hardwareSlot != null) {
+            CarHardware hardware = car.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY);
+            Part old = hardware.parts().get(hardwareSlot);
+            if (old != null) old.writeTo(removed, hardwareSlot);
+            else if (hardwareSlot == Slot.CHASSIS && car.has(OWRDataComponents.CAR_REGISTRY_ID.get()))
+                PrototypeCarItem.assignRegistryId(removed, car.get(OWRDataComponents.CAR_REGISTRY_ID.get()));
+            Part replacement = Part.from(newPart, hardwareSlot);
+            CarHardware.applyChassis(car, hardware.with(hardwareSlot, replacement));
+        }
         PrototypeCarItem.setComponentDamage(car, replacedDamage(damage, kind));
         if (kind == ReplacementKind.TIRES) {
             int compound = TyreItem.getCompound(newPart);
             int remaining = TyreItem.getRemainingPercent(newPart);
             car.set(com.openwheelracing.registry.OWRDataComponents.CAR_SETUP.get(),
-                new com.openwheelracing.content.car.PrototypeCarSetup(PrototypeCarItem.getSetup(car).power(), compound, PrototypeCarItem.getSetup(car).aero(), PrototypeCarItem.getSetup(car).gearing()));
+                PrototypeCarItem.getSetup(car).withTyreCompound(compound));
             car.set(com.openwheelracing.registry.OWRDataComponents.TYRE_WEAR.get(), 100 - remaining);
             car.set(com.openwheelracing.registry.OWRDataComponents.TYRE_TYPE.get(), TyreItem.getType(newPart).id());
         }
@@ -145,6 +168,7 @@ public class CarPartsReplacementWorkstationBlockEntity extends BlockEntity imple
             case TIRES -> TyreItem.create(PrototypeCarItem.getSetup(car).grip(), PrototypeCarItem.getTyreType(car), 1, Math.max(0, 100 - PrototypeCarItem.getTyreWear(car)));
             case GEARBOX -> new ItemStack(OWRItems.GEARBOX.get());
             case STEERING_CONTROLS -> new ItemStack(OWRItems.STEERING_CONTROLS.get());
+            case ELECTRONICS -> new ItemStack(OWRItems.RACING_ELECTRONICS.get());
             case NONE -> ItemStack.EMPTY;
         };
     }
@@ -170,6 +194,7 @@ public class CarPartsReplacementWorkstationBlockEntity extends BlockEntity imple
         if (stack.is(OWRItems.TIRES.get())) return ReplacementKind.TIRES;
         if (stack.is(OWRItems.GEARBOX.get())) return ReplacementKind.GEARBOX;
         if (stack.is(OWRItems.STEERING_CONTROLS.get())) return ReplacementKind.STEERING_CONTROLS;
+        if (stack.is(OWRItems.RACING_ELECTRONICS.get())) return ReplacementKind.ELECTRONICS;
         return ReplacementKind.NONE;
     }
 
@@ -267,6 +292,6 @@ public class CarPartsReplacementWorkstationBlockEntity extends BlockEntity imple
     }
 
     private enum ReplacementKind {
-        NONE, CHASSIS, ENGINE, FRONT_WING, REAR_WING, TIRES, GEARBOX, STEERING_CONTROLS
+        NONE, CHASSIS, ENGINE, FRONT_WING, REAR_WING, TIRES, GEARBOX, STEERING_CONTROLS, ELECTRONICS
     }
 }

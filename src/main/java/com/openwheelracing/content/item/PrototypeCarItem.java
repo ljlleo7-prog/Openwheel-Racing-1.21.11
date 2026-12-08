@@ -1,6 +1,7 @@
 package com.openwheelracing.content.item;
 
 import com.openwheelracing.content.car.CarComponentDamage;
+import com.openwheelracing.content.car.CarHardware;
 import com.openwheelracing.content.car.CarLivery;
 import com.openwheelracing.content.car.CarLiveryColors;
 import com.openwheelracing.content.car.CarLiveryTexture;
@@ -156,6 +157,7 @@ public class PrototypeCarItem extends Item {
             OpenwheelCarEntity car = new OpenwheelCarEntity(OWREntities.PROTOTYPE_CAR.get(), level);
             car.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
             car.setYRot(player.getYRot());
+            car.setHardware(stack.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY));
             car.setCarRegistryId(stack.get(OWRDataComponents.CAR_REGISTRY_ID.get()));
             car.setSetup(getSetup(stack));
             car.applyTyres(getSetup(stack).grip(), getTyreType(stack));
@@ -184,6 +186,10 @@ public class PrototypeCarItem extends Item {
         if (registryId != null) {
             tooltip.accept(Component.translatable("tooltip.openwheelracing.team_vault.registry_id", registryId.toString())
                 .withStyle(ChatFormatting.GRAY));
+        }
+        String model = stack.get(OWRDataComponents.PART_MODEL.get());
+        if (model != null) {
+            tooltip.accept(Component.translatable("tooltip.openwheelracing.team_vault.model", model).withStyle(ChatFormatting.GRAY));
         }
         tooltip.accept(Component.translatable("tooltip.openwheelracing.prototype_car.single_seat").withStyle(ChatFormatting.GRAY));
         tooltip.accept(Component.translatable("tooltip.openwheelracing.prototype_car.power", setup.power()).withStyle(ChatFormatting.RED));

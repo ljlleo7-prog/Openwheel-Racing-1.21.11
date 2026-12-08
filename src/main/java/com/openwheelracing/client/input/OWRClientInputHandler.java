@@ -151,7 +151,7 @@ public final class OWRClientInputHandler {
         shiftUpWasDown = shiftUpDown;
         shiftDownWasDown = shiftDownDown;
         if (!shiftUpDown && !shiftDownDown) {
-            handleAutoShift(settings, car, throttle, brake);
+            if (car.hasActiveElectronics()) handleAutoShift(settings, car, throttle, brake);
         } else {
             autoShiftCooldownTicks = AutoShiftPolicy.COOLDOWN_TICKS;
         }
@@ -229,7 +229,7 @@ public final class OWRClientInputHandler {
     public static boolean toggleDrs() {
         Minecraft mc = Minecraft.getInstance();
         OpenwheelCarEntity car = onboardCar();
-        if (car == null || mc.player == null) {
+        if (car == null || !car.hasActiveElectronics() || mc.player == null) {
             return false;
         }
         car.toggleDrs();
@@ -241,7 +241,7 @@ public final class OWRClientInputHandler {
     public static boolean cycleErsMode(int direction) {
         Minecraft mc = Minecraft.getInstance();
         OpenwheelCarEntity car = onboardCar();
-        if (car == null || mc.player == null || direction == 0) {
+        if (car == null || !car.hasActiveElectronics() || mc.player == null || direction == 0) {
             return false;
         }
         car.cycleErsModeLocal(direction);
@@ -253,7 +253,7 @@ public final class OWRClientInputHandler {
     public static boolean setErsMode(int mode) {
         Minecraft mc = Minecraft.getInstance();
         OpenwheelCarEntity car = onboardCar();
-        if (car == null || mc.player == null) {
+        if (car == null || !car.hasActiveElectronics() || mc.player == null) {
             return false;
         }
         int clampedMode = Math.max(OpenwheelCarEntity.ERS_MODE_HARVEST, Math.min(OpenwheelCarEntity.ERS_MODE_ATTACK, mode));
@@ -268,6 +268,11 @@ public final class OWRClientInputHandler {
         OpenwheelCarEntity car = onboardCar();
         if (slot < 0 || slot >= 9 || car == null) {
             return false;
+        }
+        if (!car.hasActiveElectronics()) {
+            Minecraft.getInstance().player.displayClientMessage(
+                net.minecraft.network.chat.Component.translatable("message.openwheelracing.cockpit.electronics_inactive"), true);
+            return true;
         }
         if (slot < 3) {
             setErsMode(slot);

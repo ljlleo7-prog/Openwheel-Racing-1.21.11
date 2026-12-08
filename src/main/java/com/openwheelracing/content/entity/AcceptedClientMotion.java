@@ -113,7 +113,7 @@ final class AcceptedClientMotion {
 
     private void synchronize() {
         long now = nanos.getAsLong();
-        if (lastSyncEpoch == epoch && now - lastSyncAt < 1_500_000_000L) return;
+        if (lastSyncEpoch == epoch && now - lastSyncAt < 500_000_000L) return;
         lastSyncEpoch = epoch; lastSyncAt = now;
         if (car.getControllingPassenger() instanceof ServerPlayer player) {
             VehicleRollbackNetwork.send(player, new VehicleRollbackNetwork.Update(car.getId(), epoch, epoch,

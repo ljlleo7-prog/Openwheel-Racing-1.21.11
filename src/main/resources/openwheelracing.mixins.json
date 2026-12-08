@@ -4,6 +4,8 @@
   "mixins": ["LevelWeatherMixin", "ServerWeatherMixin", "ServerVehicleMovementMixin"],
   "client": [
     "client.CameraMixin",
+    "client.ClientTrackLightChunkMixin",
+    "client.ClientTrackLightUpdateMixin",
     "client.RiderCorrectionRenderMixin",
     "client.VehiclePacketDelayMixin",
     "client.VehicleCorrectionEpochMixin",

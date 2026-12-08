@@ -2,6 +2,7 @@ package com.openwheelracing.registry;
 
 import com.openwheelracing.OpenwheelRacing;
 import com.openwheelracing.content.car.CarComponentDamage;
+import com.openwheelracing.content.car.CarHardware;
 import com.openwheelracing.content.car.CarLiveryColors;
 import com.openwheelracing.content.car.CarLiveryTexture;
 import com.openwheelracing.content.car.PrototypeCarSetup;
@@ -22,6 +23,18 @@ public final class OWRDataComponents {
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> PART_REGISTRY_ID = DATA_COMPONENTS.register("part_registry_id",
         () -> DataComponentType.<UUID>builder().persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC).build());
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CarHardware>> CAR_HARDWARE = DATA_COMPONENTS.register("car_hardware",
+        () -> DataComponentType.<CarHardware>builder().persistent(CarHardware.CODEC)
+            .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.fromCodec(CarHardware.CODEC)).build());
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> PART_MODEL = DATA_COMPONENTS.register("part_model",
+        () -> DataComponentType.<String>builder().persistent(Codec.sizeLimitedString(80))
+            .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.stringUtf8(80)).build());
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> PART_RATING = DATA_COMPONENTS.register("part_rating",
+        () -> DataComponentType.<Integer>builder().persistent(Codec.intRange(0, 125))
+            .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT).build());
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<PrototypeCarSetup>> CAR_SETUP = DATA_COMPONENTS.register("car_setup",
         () -> DataComponentType.<PrototypeCarSetup>builder()

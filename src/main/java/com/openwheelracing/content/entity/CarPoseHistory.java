@@ -8,7 +8,7 @@ import java.util.Optional;
  */
 public final class CarPoseHistory {
     public static final int CAPACITY = 16;
-    public static final double MAX_EXTRAPOLATION_SECONDS = 0.04;
+    public static final double MAX_EXTRAPOLATION_SECONDS = 0.0;
     public static final long MAX_ONE_WAY_LATENCY_NANOS = 125_000_000L;
 
     public record Sample(long timestampNanos, double x, double y, double z,

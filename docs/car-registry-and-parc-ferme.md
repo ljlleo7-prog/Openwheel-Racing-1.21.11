@@ -19,6 +19,14 @@ The shared stock service is authoritative for serialized custody and stock eligi
 
 Enroll legacy cars once on a server-side transition. Preserve setup and damage, assign baseline revisions to identifiable hardware, and record unknown prior provenance. Legacy enrollment creates a registry record. Race issuance still requires the team assembly station to verify the car and its fitted hardware.
 
+### Chassis identity and fitted hardware
+
+The chassis is the registerable car identity. A loose chassis and the driveable assembly built around it are two forms of the same stock record. Fitting a replacement chassis changes the assembly's identity to the incoming chassis ID. The removed chassis retains its original ID. A legacy car's existing ID is treated as its chassis ID.
+
+Construction requires separate front and rear wings and racing electronics. Earlier aero kits remain readable in old saves, with no production recipe or assembly role. The assembly records fitted chassis, engine, gearbox, steering, electronics, and both wing IDs. Electronics at rating zero disable onboard 1–9 adjustments, ERS, ABS, traction control, and DRS. Older cars use baseline functioning electronics. Manual shifting, steering, and braking continue to work.
+
+Engine rating scales combustion output. Gearbox rating changes effective transmission ratios. Steering rating changes rack response and centering rates, and chassis rating scales yaw inertia. Stock hardware uses a neutral rating of 100. Per-part ratings are stored for future production and R&D to supply. Existing wing angle and damage behavior continues to apply to each end independently.
+
 ## Race car issuance and team manufacturing
 
 The team-bound assembly station is the in-game issuance point for race cars. The station checks the team's manufacturing permissions, confirms that each fitted part came through an accepted production or supply route, and creates the issuance record when it releases the assembled car. The record binds the Car ID, team, Car 1 or Car 2 assignment, and initial fitted Part IDs. Issuance establishes the car's provenance. Officials still control inspection, rule checks, and session admission.
@@ -54,9 +62,24 @@ A team manager can assign a replacement chassis to either slot with an audited r
 
 ### Connecting the in-game vault
 
-Set the same OWR_VAULT_TOKEN on the Minecraft server and monitor website processes. Use a privately generated token of 32–128 URL-safe characters. Set OWR_VAULT_ORIGIN on Minecraft to the HTTPS monitor origin, or an HTTP numeric loopback origin for a same-host installation. In the monitor's operator manager, use **In-game vault access** to assign each player to a team. The block obtains the signed-in player's team totals from the website on open and on refresh. Hold a supported car or part while opening the vault, then select **Deposit held item**. To check out a car, select **Choose car** and pick its registry reference. You can return it and choose a different car at any time. Operators' website receipts remain metadata until a physical item is deposited against that record.
+Set the same OWR_VAULT_TOKEN on the Minecraft server and monitor website processes. Use a privately generated token of 32–128 URL-safe characters. Set OWR_VAULT_ORIGIN on Minecraft to the HTTPS monitor origin, or an HTTP numeric loopback origin for a same-host installation. In **Stocks & Parts**, use **In-game vault access** to assign each player to a team. The block obtains the signed-in player's team totals from the website on open and on refresh. Hold a supported car or part while opening the vault, then select **Deposit held item**. To check out a car, select **Choose car** and pick its registry reference. You can return it and choose a different car at any time. Operators' website receipts remain metadata until a physical item is deposited against that record.
 
 The block stores no stock. The monitor holds the stored item data and the latest transfer receipt for each player. Minecraft saves a pending operation with the player's inventory before contacting the website. If a transfer is interrupted, free an inventory slot if needed and reopen the vault or press **Refresh**. The server retries the same operation. Website holds and team access govern vault availability. Race-car assignment, component quotas, and parc fermé do not restrict physical vault transfers at this stage.
+
+### Website board and delegated authority
+
+A level-4 Minecraft operator initializes the website board. Thereafter the board roster governs website management independently of Minecraft operator status. A board has one to five directors drawn from its members. Directors maintain the roster and designate team stock operators. The monitor displays approval requests in the Board tab and alerts directors with a pending count.
+
+| Authority | Operations |
+| --- | --- |
+| Board member | Configure tracks, GP publication and GP weeks, set stock quotas and grants, manage stock holds and retirement, manage media, and edit championship drafts. GP deletion becomes a request. |
+| Board director | Exercise member actions, change the board and team operator roster, manage account access and driver merges, assign in-game team access, publish championship results and calendars, and delete GP publications or approve or reject requests. |
+| Level-4 board director | Verify, replace or revoke the Traction management account. |
+| Team stock operator | Register a car, chassis or component for the assigned team and name its model or design revision. The model accompanies the item on checkout and is recorded in its fitted hardware. |
+| Verified Traction account | Edit track tyre performance and GP week tyre stock. |
+| Vault member | Check out team stock and return existing items. New physical registration is reserved for board members and the team's stock operators. |
+
+Board operators can copy the quotas of another team into a draft or use the component-by-component plus and minus controls. Confirm once to save the entire draft, and use the stock rule history to undo it. A receipt records a model even while Minecraft is offline. Physical stock becomes available for checkout after a deposit.
 
 ### Stock quotas and GP allocations
 

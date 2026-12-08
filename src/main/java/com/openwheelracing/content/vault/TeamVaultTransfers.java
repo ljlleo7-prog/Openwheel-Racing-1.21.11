@@ -2,6 +2,7 @@ package com.openwheelracing.content.vault;
 
 import com.google.gson.JsonObject;
 import com.openwheelracing.OpenwheelRacing;
+import com.openwheelracing.content.car.CarHardware;
 import com.openwheelracing.content.item.PrototypeCarItem;
 import com.openwheelracing.registry.OWRDataComponents;
 import java.io.ByteArrayInputStream;
@@ -62,8 +63,9 @@ public final class TeamVaultTransfers {
         ItemStack staged = original.copyWithCount(1);
         UUID id = identity(staged, family);
         if (id == null) id = UUID.randomUUID();
-        if (family.equals("car")) {
+        if (family.equals("car") || family.equals("chassis")) {
             PrototypeCarItem.assignRegistryId(staged, id);
+            staged.remove(OWRDataComponents.PART_REGISTRY_ID.get());
         } else {
             staged.set(OWRDataComponents.PART_REGISTRY_ID.get(), id);
             staged.set(DataComponents.MAX_STACK_SIZE, 1);
@@ -71,6 +73,7 @@ public final class TeamVaultTransfers {
 
         CompoundTag operation = operation("deposit", family);
         operation.putString("id", id.toString());
+        operation.putString("model", staged.getOrDefault(OWRDataComponents.PART_MODEL.get(), "stock"));
         try {
             operation.putString("item", encode(player, staged));
         } catch (IOException | RuntimeException ex) {
@@ -154,6 +157,17 @@ public final class TeamVaultTransfers {
                     return Result.PENDING;
                 if (!family.equals(family(delivered)) || !UUID.fromString(reply.get("id").getAsString()).equals(identity(delivered, family)))
                     return Result.PENDING;
+                if (reply.has("model")) {
+                    String model = reply.get("model").getAsString();
+                    if (!model.isBlank() && model.length() <= 80) {
+                        delivered.set(OWRDataComponents.PART_MODEL.get(), model);
+                        if (family.equals("car")) {
+                            CarHardware hardware = delivered.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY);
+                            var chassis = CarHardware.Part.from(delivered, CarHardware.Slot.CHASSIS);
+                            CarHardware.applyChassis(delivered, hardware.with(CarHardware.Slot.CHASSIS, chassis));
+                        }
+                    }
+                }
             } else return Result.PENDING;
         } catch (IOException | RuntimeException ex) {
             return Result.PENDING;
@@ -203,7 +217,8 @@ public final class TeamVaultTransfers {
     }
 
     private static UUID identity(ItemStack stack, String family) {
-        return stack.get(family.equals("car") ? OWRDataComponents.CAR_REGISTRY_ID.get() : OWRDataComponents.PART_REGISTRY_ID.get());
+        return family.equals("car") || family.equals("chassis")
+            ? CarHardware.chassisId(stack) : stack.get(OWRDataComponents.PART_REGISTRY_ID.get());
     }
 
     private static String encode(ServerPlayer player, ItemStack stack) throws IOException {

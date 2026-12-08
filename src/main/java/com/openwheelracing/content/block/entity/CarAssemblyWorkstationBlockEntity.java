@@ -10,6 +10,9 @@ import com.openwheelracing.registry.OWRBlockEntities;
 import com.openwheelracing.content.car.CarComponentDamage;
 import com.openwheelracing.content.car.CarLivery;
 import com.openwheelracing.content.car.CarLiveryColors;
+import com.openwheelracing.content.car.CarHardware;
+import com.openwheelracing.content.car.CarHardware.Part;
+import com.openwheelracing.content.car.CarHardware.Slot;
 import com.openwheelracing.content.car.CarLiveryTexture;
 import com.openwheelracing.content.car.PrototypeCarSetup;
 import com.openwheelracing.registry.OWRItems;
@@ -37,11 +40,13 @@ public class CarAssemblyWorkstationBlockEntity extends BlockEntity implements Co
     public static final int SLOT_CHASSIS = 0;
     public static final int SLOT_ENGINE = 1;
     public static final int SLOT_TIRES = 2;
-    public static final int SLOT_AERO_KIT = 3;
+    public static final int SLOT_ELECTRONICS = 3;
     public static final int SLOT_GEARBOX = 4;
     public static final int SLOT_STEERING_CONTROLS = 5;
     public static final int SLOT_OUTPUT = 6;
-    public static final int SLOT_COUNT = 7;
+    public static final int SLOT_FRONT_WING = 7;
+    public static final int SLOT_REAR_WING = 8;
+    public static final int SLOT_COUNT = 9;
     private static final int MAX_PROGRESS = 100;
     private static final int OPERATION_NONE = 0;
     private static final int OPERATION_SETUP = 1;
@@ -232,13 +237,19 @@ public class CarAssemblyWorkstationBlockEntity extends BlockEntity implements Co
 
     private void assembleCar(CarAssemblyRecipe recipe) {
         ItemStack tyreStack = getItem(SLOT_TIRES).copy();
-        for (int slot = SLOT_CHASSIS; slot <= SLOT_STEERING_CONTROLS; slot++) {
-            removeItem(slot, 1);
-        }
 
         ItemStack result = recipe.result().copy();
         if (result.is(OWRItems.PROTOTYPE_CAR_SPAWN.get())) {
-            PrototypeCarItem.assignRegistryId(result, java.util.UUID.randomUUID());
+            CarHardware hardware = new CarHardware(java.util.Map.of(
+                Slot.CHASSIS, Part.from(getItem(SLOT_CHASSIS), Slot.CHASSIS),
+                Slot.ENGINE, Part.from(getItem(SLOT_ENGINE), Slot.ENGINE),
+                Slot.GEARBOX, Part.from(getItem(SLOT_GEARBOX), Slot.GEARBOX),
+                Slot.STEERING, Part.from(getItem(SLOT_STEERING_CONTROLS), Slot.STEERING),
+                Slot.ELECTRONICS, Part.from(getItem(SLOT_ELECTRONICS), Slot.ELECTRONICS),
+                Slot.FRONT_WING, Part.from(getItem(SLOT_FRONT_WING), Slot.FRONT_WING),
+                Slot.REAR_WING, Part.from(getItem(SLOT_REAR_WING), Slot.REAR_WING)
+            ));
+            CarHardware.applyChassis(result, hardware);
             PrototypeCarSetup setup = result.getOrDefault(OWRDataComponents.CAR_SETUP.get(), PrototypeCarSetup.DEFAULT);
             int compound = TyreItem.getCompound(tyreStack);
             int remainingPercent = TyreItem.getRemainingPercent(tyreStack);
@@ -253,6 +264,10 @@ public class CarAssemblyWorkstationBlockEntity extends BlockEntity implements Co
             }
             result.set(OWRDataComponents.CAR_LIVERY_COLORS.get(), colors);
             PrototypeCarItem.applyLiveryItemDisplay(result, colors);
+        }
+
+        for (int slot = SLOT_CHASSIS; slot < SLOT_COUNT; slot++) {
+            if (slot != SLOT_OUTPUT) removeItem(slot, 1);
         }
 
         ItemStack output = getItem(SLOT_OUTPUT);
@@ -338,9 +353,11 @@ public class CarAssemblyWorkstationBlockEntity extends BlockEntity implements Co
             getItem(SLOT_CHASSIS),
             getItem(SLOT_ENGINE),
             getItem(SLOT_TIRES),
-            getItem(SLOT_AERO_KIT),
+            getItem(SLOT_ELECTRONICS),
             getItem(SLOT_GEARBOX),
-            getItem(SLOT_STEERING_CONTROLS)
+            getItem(SLOT_STEERING_CONTROLS),
+            getItem(SLOT_FRONT_WING),
+            getItem(SLOT_REAR_WING)
         );
         return level.getServer() == null ? null : level.getServer().getRecipeManager().getRecipeFor(OWRRecipes.CAR_ASSEMBLY_TYPE.get(), input, level).map(holder -> holder.value()).orElse(null);
     }
@@ -350,9 +367,11 @@ public class CarAssemblyWorkstationBlockEntity extends BlockEntity implements Co
             case SLOT_CHASSIS -> OWRItems.CHASSIS.get();
             case SLOT_ENGINE -> OWRItems.ENGINE.get();
             case SLOT_TIRES -> OWRItems.TIRES.get();
-            case SLOT_AERO_KIT -> OWRItems.AERO_KIT.get();
+            case SLOT_ELECTRONICS -> OWRItems.RACING_ELECTRONICS.get();
             case SLOT_GEARBOX -> OWRItems.GEARBOX.get();
             case SLOT_STEERING_CONTROLS -> OWRItems.STEERING_CONTROLS.get();
+            case SLOT_FRONT_WING -> OWRItems.FRONT_WING.get();
+            case SLOT_REAR_WING -> OWRItems.REAR_WING.get();
             default -> OWRItems.PROTOTYPE_CAR_SPAWN.get();
         };
     }

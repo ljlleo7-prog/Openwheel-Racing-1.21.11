@@ -1,4 +1,6 @@
 {
+  "tooltip.openwheelracing.team_vault.model": "Model %s",
+  "message.openwheelracing.cockpit.electronics_inactive": "Active racing electronics required",
   "screen.openwheelracing.team_vault.choose_car": "Choose car",
   "screen.openwheelracing.team_vault.no_cars": "No cars available",
   "screen.openwheelracing.team_vault.back_to_stock": "Back to stock",
@@ -13,7 +15,7 @@
   "screen.openwheelracing.team_vault.transfer_unsupported": "Hold a supported car or component to deposit it.",
   "screen.openwheelracing.team_vault.transfer_save_failed": "Could not save your inventory. Use Refresh to recover any pending transfer.",
   "hud.openwheelracing.overtake_active": "Overtake Active",
-  "tooltip.openwheelracing.team_vault.registry_id": "Car ID %s",
+  "tooltip.openwheelracing.team_vault.registry_id": "Chassis ID %s",
   "screen.openwheelracing.team_vault.refresh": "Refresh",
   "screen.openwheelracing.team_vault.connected": "Shared team stock",
   "screen.openwheelracing.team_vault.loading": "Loading stock…",

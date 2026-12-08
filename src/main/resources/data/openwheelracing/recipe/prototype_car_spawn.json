@@ -3,7 +3,9 @@
   "chassis": "openwheelracing:chassis",
   "engine": "openwheelracing:engine",
   "tires": "openwheelracing:tires",
-  "aero_kit": "openwheelracing:aero_kit",
+  "electronics": "openwheelracing:racing_electronics",
+  "front_wing": "openwheelracing:front_wing",
+  "rear_wing": "openwheelracing:rear_wing",
   "gearbox": "openwheelracing:gearbox",
   "steering_controls": "openwheelracing:steering_controls",
   "result": {

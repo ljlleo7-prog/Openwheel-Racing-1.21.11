@@ -167,21 +167,25 @@ public class CarAssemblyMenu extends AbstractContainerMenu {
             case CarAssemblyWorkstationBlockEntity.SLOT_CHASSIS -> OWRItems.CHASSIS.get();
             case CarAssemblyWorkstationBlockEntity.SLOT_ENGINE -> OWRItems.ENGINE.get();
             case CarAssemblyWorkstationBlockEntity.SLOT_TIRES -> OWRItems.TIRES.get();
-            case CarAssemblyWorkstationBlockEntity.SLOT_AERO_KIT -> OWRItems.AERO_KIT.get();
+            case CarAssemblyWorkstationBlockEntity.SLOT_ELECTRONICS -> OWRItems.RACING_ELECTRONICS.get();
             case CarAssemblyWorkstationBlockEntity.SLOT_GEARBOX -> OWRItems.GEARBOX.get();
             case CarAssemblyWorkstationBlockEntity.SLOT_STEERING_CONTROLS -> OWRItems.STEERING_CONTROLS.get();
+            case CarAssemblyWorkstationBlockEntity.SLOT_FRONT_WING -> OWRItems.FRONT_WING.get();
+            case CarAssemblyWorkstationBlockEntity.SLOT_REAR_WING -> OWRItems.REAR_WING.get();
             default -> OWRItems.PROTOTYPE_CAR_SPAWN.get();
         };
     }
 
     private void addWorkstationSlots(Container container) {
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_CHASSIS, 52, 36));
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_ENGINE, 52, 70));
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_TIRES, 18, 53));
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_AERO_KIT, 52, 16));
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_GEARBOX, 86, 70));
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_STEERING_CONTROLS, 86, 36));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_CHASSIS, 18, 34));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_ENGINE, 44, 34));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_TIRES, 70, 34));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_ELECTRONICS, 96, 34));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_GEARBOX, 18, 72));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_STEERING_CONTROLS, 44, 72));
         addSlot(new CarTuningSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_OUTPUT, 130, 45));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_FRONT_WING, 70, 72));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_REAR_WING, 96, 72));
     }
 
     private void addPlayerInventory(Inventory playerInventory) {
@@ -210,7 +214,8 @@ public class CarAssemblyMenu extends AbstractContainerMenu {
         if (!allowsConstruction()) {
             return false;
         }
-        for (int slot = 0; slot <= CarAssemblyWorkstationBlockEntity.SLOT_STEERING_CONTROLS; slot++) {
+        for (int slot = 0; slot < WORKSTATION_SLOT_COUNT; slot++) {
+            if (slot == CarAssemblyWorkstationBlockEntity.SLOT_OUTPUT) continue;
             Slot inputSlot = slots.get(slot);
             if (inputSlot.mayPlace(stack) && moveItemStackTo(stack, slot, slot + 1, false)) {
                 return true;
