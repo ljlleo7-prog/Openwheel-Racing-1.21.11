@@ -1,5 +1,6 @@
 package com.openwheelracing.content.vault;
 
+import com.openwheelracing.content.entity.TyrePressure;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.net.URI;
@@ -40,18 +41,34 @@ public final class TeamVaultClient {
     private TeamVaultClient() {}
 
     public static CompletableFuture<Snapshot> fetch(UUID playerId) {
-        return request(playerId, null).thenApply(TeamVaultClient::parse)
+        return request("/api/game/vault?player=" + playerId, null).thenApply(TeamVaultClient::parse)
             .exceptionally(error -> Snapshot.empty(State.UNAVAILABLE));
     }
 
     public static CompletableFuture<JsonObject> transfer(UUID playerId, JsonObject operation) {
-        return request(playerId, operation).thenApply(response -> {
+        return request("/api/game/vault?player=" + playerId, operation).thenApply(response -> {
             if (response == null || response.statusCode() != 200 || response.body().length() > 270_000) return null;
             return JsonParser.parseString(response.body()).getAsJsonObject();
         }).exceptionally(error -> null);
     }
 
-    private static CompletableFuture<HttpResponse<String>> request(UUID playerId, JsonObject operation) {
+    public static CompletableFuture<Long> fetchTyrePressure(String dimension) {
+        String query = java.net.URLEncoder.encode(dimension, java.nio.charset.StandardCharsets.UTF_8);
+        return request("/api/game/tyre-pressure?dimension=" + query, null).thenApply(response -> {
+            if (response == null || response.statusCode() != 200 || response.body().length() > 2048) return null;
+            var profile = JsonParser.parseString(response.body()).getAsJsonObject();
+            var pressure = profile.get("pressurePsi");
+            if (pressure.isJsonNull()) return TyrePressure.DEFAULT;
+            var wheels = pressure.getAsJsonArray();
+            if (wheels.size() != 4) return null;
+            long packed = TyrePressure.pack(wheels.get(0).getAsDouble(), wheels.get(1).getAsDouble(),
+                wheels.get(2).getAsDouble(), wheels.get(3).getAsDouble());
+            var grip = profile.getAsJsonObject("lateralGripPercent");
+            return grip == null ? packed : TyrePressure.withLateralGrip(packed, grip.get("front").getAsInt(), grip.get("rear").getAsInt());
+        }).exceptionally(error -> null);
+    }
+
+    private static CompletableFuture<HttpResponse<String>> request(String path, JsonObject operation) {
         String origin = System.getenv("OWR_VAULT_ORIGIN");
         String token = System.getenv("OWR_VAULT_TOKEN");
         if (origin == null || token == null || !token.matches("[A-Za-z0-9_-]{32,128}")) {
@@ -68,7 +85,7 @@ public final class TeamVaultClient {
                 return CompletableFuture.completedFuture(null);
             }
 
-            HttpRequest.Builder request = HttpRequest.newBuilder(base.resolve("/api/game/vault?player=" + playerId))
+            HttpRequest.Builder request = HttpRequest.newBuilder(base.resolve(path))
                 .timeout(TIMEOUT)
                 .header("Authorization", "Bearer " + token);
             if (operation == null) request.GET();

@@ -3,6 +3,7 @@ package com.openwheelracing;
 import com.mojang.logging.LogUtils;
 import com.openwheelracing.content.ai.BasicAiFleetChunkTickets;
 import com.openwheelracing.content.ai.BasicAiFleetManager;
+import com.openwheelracing.content.block.TrackLightSources;
 import com.openwheelracing.content.block.TrackWeatherChunkProgression;
 import com.openwheelracing.content.block.TrackMoistureTelemetryService;
 import com.openwheelracing.content.command.OWRCommands;
@@ -56,7 +57,6 @@ public final class OpenwheelRacing {
         com.openwheelracing.content.entity.SurveyCompensationGameTests.register(modBus);
         modBus.addListener(this::commonSetup);
         modBus.addListener(OWRNetwork::register);
-        modBus.addListener(com.openwheelracing.network.PhotogateSettingsPayload::register);
         modBus.addListener(com.openwheelracing.network.RegionalWeatherPayload::register);
         OWRDataComponents.register(modBus);
         OWREntities.register(modBus);
@@ -78,6 +78,9 @@ public final class OpenwheelRacing {
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
         NeoForge.EVENT_BUS.addListener(this::onServerStopped);
         NeoForge.EVENT_BUS.addListener(TrackMapAutoDetector::onServerTick);
+        NeoForge.EVENT_BUS.addListener(TrackLightSources::onChunkLoad);
+        NeoForge.EVENT_BUS.addListener(TrackLightSources::onLevelUnload);
+        NeoForge.EVENT_BUS.addListener(TrackLightSources::onServerTick);
         NeoForge.EVENT_BUS.addListener(TrackWeatherChunkProgression::onChunkLoad);
         NeoForge.EVENT_BUS.addListener(TrackWeatherChunkProgression::onChunkUnload);
         NeoForge.EVENT_BUS.addListener(TrackWeatherChunkProgression::onServerTick);
@@ -93,9 +96,6 @@ public final class OpenwheelRacing {
     }
 
     private void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
-            com.openwheelracing.network.PhotogateSettingsPayload.send(player);
-        }
         syncPlayerCircuit(event);
     }
 

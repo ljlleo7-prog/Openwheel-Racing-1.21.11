@@ -8,6 +8,29 @@ import org.junit.jupiter.api.Test;
 
 class WetTyrePhysicsTest {
     @Test
+    void eraRainTyresTradeDryGripForHeavyRainPerformance() {
+        var inter = WetTyrePhysics.eraRainTyre(TyreType.INTERMEDIATE);
+        var wet = WetTyrePhysics.eraRainTyre(TyreType.WET);
+        assertTrue(wet.dryGrip() < inter.dryGrip() && inter.dryGrip() < 1.0);
+        assertTrue(inter.dryGrip() * WetTyrePhysics.wetGrip(TyreType.INTERMEDIATE, 1)
+            > wet.dryGrip() * WetTyrePhysics.wetGrip(TyreType.WET, 1));
+        assertTrue(wet.dryGrip() * WetTyrePhysics.wetGrip(TyreType.WET, 3)
+            > inter.dryGrip() * WetTyrePhysics.wetGrip(TyreType.INTERMEDIATE, 3));
+        assertTrue(wet.treadWearMultiplier(84) > inter.treadWearMultiplier(84));
+        assertTrue(wet.blisterOnset() < inter.blisterOnset());
+    }
+
+    @Test
+    void eraGroovedTreadsCoupleMoreStronglyToDeepWater() {
+        var inter = WetTyrePhysics.eraRainTyre(TyreType.INTERMEDIATE);
+        var wet = WetTyrePhysics.eraRainTyre(TyreType.WET);
+        assertEquals(0.0, wet.waterHeatLoss(0, 0.0, 80, 20, 60));
+        assertEquals(0.0, wet.waterHeatLoss(3, 1.0, 80, 20, 0));
+        assertTrue(wet.waterHeatLoss(3, 1.0, 80, 20, 60) > inter.waterHeatLoss(3, 1.0, 80, 20, 60));
+        assertTrue(inter.waterHeatLoss(3, 1.0, 80, 20, 60) > WetTyrePhysics.eraWaterHeatLoss(3, 80, 20, 60));
+    }
+
+    @Test
     void eraWaterCoolingActsAtMovingTreadContactWithoutABoilingCliff() {
         assertEquals(0.0, WetTyrePhysics.eraWaterHeatLoss(0, 105, 20, 60));
         assertEquals(0.0, WetTyrePhysics.eraWaterHeatLoss(3, 105, 20, 0));

@@ -7,6 +7,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -39,20 +40,13 @@ public final class TrackLightEmitterBlock extends Block {
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState previousState, boolean movedByPiston) {
         if (level instanceof ServerLevel server) {
-            scheduleRefresh(server, pos, server.getRandom());
+            server.scheduleTick(pos, this, 1, TickPriority.EXTREMELY_LOW);
         }
     }
 
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        if (!TrackLightBlock.takeValidationSlot(level)) {
-            level.scheduleTick(pos, this, 1 + random.nextInt(5), TickPriority.EXTREMELY_LOW);
-        } else if (TrackLightBlock.refreshEmitter(level, pos)) {
-            scheduleRefresh(level, pos, random);
-        }
-    }
-
-    private void scheduleRefresh(ServerLevel level, BlockPos pos, RandomSource random) {
-        level.scheduleTick(pos, this, TrackLightBlock.REFRESH_INTERVAL + random.nextInt(20), TickPriority.EXTREMELY_LOW);
+        // Legacy emitters were placed into air. Retire them without touching nearby terrain.
+        level.setBlock(pos, Blocks.AIR.defaultBlockState(), UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE);
     }
 }

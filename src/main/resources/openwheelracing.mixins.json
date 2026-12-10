@@ -1,7 +1,7 @@
 {
   "required": true,
   "package": "com.openwheelracing.mixin",
-  "mixins": ["LevelWeatherMixin", "ServerWeatherMixin", "ServerVehicleMovementMixin"],
+  "mixins": ["LevelWeatherMixin", "ServerWeatherMixin", "ServerVehicleMovementMixin", "TrackLightEmissionMixin"],
   "client": [
     "client.CameraMixin",
     "client.ClientTrackLightChunkMixin",

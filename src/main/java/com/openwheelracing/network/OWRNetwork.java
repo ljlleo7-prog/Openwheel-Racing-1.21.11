@@ -77,7 +77,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class OWRNetwork {
-    private static final String PROTOCOL = "42";
+    private static final String PROTOCOL = "44";
 
     public static final int TIMING_STATUS_UNREACHED = 0;
     public static final int TIMING_STATUS_SLOWER = 1;
@@ -116,6 +116,8 @@ public final class OWRNetwork {
             codec(AdjustCockpitControlMessage::encode, AdjustCockpitControlMessage::decode), AdjustCockpitControlMessage::handle);
         registrar.playToServer(SetDriverPedalProfilesMessage.TYPE, SetDriverPedalProfilesMessage.STREAM_CODEC,
             SetDriverPedalProfilesMessage::handle);
+        registrar.playToServer(SetDriverSteeringProfileMessage.TYPE, SetDriverSteeringProfileMessage.STREAM_CODEC,
+            SetDriverSteeringProfileMessage::handle);
         registrar.playToServer(SetErsThresholdsMessage.TYPE, codec(SetErsThresholdsMessage::encode, SetErsThresholdsMessage::decode), SetErsThresholdsMessage::handle);
         registrar.playToServer(MountCarMessage.TYPE, codec(MountCarMessage::encode, MountCarMessage::decode), MountCarMessage::handle);
         registrar.playToServer(TrackEditorPlaceMessage.TYPE, codec(TrackEditorPlaceMessage::encode, TrackEditorPlaceMessage::decode), TrackEditorPlaceMessage::handle);
@@ -902,6 +904,26 @@ public final class OWRNetwork {
                 float pitch = atLimit ? basePitch : basePitch * (applied > before ? 1.10f : 0.90f);
                 player.connection.send(new ClientboundSoundPacket(OWRSoundEvents.DRS_BEEP, SoundSource.PLAYERS,
                     player.getX(), player.getY(), player.getZ(), atLimit ? 0.4f : 0.85f, pitch, player.getRandom().nextLong()));
+            });
+        }
+    }
+
+    public record SetDriverSteeringProfileMessage(int carId, long steering) implements CustomPacketPayload {
+        public static final CustomPacketPayload.Type<SetDriverSteeringProfileMessage> TYPE = payloadType("driver_steering_profile");
+        static final StreamCodec<RegistryFriendlyByteBuf, SetDriverSteeringProfileMessage> STREAM_CODEC = codec(
+            (message, buffer) -> {
+                buffer.writeVarInt(message.carId);
+                buffer.writeLong(message.steering);
+            }, buffer -> new SetDriverSteeringProfileMessage(buffer.readVarInt(), buffer.readLong()));
+
+        @Override public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
+
+        private static void handle(SetDriverSteeringProfileMessage message, IPayloadContext context) {
+            context.enqueueWork(() -> {
+                if (context.player() instanceof ServerPlayer player && player.getVehicle() instanceof OpenwheelCarEntity car
+                        && car.getId() == message.carId && car.getControllingPassenger() == player) {
+                    car.setDriverSteeringProfile(message.steering);
+                }
             });
         }
     }

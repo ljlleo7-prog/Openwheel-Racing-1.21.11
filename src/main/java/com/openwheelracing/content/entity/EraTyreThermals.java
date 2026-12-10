@@ -14,9 +14,14 @@ final class EraTyreThermals {
     private static final double CARCASS_AIRFLOW_CONDUCTANCE = 1.40;
     private static final double ROLLING_ROAD_CONDUCTANCE = 12.0;
     private static final double TYRE_FRICTION_HEAT_SHARE = 0.32;
+    private static final double BULK_LATERAL_WORK_KNEE_WATTS = 24_000.0;
+    private static final double BULK_LATERAL_WORK_HEADROOM_WATTS = 16_000.0;
     private static final double FRONT_STEERING_BASE_GAIN = 0.15;
     private static final double FRONT_STEERING_COLD_GAIN = 0.55;
-    static final double ROLLING_HEAT_TREAD_SHARE = 0.40;
+    static final double GENERATION_MULTIPLIER = 1.35;
+    static final double TREAD_SCRUB_MULTIPLIER = 1.20;
+    static final double CORNERING_SLIP_MULTIPLIER = 1.30;
+    static final double ROLLING_HEAT_TREAD_SHARE = 0.42;
     private static final double BRAKE_TO_CARCASS_HEAT_SHARE = 0.085;
     private static final double FLEX_LOSS_AT_SATURATION = 0.011;
     private static final double PICKUP_CLEARING_DISTANCE_METERS = 200.0;
@@ -27,11 +32,20 @@ final class EraTyreThermals {
                                                 double contactHeat, double internalHeat, double speed,
                                                 double treadCooling, double carcassCooling, double ambient,
                                                 double demand, double slipAngle, double dt, boolean grounded, boolean front) {
+        return step(tread, carcass, exposure, contactHeat, internalHeat, speed, treadCooling, carcassCooling, ambient,
+            demand, slipAngle, dt, grounded, front, roadLossWatts(tread, ambient, speed, grounded));
+    }
+
+    static VehiclePhysics.TyreThermalState step(double tread, double carcass, double exposure,
+                                                double contactHeat, double internalHeat, double speed,
+                                                double treadCooling, double carcassCooling, double ambient,
+                                                double demand, double slipAngle, double dt, boolean grounded, boolean front,
+                                                double roadHeatLoss) {
         double targetExposure = grounded ? Math.clamp(Math.max(0.0, demand - 0.82) * 3.0 + Math.abs(slipAngle) / 0.16, 0.0, 1.0) : 0.0;
         double exposureChange = Math.clamp(targetExposure - exposure, -2.8 * dt, 1.8 * dt);
         double conduction = treadToCarcassWatts(tread, carcass);
         double nextTread = tread + ((grounded ? contactHeat : 0.0) - conduction
-            - treadAirLossWatts(tread, ambient, speed, treadCooling) - roadLossWatts(tread, ambient, speed, grounded))
+            - treadAirLossWatts(tread, ambient, speed, treadCooling) - (grounded ? roadHeatLoss : 0.0))
             * dt / TREAD_CAPACITY;
         double nextCarcass = carcass + ((grounded ? internalHeat : 0.0) + conduction
             - carcassAirLossWatts(carcass, ambient, speed, carcassCooling))
@@ -50,6 +64,14 @@ final class EraTyreThermals {
 
     static double roadLossWatts(double tread, double ambient, double speed, boolean grounded) {
         return grounded ? (tread - ambient) * ROLLING_ROAD_CONDUCTANCE * severity(speed, 6.0) : 0.0;
+    }
+
+    static double loadedRoadLossWatts(double tread, double roadTemperature, double rollingSpeed,
+                                     double normalLoad, double pressurePsi) {
+        // Normalize the footprint model to 12 W/K at 55 m/s, 4 kN and 23 psi.
+        double footprintRatio = (Math.max(0.0, normalLoad) / 4_000.0) * (23.0 / pressurePsi);
+        double conductance = ROLLING_ROAD_CONDUCTANCE * Math.sqrt(Math.max(0.0, rollingSpeed) / 55.0 * footprintRatio);
+        return (tread - roadTemperature) * conductance;
     }
 
     static double carcassAirLossWatts(double carcass, double ambient, double speed, double cooling) {
@@ -73,6 +95,16 @@ final class EraTyreThermals {
     private static double smoothSeverity(double value, double span) {
         double fraction = severity(value, span);
         return fraction * fraction * (3.0 - 2.0 * fraction);
+    }
+
+    static double bulkLateralTreadWork(double lateralWork) {
+        // A large lateral spike mostly heats a thin surface layer and the road.
+        // The displayed tread state represents the bulk rubber used for thermal grip.
+        if (lateralWork <= BULK_LATERAL_WORK_KNEE_WATTS) {
+            return lateralWork;
+        }
+        double excess = lateralWork - BULK_LATERAL_WORK_KNEE_WATTS;
+        return BULK_LATERAL_WORK_KNEE_WATTS + excess / (1.0 + excess / BULK_LATERAL_WORK_HEADROOM_WATTS);
     }
 
     static double treadScrubHeat(double frictionWork, double wheelSurfaceSpeed, double roadSpeed) {
@@ -169,9 +201,11 @@ final class EraTyreThermals {
     }
 
     static double blisterAtThreshold(double current, double tread, double carcass, double threshold, double scrub, double dt) {
-        double hot = severity(tread - threshold, 24.0);
-        double gradient = severity(tread - carcass - 8.0, 32.0);
-        return Math.clamp(current + 0.075 * hot * hot * scrub * (1.0 + gradient) * dt, 0.0, 1.0);
+        // Approximate the temperature below the tread surface with the two available thermal layers.
+        // A brief surface spike over a cooler tyre contributes less to permanent blister damage.
+        double subsurface = Math.min(tread, (tread + carcass) * 0.5);
+        double hot = severity(subsurface - threshold, 24.0);
+        return Math.clamp(current + 0.075 * hot * hot * scrub * dt, 0.0, 1.0);
     }
 
     static double contamination(double current, double speed, double rollingSpeed, boolean trackSurface,

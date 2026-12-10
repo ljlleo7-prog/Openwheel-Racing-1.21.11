@@ -53,31 +53,45 @@ class EraTyreThermalsTest {
         var c2 = EraSlickCompound.forIndex(1);
         var c4 = EraSlickCompound.forIndex(3);
         assertEquals(0.0, EraTyreThermals.blisterAtThreshold(0, 125, 110, c4.blisterOnset(), 0.8, 1));
-        double brief = EraTyreThermals.blisterAtThreshold(0, 135, 110, c4.blisterOnset(), 0.8, 0.05);
-        double sustained = EraTyreThermals.blisterAtThreshold(0, 135, 110, c4.blisterOnset(), 0.8, 10);
+        double brief = EraTyreThermals.blisterAtThreshold(0, 143, 132, c4.blisterOnset(), 0.8, 0.05);
+        double sustained = EraTyreThermals.blisterAtThreshold(0, 143, 132, c4.blisterOnset(), 0.8, 10);
         assertTrue(brief < 0.005);
         assertTrue(sustained > 0.1);
         assertEquals(sustained, EraTyreThermals.blisterAtThreshold(sustained, 105, 110, c4.blisterOnset(), 0.0, 20));
-        assertTrue(EraTyreThermals.blisterAtThreshold(0, 135, 110, c2.blisterOnset(), 0.8, 10) < sustained);
+        assertTrue(EraTyreThermals.blisterAtThreshold(0, 143, 132, c2.blisterOnset(), 0.8, 10) < sustained);
         assertTrue(c2.treadWearMultiplier(135) < c4.treadWearMultiplier(135));
     }
 
     @Test
-    void slickRollingPartitionWarmsTheTreadWithoutCreatingExtraEnergy() {
-        double rollingHeat = 5_000.0;
-        var c2 = rollingOnlyStep(EraSlickCompound.forIndex(1), rollingHeat);
-        var c4 = rollingOnlyStep(EraSlickCompound.forIndex(3), rollingHeat);
-        assertTrue(c4.surfaceTemperatureC() > c2.surfaceTemperatureC());
-        assertTrue(c4.carcassTemperatureC() < c2.carcassTemperatureC());
-        for (var state : new VehiclePhysics.TyreThermalState[] {c2, c4}) {
-            double energy = 3_000 * (state.surfaceTemperatureC() - 70) + 15_200 * (state.carcassTemperatureC() - 70);
-            assertEquals(rollingHeat, energy, 1e-8);
+    void c1ResistsBlistersFromSurfaceSpikesAndMatchedSustainedAbuse() {
+        var c1 = EraSlickCompound.forIndex(0);
+        assertEquals(0.0, EraTyreThermals.blisterAtThreshold(0, 145, 105, c1.blisterOnset(), 1.0, 1.0));
+        double previous = 0.0;
+        for (int index = 0; index < 5; index++) {
+            var compound = EraSlickCompound.forIndex(index);
+            double damage = EraTyreThermals.blisterAtThreshold(0, 145, 133, compound.blisterOnset(), 0.8, 20);
+            assertTrue(damage > previous, "Matched hot scrub should blister C" + (index + 1) + " more");
+            previous = damage;
         }
     }
 
-    private static VehiclePhysics.TyreThermalState rollingOnlyStep(EraSlickCompound compound, double rollingHeat) {
-        double treadHeat = rollingHeat * compound.rollingTreadShare();
-        return EraTyreThermals.step(70, 70, 0, treadHeat, rollingHeat - treadHeat, 0, 0, 0, 30, 0, 0, 1, true, true);
+    @Test
+    void rollingHeatSplitsFortyTwoPercentToTheTreadAndConservesEnergy() {
+        double rollingHeat = 5_000.0;
+        double treadHeat = rollingHeat * EraTyreThermals.ROLLING_HEAT_TREAD_SHARE;
+        var state = EraTyreThermals.step(70, 70, 0, treadHeat, rollingHeat - treadHeat,
+            0, 0, 0, 30, 0, 0, 1, true, true, 0);
+        assertEquals(2_100.0, 3_000 * (state.surfaceTemperatureC() - 70), 1e-8);
+        assertEquals(2_900.0, 15_200 * (state.carcassTemperatureC() - 70), 1e-8);
+    }
+
+    @Test
+    void roadHeatTransferFollowsLoadSpeedPressureAndTemperatureGradient() {
+        assertEquals(120, EraTyreThermals.loadedRoadLossWatts(90, 80, 55, 4000, 23), 1e-8);
+        assertEquals(-120, EraTyreThermals.loadedRoadLossWatts(80, 90, 55, 4000, 23), 1e-8);
+        assertEquals(0, EraTyreThermals.loadedRoadLossWatts(90, 80, 0, 4000, 23), 1e-8);
+        assertTrue(EraTyreThermals.loadedRoadLossWatts(90, 80, 55, 4000, 24) < 120);
+        assertTrue(EraTyreThermals.loadedRoadLossWatts(90, 80, 55, 5000, 23) > 120);
     }
 
     @Test
@@ -170,6 +184,43 @@ class EraTyreThermalsTest {
     }
 
     @Test
+    void briefHighSpeedSlideDoesNotSpikeBulkTreadLikeFullContactWork() {
+        double controlled = EraTyreThermals.lateralFrictionWork(-7_000, 6, 0.95, 0);
+        assertEquals(controlled, EraTyreThermals.bulkLateralTreadWork(controlled));
+        double slide = EraTyreThermals.lateralFrictionWork(-7_000, 35, 0.85, 1);
+        double limited = EraTyreThermals.bulkLateralTreadWork(slide);
+        assertTrue(limited > controlled && limited < 40_000);
+        assertTrue(limited < slide);
+
+        double initial = 118.0;
+        var previous = slideThermalState(slide, initial, 20);
+        var brief = slideThermalState(limited, initial, 20);
+        var sustained = slideThermalState(limited, initial, 80);
+        assertTrue(previous.surfaceTemperatureC() > 140.0);
+        assertTrue(brief.surfaceTemperatureC() > initial && brief.surfaceTemperatureC() < 125.0);
+        assertTrue(sustained.surfaceTemperatureC() > brief.surfaceTemperatureC() + 8.0);
+        var slick = EraSlickCompound.forIndex(3);
+        assertTrue(slick.treadGrip(brief.surfaceTemperatureC()) > 0.95);
+        assertTrue(slick.treadGrip(previous.surfaceTemperatureC()) < 0.8);
+    }
+
+    private static VehiclePhysics.TyreThermalState slideThermalState(double work, double initial, int ticks) {
+        double speed = 85.0;
+        double scrub = EraTyreThermals.treadScrubHeat(work, speed, speed)
+            * EraTyreThermals.GENERATION_MULTIPLIER * EraTyreThermals.TREAD_SCRUB_MULTIPLIER;
+        double rolling = VehiclePhysics.tyreRollingHeatPowerWatts(7_000, speed, 0.012) * EraTyreThermals.GENERATION_MULTIPLIER;
+        double treadRolling = rolling * EraTyreThermals.ROLLING_HEAT_TREAD_SHARE;
+        var tyre = new VehiclePhysics.TyreThermalState(initial, 105, 0);
+        for (int tick = 0; tick < ticks; tick++) {
+            double tread = tyre.surfaceTemperatureC();
+            tyre = EraTyreThermals.step(tread, tyre.carcassTemperatureC(), tyre.slipExposure(), scrub + treadRolling,
+                rolling - treadRolling, speed, 1, 1, 33, 0.85, 0.4, 0.05, true, false,
+                EraTyreThermals.loadedRoadLossWatts(tread, 33, speed, 7_000, 21));
+        }
+        return tyre;
+    }
+
+    @Test
     void mixedTripsSeparateBrakeLoadFromSlidingHeat() {
         var smooth = runTrip(1_400, 3_800);
         var lateBraking = runTrip(1_400, 9_000);
@@ -210,7 +261,7 @@ class EraTyreThermalsTest {
     @Test
     void coldScrubGrainsAndHotScrubBlisters() {
         double grain = EraTyreThermals.grain(0.1, 100, 55, 90, 0.8, 1.0);
-        double blister = EraTyreThermals.blister(0.1, 130, 70, 110, 0.8, 1.0);
+        double blister = EraTyreThermals.blister(0.1, 130, 126, 110, 0.8, 1.0);
         assertTrue(grain > 0.2);
         assertTrue(blister > 0.1);
         assertEquals(blister, EraTyreThermals.blister(blister, 95, 95, 110, 0.0, 1.0));

@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.List;
@@ -50,60 +51,65 @@ public final class TrackLightGameTests {
         BlockPos edge = target.east(14);
         BlockPos replacedEmitter = target.west(16);
         BlockState down = OWRBlocks.TRACK_LIGHT.get().defaultBlockState().setValue(TrackLightBlock.FACING, Direction.DOWN);
-        Block emitter = OWRBlocks.TRACK_LIGHT_EMITTER.get();
         for (int x = -16; x <= 16; x++) {
             level.setBlockAndUpdate(target.offset(x, -1, 0), OWRBlocks.ASPHALT_TRACK.get().defaultBlockState());
         }
+        BlockPos oldEmitter = target.above(4);
+        level.setBlock(oldEmitter, OWRBlocks.TRACK_LIGHT_EMITTER.get().defaultBlockState(),
+            Block.UPDATE_CLIENTS | Block.UPDATE_SKIP_ON_PLACE);
+        TrackLightSources.onChunkLoad(new ChunkEvent.Load(level.getChunkAt(oldEmitter), false));
         level.setBlockAndUpdate(fixture, down);
         helper.assertTrue(level.getBlockState(target).isAir(), "Placing a fixture must defer projection to a scheduled tick");
 
         // Allow an entire projection refresh and the asynchronous block-light update.
         helper.runAfterDelay(120, () -> {
+            helper.assertTrue(level.getBlockState(oldEmitter).isAir(), "Legacy emitter blocks must be removed");
+            helper.assertTrue(level.getBlockState(target).isAir(), "Projected light must leave the world block as air");
             helper.assertTrue(level.getBrightness(LightLayer.BLOCK, target) == 15,
                 "The track 56 blocks below a fixture must receive full block light at the projected emitter");
             helper.assertTrue(level.getBrightness(LightLayer.BLOCK, edge) >= 13,
                 "The projection must illuminate the track at level 13 or higher between emitters near the edge");
             helper.assertTrue(level.getBrightness(LightLayer.BLOCK, fixture.above(8)) < 7,
                 "The beam must point downward");
-            helper.assertTrue(level.getBlockState(replacedEmitter).is(emitter), "Expected an emitter at the outer sample");
+            helper.assertTrue(level.getBlockState(replacedEmitter).isAir() && TrackLightSources.emits(level, replacedEmitter.asLong()), "Expected an emitter at the outer sample");
             level.setBlockAndUpdate(replacedEmitter, Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(secondFixture, down);
         });
 
         helper.runAfterDelay(180, () -> {
             level.removeBlock(fixture, false);
-            helper.assertTrue(level.getBlockState(target).is(emitter),
+            helper.assertTrue(TrackLightSources.emits(level, target.asLong()),
                 "An overlapping fixture must keep a shared emitter alive");
         });
 
         helper.runAfterDelay(290, () -> {
-            helper.assertTrue(level.getBlockState(target).is(emitter), "Overlap must survive deferred validation");
+            helper.assertTrue(TrackLightSources.emits(level, target.asLong()), "Overlap must survive deferred validation");
             level.setBlockAndUpdate(obstruction, Blocks.STONE.defaultBlockState());
         });
 
         helper.runAfterDelay(410, () -> {
-            helper.assertTrue(level.getBlockState(target).isAir(), "A wall must stop projected emitters behind it");
+            helper.assertTrue(!TrackLightSources.emits(level, target.asLong()), "A wall must stop projected emitters behind it");
             helper.assertTrue(level.getBlockState(replacedEmitter).is(Blocks.STONE),
                 "Projection refresh and cleanup must preserve player blocks");
             level.removeBlock(obstruction, false);
         });
 
         helper.runAfterDelay(560, () -> {
-            helper.assertTrue(level.getBlockState(target).is(emitter), "Removing the wall must restore the beam");
+            helper.assertTrue(TrackLightSources.emits(level, target.asLong()), "Removing the wall must restore the beam");
             level.setBlockAndUpdate(secondFixture, down.setValue(TrackLightBlock.FACING, Direction.NORTH));
         });
 
         helper.runAfterDelay(700, () -> {
             BlockPos north = secondFixture.north(8);
-            helper.assertTrue(level.getBlockState(north).is(emitter), "A horizontal fixture must project along its facing");
-            helper.assertTrue(level.getBlockState(target).isAir(), "Reorienting the fixture must clear the old beam");
+            helper.assertTrue(level.getBlockState(north).isAir() && TrackLightSources.emits(level, north.asLong()), "A horizontal fixture must project along its facing");
+            helper.assertTrue(!TrackLightSources.emits(level, target.asLong()), "Reorienting the fixture must clear the old beam");
             helper.assertTrue(level.getBlockState(north).getCollisionShape(level, north).isEmpty(),
                 "A projected emitter must have no physical collision");
             level.removeBlock(secondFixture, false);
         });
 
         helper.runAfterDelay(830, () -> {
-            helper.assertTrue(level.getBlockState(secondFixture.north(8)).isAir(),
+            helper.assertTrue(!TrackLightSources.emits(level, secondFixture.north(8).asLong()),
                 "Removing the last fixture must remove its emitters");
             sparseFixtures(helper, new BlockPos(16, 1, 46), down);
         });
@@ -140,10 +146,9 @@ public final class TrackLightGameTests {
                     "Right-click must cycle the range to stage " + stage);
             }
             helper.runAfterDelay(150, () -> {
-                Block emitter = OWRBlocks.TRACK_LIGHT_EMITTER.get();
-                helper.assertTrue(level.getBlockState(first.below(20)).is(emitter),
+                helper.assertTrue(TrackLightSources.emits(level, first.below(20).asLong()),
                     "The shortest setting must still project to 20 blocks");
-                helper.assertTrue(level.getBlockState(roadStart).isAir(),
+                helper.assertTrue(!TrackLightSources.emits(level, roadStart.asLong()),
                     "Shortening the range must retire emitters outside the new beam");
                 level.removeBlock(first, false);
                 helper.succeed();
@@ -156,8 +161,7 @@ public final class TrackLightGameTests {
             ClientInformation.createDefault());
         player.setPos(roadStart.getX() + 0.5, roadStart.getY(), roadStart.getZ() + 0.5);
         BlockPos road = roadStart.below();
-        Block emitter = OWRBlocks.TRACK_LIGHT_EMITTER.get();
-        helper.assertTrue(level.getBlockState(roadStart).is(emitter), "Expected an emitter directly above the road");
+        helper.assertTrue(level.getBlockState(roadStart).isAir() && TrackLightSources.emits(level, roadStart.asLong()), "Expected an emitter directly above the road");
         helper.assertTrue(TrackEditorPlacementService.surfaceY(level, road.getX(), road.getZ()) == road.getY(),
             "The editor must find the solid road beneath the emitter and fixture");
 
@@ -168,7 +172,7 @@ public final class TrackLightGameTests {
             "Full-surface paving must succeed under a Track Light");
         helper.assertTrue(level.getBlockState(road).is(OWRBlocks.PIT_LANE.get()),
             "Paving must replace the road surface");
-        helper.assertTrue(level.getBlockState(roadStart).is(emitter),
+        helper.assertTrue(level.getBlockState(roadStart).isAir() && TrackLightSources.emits(level, roadStart.asLong()),
             "Paving clearance must leave the emitter in place");
         TrackEditorUndoStore.undo(player);
     }

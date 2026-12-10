@@ -5,14 +5,23 @@ import net.minecraft.network.FriendlyByteBuf;
 public record LapTelemetryData(long lapId, String driverName, int lapMillis, double routeLength,
                                int[] elapsedMillis, int[] routeDistanceCm, int[] coveredDistanceCm,
                                int[] speedCmps, int[] worldXCm, int[] worldYCm, int[] worldZCm,
-                               byte[] trackingStatus) {
+                               byte[] trackingStatus, LapTyreSample[] tyreSamples) {
     public static final int MAX_SAMPLES = 1024;
 
+    public LapTelemetryData(long lapId, String driverName, int lapMillis, double routeLength, int[] elapsedMillis,
+                            int[] routeDistanceCm, int[] coveredDistanceCm, int[] speedCmps, int[] worldXCm,
+                            int[] worldYCm, int[] worldZCm, byte[] trackingStatus) {
+        this(lapId, driverName, lapMillis, routeLength, elapsedMillis, routeDistanceCm, coveredDistanceCm,
+            speedCmps, worldXCm, worldYCm, worldZCm, trackingStatus, null);
+    }
+
+    // Tyre samples are served with requested archive data. The existing game packet stays position-only.
     public LapTelemetryData {
         int count = elapsedMillis == null ? 0 : elapsedMillis.length;
         if (count > MAX_SAMPLES || routeDistanceCm.length != count || coveredDistanceCm.length != count
             || speedCmps.length != count || worldXCm.length != count || worldYCm.length != count
-            || worldZCm.length != count || trackingStatus.length != count) {
+            || worldZCm.length != count || trackingStatus.length != count
+            || tyreSamples != null && tyreSamples.length != count) {
             throw new IllegalArgumentException("Invalid lap telemetry samples");
         }
         driverName = driverName == null ? "" : driverName;
@@ -24,6 +33,7 @@ public record LapTelemetryData(long lapId, String driverName, int lapMillis, dou
         worldYCm = worldYCm.clone();
         worldZCm = worldZCm.clone();
         trackingStatus = trackingStatus.clone();
+        tyreSamples = tyreSamples == null ? null : tyreSamples.clone();
     }
 
     public static void encode(LapTelemetryData data, FriendlyByteBuf buffer) {

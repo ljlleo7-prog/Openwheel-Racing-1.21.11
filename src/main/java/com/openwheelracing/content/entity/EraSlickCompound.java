@@ -1,17 +1,17 @@
 package com.openwheelracing.content.entity;
 
 public record EraSlickCompound(double workingMin, double peak, double workingMax, double hotFalloff,
-                               double blisterOnset, double rollingTreadShare) {
+                               double blisterOnset) {
     public static final float CARCASS_WORKING_MIN = 95.0f;
     public static final float CARCASS_WORKING_MAX = 118.0f;
 
-    // Effective game calibrations for C1–C5. The rolling share partitions the same loss budget.
+    // Effective game calibrations for C1–C5.
     private static final EraSlickCompound[] COMPOUNDS = {
-        new EraSlickCompound(109.0, 115.0, 130.0, 35.0, 134.0, 0.36),
-        new EraSlickCompound(105.0, 112.0, 128.0, 32.0, 132.0, 0.38),
-        new EraSlickCompound(102.0, 109.0, 126.0, 29.0, 129.0, 0.40),
-        new EraSlickCompound(99.0, 106.0, 124.0, 24.0, 126.0, 0.42),
-        new EraSlickCompound(96.0, 103.0, 120.0, 21.0, 122.0, 0.44)
+        new EraSlickCompound(109.0, 115.0, 130.0, 35.0, 134.0),
+        new EraSlickCompound(105.0, 112.0, 128.0, 32.0, 132.0),
+        new EraSlickCompound(102.0, 109.0, 126.0, 29.0, 129.0),
+        new EraSlickCompound(99.0, 106.0, 124.0, 24.0, 126.0),
+        new EraSlickCompound(96.0, 103.0, 120.0, 21.0, 122.0)
     };
 
     public static EraSlickCompound forIndex(int compound) {

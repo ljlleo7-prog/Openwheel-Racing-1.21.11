@@ -13,9 +13,6 @@ import com.openwheelracing.content.ai.BasicAiFleetManager;
 import com.openwheelracing.content.ai.BasicAiStatus;
 import com.openwheelracing.content.ai.BasicAiTrafficMode;
 import com.openwheelracing.content.ai.OWRAiTrainingData;
-import com.openwheelracing.content.block.PhotogateBlock;
-import com.openwheelracing.content.block.PhotogateSettings;
-import com.openwheelracing.network.PhotogateSettingsPayload;
 import com.openwheelracing.content.car.CarLivery;
 import com.openwheelracing.content.car.CarLiveryColors;
 import com.openwheelracing.content.race.OWRRaceControlState;
@@ -47,7 +44,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -77,35 +73,6 @@ public final class OWRCommands {
         com.openwheelracing.content.weather.WeatherCommands.register(event.getDispatcher());
     }
 
-    private static int toggleAllPhotogates(CommandContext<CommandSourceStack> context) {
-        CommandSourceStack source = context.getSource();
-        var server = source.getServer();
-        boolean enabled = PhotogateSettings.get(server).toggle(server);
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            PhotogateSettingsPayload.send(player);
-        }
-        source.sendSuccess(() -> Component.translatable(enabled
-            ? "command.openwheelracing.photogate.global_enabled"
-            : "command.openwheelracing.photogate.global_disabled"), true);
-        return 1;
-    }
-
-    private static int togglePhotogate(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        CommandSourceStack source = context.getSource();
-        ServerLevel level = source.getLevel();
-        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
-        var state = level.getBlockState(pos);
-        if (!(state.getBlock() instanceof PhotogateBlock gate)) {
-            source.sendFailure(Component.translatable("command.openwheelracing.photogate.missing"));
-            return 0;
-        }
-        boolean enabled = gate.toggle(level, pos, state);
-        source.sendSuccess(() -> Component.translatable(enabled
-            ? "command.openwheelracing.photogate.enabled"
-            : "command.openwheelracing.photogate.disabled", pos.getX(), pos.getY(), pos.getZ()), true);
-        return 1;
-    }
-
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("owrnetstatus").executes(context -> {
             var player = context.getSource().getPlayerOrException();
@@ -120,10 +87,6 @@ public final class OWRCommands {
             .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR)));
         dispatcher.register(Commands.literal("owr")
             .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
-            .then(Commands.literal("photogate")
-                .then(Commands.literal("toggle")
-                    .then(Commands.literal("all").executes(OWRCommands::toggleAllPhotogates))
-                    .then(Commands.argument("pos", BlockPosArgument.blockPos()).executes(OWRCommands::togglePhotogate))))
             .then(Commands.literal("regulation")
                 .then(Commands.literal("wheel")
                     .then(Commands.literal("allow")

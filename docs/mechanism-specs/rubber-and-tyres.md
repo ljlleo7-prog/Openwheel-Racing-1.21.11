@@ -92,13 +92,36 @@ local heat is excluded from the bulk energy budget.
 The solver measures lateral work from the opposing force and lateral slip
 speed at the wheel, scaled by combined force demand and the extent and growth
 of chassis sideslip. Steady loaded cornering can retain substantial adhesion
-even at a sizeable wheel slip angle. It measures longitudinal work from the tire force and wheel
-speed mismatch. An estimated 36–44% of rolling heat goes into the tread,
-increasing from C1 to C5. The remainder heats the carcass alongside loaded
-flex. The partition represents a small difference in where the rubber
-dissipates energy. Total rolling losses use the same law across the slicks.
+even at a sizeable wheel slip angle. Bulk tread heating from lateral scrub
+is unchanged through 24 kW of modeled work per wheel. Above that, its bulk
+contribution rises progressively toward 40 kW as a game approximation for
+local flash heating during large slides. The full lateral scrub work still
+feeds the tread damage calculations. Longitudinal scrub retains its separate
+heat path. [TRT EVO race-tyre thermal model](https://doi.org/10.1177/0954407018808992). It measures longitudinal work from the tire force and wheel
+speed mismatch. All ERA compounds put 42% of rolling heat into the tread
+and the other 58% into the carcass. This repartitions the same rolling loss.
 Rolling losses and carcass flex use wheel rotation limited by road speed, so
 lockups and stationary wheelspin contribute through scrub instead of rolling.
+Traction's track profile supplies FL, FR, RL and RR pressure by Minecraft
+dimension, independently of GP-week stock. The server refreshes it about every
+10 seconds and syncs it to the driving client. Cars use 24 psi at the front
+and 21 psi at the rear when the track has no profile or when the monitor has
+been unavailable for one minute. The grip and resistance references stay at 23 psi front and 21 psi rear, based on [Pirelli's 2025 Bahrain prescription](https://press.pirelli.com/in-bahrain-with-prior-knowledge/).
+F1 starting-pressure prescriptions vary by event and tyre type.
+
+Lower pressure relative to the wheel's axle reference raises rolling
+resistance and flex heat. Peak grip is at the axle reference, with grip falling
+as pressure moves away from it. The physics response saturates at an 8 psi
+deviation in either direction.
+
+ERA tread scrub, rolling and flex heat gains are 35% above the original
+calibration. Tread scrub heat receives a further 20% gain. Thermal and wear
+calculations use measured longitudinal slip and scale lateral slip by 1.3.
+The force solver still uses measured slip. Road heat transfer varies with
+rolling speed and an estimated footprint area from tyre load and pressure.
+The road boundary uses the track's environmental temperature. Brake heat
+and direct air cooling retain their existing coefficients.
+
 Loaded flex has a bounded loss per revolution and the carcass sheds more heat
 as airflow increases. Newly fitted ERA slicks start at a common 70°C blanket
 temperature in both thermal layers, independent of compound.
@@ -124,9 +147,14 @@ Grip combines compound-specific tread curves with a shared carcass working
 range of 95–118°C. For example, the C2 tread works across 105–128°C with its
 peak at 112°C. C4 works across 99–124°C with its peak at 106°C and has a
 steeper grip drop above its range. These temperatures are game calibrations.
-Cold scrub builds graining. Sustained hot scrub builds permanent blistering,
-especially with a large temperature gradient. Blistering begins at a lower
-tread temperature on softer slicks. High tread temperature also accelerates
+Cold scrub builds graining. Sustained hot scrub builds permanent blistering.
+Its threshold uses an estimated temperature below the tread surface, the
+midpoint of tread and carcass capped at the tread temperature. A cooler
+carcass slows blister formation during a tread temperature spike. The
+estimate uses the existing two thermal layers. [Pirelli on blistering](https://press.pirelli.com/the-grand-prix-of-europe-from-a-tyre-point-of-view/).
+
+Softer slicks begin blistering at a lower subsurface temperature. High
+tread temperature also accelerates
 wear even before much blistering has accumulated.
 The cockpit wear percentage estimates permanent condition per tyre by combining
 tread wear with a gradual blistering contribution. The number's color tracks
@@ -141,3 +169,33 @@ still consumes tread. It leaves blistering and wear in place.
 Temperatures and tread condition advance once per tyre per physics tick.
 Parked, unoccupied cars cool on a staggered one-second interval. Grip
 multipliers are cached across the tick's force substeps.
+
+### ERA rain tyres
+
+The per-wheel ERA solver uses dedicated Intermediate and Full Wet profiles
+independent of the slick compound index. At ideal temperature their dry
+contact grip is 89% and 78% of peak slick grip respectively. Moisture and
+hydroplaning still determine which tyre works best on a given patch. Rolling
+resistance is 30% higher for intermediates and 50% higher for full wets than
+for slicks. Standing water also adds resistance, with the deepest grooves
+reducing that penalty.
+
+Intermediates work at 60–82°C tread and 55–77°C carcass, and fit at 60°C.
+Full wets work at 48–65°C tread and 42–62°C carcass, and fit at track ambient.
+Grooves raise tread-to-water heat transfer as the water deepens. The full wet
+has stronger coupling and generates less internal deformation heat. Water
+removes heat through the tread, with the carcass exchanging heat through the
+existing conduction term. Cold scrubbing grains both tyres, and hot scrubbing
+builds permanent blistering with onset at 87°C for intermediates and 72°C for
+full wets. The thresholds and coefficients are game calibrations.
+[Pirelli wet tyre construction and water dispersal](https://press.pirelli.com/formula-1-heads-for-montreal-with-its-overtaking-and-changeable-weather/)
+
+
+Lap telemetry saves per-wheel tread and carcass temperatures to the nearest
+degree Celsius, signed lateral slip angle to 0.1°, and whether keyboard
+steering tuning was active. It samples at the existing five-tick cadence
+and reuses the accepted physics frames, so there is no additional live
+game traffic. New CSV rows include the optional tyre columns. The monitor
+can export the same samples from an authorized archive replay. The Bahrain
+HTML can import either format and compare recorded temperatures and wheel
+slip with its heat estimates. Earlier recordings lack these channels.

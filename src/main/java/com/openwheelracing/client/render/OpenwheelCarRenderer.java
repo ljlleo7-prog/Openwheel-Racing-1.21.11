@@ -9,6 +9,7 @@ import com.openwheelracing.client.livery.LiveryUvMapping;
 import com.openwheelracing.client.livery.IndependentLiveryAtlas;
 import com.openwheelracing.content.car.CarLiveryColors;
 import com.openwheelracing.content.car.CarLiveryTexture;
+import com.openwheelracing.content.car.TyreType;
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
 import java.util.List;
 
@@ -53,6 +54,10 @@ public class OpenwheelCarRenderer extends EntityRenderer<OpenwheelCarEntity, Ope
     private static final int TREAD_BLUR_STRIDE = WEAR_LEVELS * TEMPERATURE_LEVELS * TREAD_PATTERNS;
     private static final int CONTAMINATION_LEVELS = 4;
     private static final int[] TYRE_PALETTE = bakeTyrePalette();
+    private static final int GROOVE_LANES = 16;
+    private static final int TREAD_PHASES = 48;
+    private static final byte[] INTERMEDIATE_GROOVES = bakeGrooves(false);
+    private static final byte[] WET_GROOVES = bakeGrooves(true);
     private static int[] tyrePatterns;
     private static float[][][] treadNormals;
     private static final int TREAD_ROUGHNESS_STRIDE = TEMPERATURE_LEVELS * TREAD_PATTERNS;
@@ -95,6 +100,7 @@ public class OpenwheelCarRenderer extends EntityRenderer<OpenwheelCarEntity, Ope
         state.lightCoords = 15728880;
         state.tyreCompound = car.getTyreCompound();
         state.tyresFitted = car.hasTyres();
+        state.tyreType = car.getTyreType();
         updateTreadMotion(car, state, partialTick, localCar);
         float min = car.getTyreWorkingTemperatureMinCelsius();
         float max = car.getTyreWorkingTemperatureMaxCelsius();
@@ -136,7 +142,12 @@ public class OpenwheelCarRenderer extends EntityRenderer<OpenwheelCarEntity, Ope
         boolean picture = state.liveryTexture.isPicture() && liveryImage != null;
         RenderType renderType = picture
             ? RenderTypes.entityCutoutNoCull(ClientLiveryTextures.textureLocation(state.liveryTexture).orElse(WHITE_TEX)) : RT_CAR;
-        nodeCollector.submitCustomGeometry(poseStack, renderType, (pose, consumer) -> drawModel(consumer, pose, carModel, bakedColors, light, frontWheelSteerDegrees, tyresFitted, picture, state.liveryTexture.isIndependent(), state.tyrePaletteOffsets, state.tyreHeat, state.treadPhase, state.treadBlur, state.contaminationLevels));
+        byte[] grooves = switch (state.tyreType) {
+            case SLICK -> null;
+            case INTERMEDIATE -> INTERMEDIATE_GROOVES;
+            case WET -> WET_GROOVES;
+        };
+        nodeCollector.submitCustomGeometry(poseStack, renderType, (pose, consumer) -> drawModel(consumer, pose, carModel, bakedColors, light, frontWheelSteerDegrees, tyresFitted, picture, state.liveryTexture.isIndependent(), state.tyrePaletteOffsets, state.tyreHeat, state.treadPhase, state.treadBlur, state.contaminationLevels, grooves));
 
         poseStack.popPose();
     }
@@ -203,7 +214,7 @@ public class OpenwheelCarRenderer extends EntityRenderer<OpenwheelCarEntity, Ope
         return pivots;
     }
 
-    private static void drawModel(VertexConsumer consumer, PoseStack.Pose pose, ColoredObjModel model, int[] bakedColors, int light, float frontWheelSteerDegrees, boolean tyresFitted, boolean picture, boolean independent, int[] tyrePaletteOffsets, int[] tyreHeat, int[] treadPhase, int[] treadBlur, int[] contaminationLevels) {
+    private static void drawModel(VertexConsumer consumer, PoseStack.Pose pose, ColoredObjModel model, int[] bakedColors, int light, float frontWheelSteerDegrees, boolean tyresFitted, boolean picture, boolean independent, int[] tyrePaletteOffsets, int[] tyreHeat, int[] treadPhase, int[] treadBlur, int[] contaminationLevels, byte[] grooves) {
         float steerRadians = (float) Math.toRadians(-frontWheelSteerDegrees);
         float steerSin = (float) Math.sin(steerRadians);
         float steerCos = (float) Math.cos(steerRadians);
@@ -218,7 +229,7 @@ public class OpenwheelCarRenderer extends EntityRenderer<OpenwheelCarEntity, Ope
                 int wheel = (pattern >>> 7) & 3;
                 int detail = pattern & 63;
                 int condition = tyrePaletteOffsets[wheel];
-                int rotation = ((pattern >>> 9) + treadPhase[wheel]) % 48;
+                int rotation = ((pattern >>> 9 & 63) + treadPhase[wheel]) % TREAD_PHASES;
                 if (treadNormals[i] != null) {
                     // Use the full revolution for wear, with fine grain fading at speed.
                     int rollingWear = (detail & 56) | (rotation / 6);
@@ -249,6 +260,10 @@ public class OpenwheelCarRenderer extends EntityRenderer<OpenwheelCarEntity, Ope
                         color = shade(color, tyreHeat[wheel] * (lip ? 4 : -5));
                         normals = treadNormals[i][sector < width / 2 ? 2 : 3];
                     }
+                }
+                if (grooves != null && treadNormals[i] != null) {
+                    int groove = grooves[(pattern >>> 15) * TREAD_PHASES + rotation];
+                    if (groove != 0) color = shade(color, groove);
                 }
             }
             float pivotX = frontWheelPivots[i];
@@ -368,11 +383,15 @@ public class OpenwheelCarRenderer extends EntityRenderer<OpenwheelCarEntity, Ope
     }
 
     private static int[] bakeRollingTread(List<ColoredObjModel.Face> faces) {
-        float[] minY = {10, 10, 10, 10}, minZ = minY.clone();
-        float[] maxY = {-10, -10, -10, -10}, maxZ = maxY.clone();
+        float[] minY = {10, 10, 10, 10}, minZ = minY.clone(), minTreadX = minY.clone();
+        float[] maxY = {-10, -10, -10, -10}, maxZ = maxY.clone(), maxTreadX = maxY.clone();
         for (var face : faces) {
             int wheel = tyreWheel(face);
             if (wheel < 0) continue;
+            if (Math.abs(face.nx()) <= .55f) {
+                minTreadX[wheel] = Math.min(minTreadX[wheel], Math.min(Math.min(face.x0(), face.x1()), Math.min(face.x2(), face.x3())));
+                maxTreadX[wheel] = Math.max(maxTreadX[wheel], Math.max(Math.max(face.x0(), face.x1()), Math.max(face.x2(), face.x3())));
+            }
             minY[wheel] = Math.min(minY[wheel], Math.min(Math.min(face.y0(), face.y1()), Math.min(face.y2(), face.y3())));
             maxY[wheel] = Math.max(maxY[wheel], Math.max(Math.max(face.y0(), face.y1()), Math.max(face.y2(), face.y3())));
             minZ[wheel] = Math.min(minZ[wheel], Math.min(Math.min(face.z0(), face.z1()), Math.min(face.z2(), face.z3())));
@@ -389,9 +408,29 @@ public class OpenwheelCarRenderer extends EntityRenderer<OpenwheelCarEntity, Ope
             int lane = (int) Math.floor(x * 56);
             int phase = (int) Math.floor(Math.atan2(z, y) * (48 / (2 * Math.PI)));
             boolean sidewall = Math.abs(face.nx()) > 0.55f;
-            result[i] = (wheel << 7) | (sidewall ? 64 : 0) | ((lane & 7) << 3) | (phase & 7) | (Math.floorMod(phase, 48) << 9);
+            int grooveLane = sidewall ? 0 : Math.clamp((int) ((x - minTreadX[wheel]) * GROOVE_LANES
+                / (maxTreadX[wheel] - minTreadX[wheel])), 0, GROOVE_LANES - 1);
+            result[i] = (grooveLane << 15) | (Math.floorMod(phase, TREAD_PHASES) << 9)
+                | (wheel << 7) | (sidewall ? 64 : 0) | ((lane & 7) << 3) | (phase & 7);
         }
         return result;
+    }
+
+    private static byte[] bakeGrooves(boolean wet) {
+        byte[] grooves = new byte[GROOVE_LANES * TREAD_PHASES];
+        for (int lane = 0; lane < GROOVE_LANES; lane++) {
+            int fromCenter = Math.abs(2 * lane - (GROOVE_LANES - 1)) / 2;
+            for (int phase = 0; phase < TREAD_PHASES; phase++) {
+                // Intermediates have narrow, spaced chevrons. Wets use wider
+                // drainage cuts interrupted by two continuous channels.
+                int diagonal = wet ? (phase + fromCenter) % 8 : (phase + fromCenter / 2) % 12;
+                int shade = wet
+                    ? fromCenter == 3 ? -24 : diagonal <= 1 ? -21 : diagonal == 2 ? 4 : 0
+                    : diagonal == 0 && fromCenter > 0 ? -16 : diagonal == 1 && fromCenter > 0 ? 3 : 0;
+                grooves[lane * TREAD_PHASES + phase] = (byte) shade;
+            }
+        }
+        return grooves;
     }
 
     // Visual estimates derived from the already synced per-wheel wear and temperature.
@@ -406,7 +445,7 @@ public class OpenwheelCarRenderer extends EntityRenderer<OpenwheelCarEntity, Ope
 
     private static int blisterLevel(OpenwheelCarEntity car, int wheel, float temperature, float max) {
         // ERA already syncs persistent per-wheel blistering. Other models use an overheating cue.
-        float severity = car.usesEraSlickTemperatures()
+        float severity = car.usesEraTyreCondition()
             ? (float) Math.sqrt(Math.clamp(car.getTyreBlistering(wheel), 0, 1))
             : Math.clamp((temperature - max - 4) / 18, 0, 1);
         return Math.round((TEMPERATURE_LEVELS - 1) * severity);
@@ -546,6 +585,7 @@ public class OpenwheelCarRenderer extends EntityRenderer<OpenwheelCarEntity, Ope
         public int lightCoords;
         public int tyreCompound;
         public boolean tyresFitted = true;
+        private TyreType tyreType = TyreType.SLICK;
         public float jackLift;
         public float bumpPitch;
         public CarLiveryColors liveryColors = CarLiveryColors.DEFAULT;

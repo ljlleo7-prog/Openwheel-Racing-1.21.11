@@ -89,7 +89,7 @@ public final class VehiclePhysics {
     public static double predictedEraPedalGrip(PrototypeCarSetup setup, double speedKmh, boolean braking) {
         double speed = Math.max(0.0, speedKmh) / 3.6;
         double weight = CAR_MASS_KG * GRAVITY;
-        double downforce = 0.5 * 1.225 * 7.0 * setup.clACoefficient()
+        double downforce = 0.5 * 1.225 * 4.5 * setup.clACoefficient()
             * VehiclePhysicsPreset.ERA.downforceMultiplier() * speed * speed;
         double mu = ASPHALT_MU_LONGITUDINAL * setup.tyreMuCoefficient()
             * VehiclePhysicsPreset.ERA.tyreGripMultiplier();
@@ -460,14 +460,24 @@ public final class VehiclePhysics {
                                             double brakingAdjustment, double neutralAdjustment,
                                             double throttleAdjustment, boolean eraBalance) {
         double steeringDirection = Math.signum(steeringAngle);
-        if (steeringDirection == 0.0 || Math.abs(longitudinalSpeed) < 2.0) {
+        if (Math.abs(longitudinalSpeed) < 2.0) {
             return frontYawMoment + rearYawMoment;
+        }
+        double brakeUse = smoothstep(clamp(brakeInput, 0.0, 1.0));
+        double brakingScale = clamp(brakingAdjustment, 0.0, 1.5);
+        double availableTyreMoment = Math.abs(frontYawMoment) + Math.abs(rearYawMoment);
+        if (steeringDirection == 0.0) {
+            if (brakeUse <= 0.0 || brakingScale <= 0.0 || yawRate == 0.0) {
+                return frontYawMoment + rearYawMoment;
+            }
+            double straightRecovery = smoothstep(Math.abs(yawRate) / 0.35);
+            return frontYawMoment + rearYawMoment
+                - Math.signum(yawRate) * availableTyreMoment
+                    * Math.min(1.25, brakingScale) * brakeUse * straightRecovery;
         }
 
         double steeringUse = smoothstep(Math.abs(steeringAngle) / Math.toRadians(6.0));
-        double brakeUse = smoothstep(clamp(brakeInput, 0.0, 1.0));
         double throttleUse = smoothstep(clamp(throttleInput, 0.0, 1.0));
-        double brakingScale = clamp(brakingAdjustment, 0.0, 1.5);
         double neutralScale = clamp(neutralAdjustment, 0.0, 1.5);
         double throttleScale = clamp(throttleAdjustment, 0.0, 1.5);
         double nonBrakingYawAssist = 1.0 - smoothstep(clamp(brakeInput, 0.0, 1.0) / 0.05);
@@ -491,7 +501,6 @@ public final class VehiclePhysics {
         double adjustedRear = rearYawMoment
             + steeringDirection * rearCounterYaw * counterYawRelief * steeringUse
                 * smoothstep(yawDeficit) * turnInGate;
-        double availableTyreMoment = Math.abs(frontYawMoment) + Math.abs(rearYawMoment);
         double adjustedMoment = frontYawMoment + adjustedRear;
         if (!eraBalance) {
             double frontTurnIn = Math.max(0.0, frontYawMoment * steeringDirection);
@@ -513,7 +522,7 @@ public final class VehiclePhysics {
         double brakingRecovery = smoothstep(Math.abs(brakingYawError)
             / Math.max(0.08, desiredYawRate * 0.35));
         adjustedMoment -= Math.signum(brakingYawError) * availableTyreMoment
-            * Math.min(1.25, brakingScale) * brakeUse * steeringUse * brakingRecovery;
+            * Math.min(1.25, brakingScale) * brakeUse * brakingRecovery;
         return adjustedMoment;
     }
 
@@ -592,7 +601,7 @@ public final class VehiclePhysics {
 
     static double lowSpeedRearCorneringStiffnessScale(double speedMetersPerSecond,
                                                        double neutralAdjustment) {
-        return 1.0 - 0.30 * clamp(neutralAdjustment, 0.0, 1.5)
+        return 1.0 - 0.08 * clamp(neutralAdjustment, 0.0, 1.5)
             * lowSpeedCornerRotationBlend(speedMetersPerSecond);
     }
 
@@ -777,6 +786,10 @@ public final class VehiclePhysics {
         return currentAngle + (targetAngle - currentAngle) * gain;
     }
 
+    static double scaleSteeringLock(double steeringLock, double curveScale, double steeringRatio) {
+        return steeringLock * curveScale / steeringRatio;
+    }
+
     static double steeringLockForInputSource(boolean keyboardInput, double mechanicalLock,
                                              double keyboardSpeedLock) {
         return keyboardInput ? Math.max(0.0, keyboardSpeedLock) : Math.max(0.0, mechanicalLock);
@@ -818,7 +831,7 @@ public final class VehiclePhysics {
         double understeer = clamp(frontExcess / Math.toRadians(7.0), 0.0, 1.0);
         double oversteer = clamp(rearExcess / Math.toRadians(5.0), 0.0, 1.0);
 
-        double throttleIntervention = Math.max(understeer, steerUse * speedUse * 0.30);
+        double throttleIntervention = Math.max(Math.max(understeer, oversteer), steerUse * speedUse * 0.30);
         double deliveredThrottle = clamp(throttle, 0.0, 1.0)
             * (1.0 - assist * throttleIntervention * 0.50);
         double deliveredBrake = clamp(brake, 0.0, 1.0)

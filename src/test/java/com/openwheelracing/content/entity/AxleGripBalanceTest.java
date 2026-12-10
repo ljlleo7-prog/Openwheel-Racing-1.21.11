@@ -141,8 +141,8 @@ class AxleGripBalanceTest {
 
     @Test
     void lowSpeedRearCorneringStiffnessRemovesNeutralUndersteerWithoutChangingHighSpeedBalance() {
-        assertEquals(0.70, VehiclePhysics.lowSpeedRearCorneringStiffnessScale(30.0, 1.0), 1.0E-12);
-        assertEquals(0.85, VehiclePhysics.lowSpeedRearCorneringStiffnessScale(42.5, 1.0), 1.0E-12);
+        assertEquals(0.92, VehiclePhysics.lowSpeedRearCorneringStiffnessScale(30.0, 1.0), 1.0E-12);
+        assertEquals(0.96, VehiclePhysics.lowSpeedRearCorneringStiffnessScale(42.5, 1.0), 1.0E-12);
         assertEquals(1.0, VehiclePhysics.lowSpeedRearCorneringStiffnessScale(55.0, 1.0), 1.0E-12);
     }
 
@@ -250,6 +250,15 @@ class AxleGripBalanceTest {
     }
 
     @Test
+    void brakingRecoveryStillOpposesResidualYawAfterSteeringRelease() {
+        double straightRecovery = VehiclePhysics.balancedHandlingYawMoment(
+            -10_000.0, 6_000.0, 0.0, 45.0, -1.0, 3.6, 1.0, 0.0, 1.0, 1.0, 1.0, true);
+
+        assertTrue(straightRecovery > 0.0,
+            "Straightening the wheel while braking must still oppose residual spin yaw");
+    }
+
+    @Test
     void zeroYawAdjustmentsRestoreRawMomentAndRearStiffness() {
         double rawMoment = VehiclePhysics.balancedHandlingYawMoment(
             12_000.0, -8_000.0, Math.toRadians(6.0), 25.0, 0.4, 3.6,
@@ -258,7 +267,7 @@ class AxleGripBalanceTest {
         assertEquals(4_000.0, rawMoment, 1.0E-9);
         assertEquals(1.0,
             VehiclePhysics.lowSpeedRearCorneringStiffnessScale(25.0, 0.0), 1.0E-12);
-        assertEquals(0.55,
+        assertEquals(0.88,
             VehiclePhysics.lowSpeedRearCorneringStiffnessScale(25.0, 1.5), 1.0E-12);
     }
 }

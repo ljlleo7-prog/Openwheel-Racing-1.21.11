@@ -6,9 +6,15 @@ public record PedalProfile(long packed) {
     public static final int POINTS = 7;
     public static final int MAX_PERCENT = 150;
     public static final int DEFAULT_PERCENT = 97;
-    public static final PedalProfile FACTORY = new PedalProfile(0L);
     private static final int REFERENCE_SHIFT = POINTS * Byte.SIZE;
     private static final long POINT_MASK = (1L << REFERENCE_SHIFT) - 1;
+    public static final PedalProfile FACTORY = new PedalProfile(0L);
+    public static final PedalProfile STEERING_FACTORY = new PedalProfile(0x64646464646464L);
+
+    public static PedalProfile steering(long packed) {
+        long points = packed & POINT_MASK;
+        return points == 0L ? STEERING_FACTORY : new PedalProfile(points);
+    }
 
     public PedalProfile {
         long points = packed & POINT_MASK;

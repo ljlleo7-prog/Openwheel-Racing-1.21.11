@@ -5,7 +5,6 @@ import com.openwheelracing.client.map.CircuitMapRenderer;
 import com.openwheelracing.client.map.ClientTrackMapCache;
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
 import com.openwheelracing.content.entity.VehiclePhysics;
-import com.openwheelracing.content.entity.EraSlickCompound;
 import com.openwheelracing.content.entity.VehiclePhysicsPresetState;
 import com.openwheelracing.content.race.OWRLapRecords;
 import com.openwheelracing.content.race.RaceFlagMode;
@@ -401,9 +400,8 @@ public final class CarHudOverlay {
             Math.min(0.85f, 128.0f / Math.max(1, font.width(tyreLabel))), compoundColor, false);
         float min = car.getTyreWorkingTemperatureMinCelsius();
         float max = car.getTyreWorkingTemperatureMaxCelsius();
-        boolean eraSlick = car.usesEraSlickTemperatures();
-        float carcassMin = eraSlick ? EraSlickCompound.CARCASS_WORKING_MIN : min;
-        float carcassMax = eraSlick ? EraSlickCompound.CARCASS_WORKING_MAX : max;
+        float carcassMin = car.getTyreCarcassWorkingMinCelsius();
+        float carcassMax = car.getTyreCarcassWorkingMaxCelsius();
         // Physics lateral offsets are positive toward the driver's left.
         drawTyreStatus(graphics, font, x + 22, tyreY + 18, car.getTyreTemperatureFrCelsius(), car.getTyreCarcassTemperatureFrCelsius(),
             min, max, carcassMin, carcassMax, car.getDisplayedTyreWearPercent(1), car.getTyrePermanentGripLoss(1));

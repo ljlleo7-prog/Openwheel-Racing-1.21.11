@@ -33,7 +33,6 @@ public final class OWRCreativeTabs {
             output.accept(OWRBlocks.FLAG_LIGHT_ITEM.get());
             output.accept(OWRBlocks.STARTING_LIGHT_ITEM.get());
             output.accept(OWRBlocks.PIT_LIGHT_ITEM.get());
-            output.accept(OWRBlocks.PHOTOGATE_ITEM.get());
             output.accept(OWRBlocks.TRACK_LIGHT_ITEM.get());
             output.accept(OWRBlocks.ASPHALT_TRACK_ITEM.get());
             output.accept(OWRBlocks.ASPHALT_TRACK_SLAB_ITEM.get());

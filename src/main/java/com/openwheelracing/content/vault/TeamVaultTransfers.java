@@ -157,6 +157,10 @@ public final class TeamVaultTransfers {
                     return Result.PENDING;
                 if (!family.equals(family(delivered)) || !UUID.fromString(reply.get("id").getAsString()).equals(identity(delivered, family)))
                     return Result.PENDING;
+                if (reply.has("rating") && (family.equals("car") || family.equals("chassis") || family.equals("steering_controls"))) {
+                    int rating = reply.get("rating").getAsInt();
+                    if (rating >= 75 && rating <= 125) delivered.set(OWRDataComponents.PART_RATING.get(), rating);
+                }
                 if (reply.has("model")) {
                     String model = reply.get("model").getAsString();
                     if (!model.isBlank() && model.length() <= 80) {

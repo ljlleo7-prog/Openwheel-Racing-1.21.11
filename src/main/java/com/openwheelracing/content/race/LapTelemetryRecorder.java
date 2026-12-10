@@ -11,6 +11,17 @@ public final class LapTelemetryRecorder {
     private static final int SAMPLE_INTERVAL_TICKS = 5;
     private static final int INITIAL_CAPACITY = 128;
 
+    private final java.util.function.Supplier<LapTyreSample> tyreSource;
+    private LapTyreSample[] tyres;
+
+    public LapTelemetryRecorder() {
+        this(null);
+    }
+
+    public LapTelemetryRecorder(java.util.function.Supplier<LapTyreSample> tyreSource) {
+        this.tyreSource = tyreSource;
+    }
+
     private UUID driverId;
     private String driverName = "";
     private String dimensionId = "";
@@ -119,6 +130,7 @@ public final class LapTelemetryRecorder {
         worldY[index] = toCentimeters(y);
         worldZ[index] = toCentimeters(z);
         status[index] = (byte) trackingStatus;
+        if (tyres != null) tyres[index] = tyreSource.get();
     }
 
     public Optional<Snapshot> finish(long lapId, int lapMillis) {
@@ -129,7 +141,8 @@ public final class LapTelemetryRecorder {
         Snapshot snapshot = new Snapshot(lapId, driverId, driverName, dimensionId, trackId, routeId, lapMillis, routeLength,
             Arrays.copyOf(elapsed, count), Arrays.copyOf(routeDistance, count), Arrays.copyOf(covered, count),
             Arrays.copyOf(speed, count), Arrays.copyOf(worldX, count), Arrays.copyOf(worldY, count),
-            Arrays.copyOf(worldZ, count), Arrays.copyOf(status, count));
+            Arrays.copyOf(worldZ, count), Arrays.copyOf(status, count),
+            tyres == null ? null : Arrays.copyOf(tyres, count));
         reset();
         return Optional.of(snapshot);
     }
@@ -166,6 +179,7 @@ public final class LapTelemetryRecorder {
         count = 0;
         elapsed = routeDistance = covered = speed = worldX = worldY = worldZ = new int[0];
         status = new byte[0];
+        tyres = null;
     }
 
     private void allocate(int capacity) {
@@ -177,6 +191,7 @@ public final class LapTelemetryRecorder {
         worldY = new int[capacity];
         worldZ = new int[capacity];
         status = new byte[capacity];
+        if (tyreSource != null) tyres = new LapTyreSample[capacity];
     }
 
     private void ensureCapacity(int required) {
@@ -190,6 +205,7 @@ public final class LapTelemetryRecorder {
         worldY = Arrays.copyOf(worldY, next);
         worldZ = Arrays.copyOf(worldZ, next);
         status = Arrays.copyOf(status, next);
+        if (tyres != null) tyres = Arrays.copyOf(tyres, next);
     }
 
     private void decimate() {
@@ -204,6 +220,7 @@ public final class LapTelemetryRecorder {
                 worldY[retained] = worldY[source];
                 worldZ[retained] = worldZ[source];
                 status[retained] = status[source];
+                if (tyres != null) tyres[retained] = tyres[source];
             }
             retained++;
         }
@@ -223,7 +240,14 @@ public final class LapTelemetryRecorder {
     public record Snapshot(long lapId, UUID driverId, String driverName, String dimensionId, UUID trackId, UUID routeId,
                           int lapMillis, double routeLength, int[] elapsedMillis, int[] routeDistanceCm,
                           int[] coveredDistanceCm, int[] speedCmps, int[] worldXCm, int[] worldYCm,
-                          int[] worldZCm, byte[] trackingStatus) {
+                          int[] worldZCm, byte[] trackingStatus, LapTyreSample[] tyreSamples) {
+        public Snapshot(long lapId, UUID driverId, String driverName, String dimensionId, UUID trackId, UUID routeId,
+                        int lapMillis, double routeLength, int[] elapsedMillis, int[] routeDistanceCm,
+                        int[] coveredDistanceCm, int[] speedCmps, int[] worldXCm, int[] worldYCm, int[] worldZCm,
+                        byte[] trackingStatus) {
+            this(lapId, driverId, driverName, dimensionId, trackId, routeId, lapMillis, routeLength, elapsedMillis,
+                routeDistanceCm, coveredDistanceCm, speedCmps, worldXCm, worldYCm, worldZCm, trackingStatus, null);
+        }
         public Snapshot {
             elapsedMillis = elapsedMillis.clone();
             routeDistanceCm = routeDistanceCm.clone();
@@ -233,17 +257,18 @@ public final class LapTelemetryRecorder {
             worldYCm = worldYCm.clone();
             worldZCm = worldZCm.clone();
             trackingStatus = trackingStatus.clone();
+            tyreSamples = tyreSamples == null ? null : tyreSamples.clone();
         }
 
         public LapTelemetryData toData() {
             return new LapTelemetryData(lapId, driverName, lapMillis, routeLength, elapsedMillis, routeDistanceCm,
-                coveredDistanceCm, speedCmps, worldXCm, worldYCm, worldZCm, trackingStatus);
+                coveredDistanceCm, speedCmps, worldXCm, worldYCm, worldZCm, trackingStatus, tyreSamples);
         }
 
         public Snapshot withLapId(long newLapId, int newLapMillis) {
             return new Snapshot(newLapId, driverId, driverName, dimensionId, trackId, routeId, newLapMillis,
                 routeLength, elapsedMillis, routeDistanceCm, coveredDistanceCm, speedCmps, worldXCm,
-                worldYCm, worldZCm, trackingStatus);
+                worldYCm, worldZCm, trackingStatus, tyreSamples);
         }
 
         public Snapshot slice(long newLapId, LapTelemetryLapSplitter.Split split) {
@@ -272,7 +297,8 @@ public final class LapTelemetryRecorder {
                 splitStatus[target] = trackingStatus[source];
             }
             return new Snapshot(newLapId, driverId, driverName, dimensionId, trackId, routeId, split.lapMillis(),
-                routeLength, splitElapsed, splitRoute, splitCovered, splitSpeed, splitX, splitY, splitZ, splitStatus);
+                routeLength, splitElapsed, splitRoute, splitCovered, splitSpeed, splitX, splitY, splitZ, splitStatus, tyreSamples == null ? null
+                    : Arrays.copyOfRange(tyreSamples, split.startSample(), split.endSample() + 1));
         }
     }
 }

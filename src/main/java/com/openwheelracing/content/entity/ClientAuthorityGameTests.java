@@ -192,6 +192,13 @@ public final class ClientAuthorityGameTests {
                 }
             }
             validateEraWheelCoupledRpm(helper, start);
+            long steering = com.openwheelracing.content.car.PedalProfile.STEERING_FACTORY.withPoint(0, 55).packed();
+            double defaultLock = eraSteeringProfileAngle(level, start, 0L, 0);
+            double reducedLock = eraSteeringProfileAngle(level, start, steering, 0);
+            double trimmedLock = eraSteeringProfileAngle(level, start, steering, 1);
+            helper.assertTrue(defaultLock > reducedLock && reducedLock > trimmedLock && trimmedLock > 0.0,
+                "The ERA steering curve and cockpit ratio trim must both reduce steering angle");
+
             var low = com.openwheelracing.content.car.PedalProfile.FACTORY.withPoint(0, 10).withPoint(1, 10);
             var high = com.openwheelracing.content.car.PedalProfile.FACTORY.withPoint(0, 150).withPoint(1, 150);
             double lowThrottle = eraPedalTestSpeed(level, start, low.packed(), 0.0, 1.0f, 0.0f, 6);
@@ -265,6 +272,23 @@ public final class ClientAuthorityGameTests {
         } finally {
             car.discard();
             presets.setPreset(previousPreset);
+        }
+    }
+
+    private static double eraSteeringProfileAngle(net.minecraft.server.level.ServerLevel level, Vec3 start,
+                                                  long steering, int trimDirection) {
+        var car = new OpenwheelCarEntity(OWREntities.PROTOTYPE_CAR.get(), level);
+        try {
+            car.setPos(start);
+            car.setOnGround(true);
+            car.setDriverSteeringProfile(steering);
+            if (trimDirection != 0) {
+                car.adjustCockpitControl(OpenwheelCarEntity.CockpitControl.STEERING_RATIO, trimDirection);
+            }
+            runEraThermalPhase(car, 1, 20, 0.0f, 0.0f, 1.0f);
+            return Math.abs(car.getSteeringAngleRadians());
+        } finally {
+            car.discard();
         }
     }
 
@@ -367,10 +391,55 @@ public final class ClientAuthorityGameTests {
             helper.assertTrue(frontAfterBrake > frontBeforeBrake, "Friction braking must warm the front carcass");
             car.restoreRollbackMotion(hotTyres);
             validateEraHighSpeedCruise(helper, car, asphalt.getBlock());
+            validateEraRainTyreCooling(helper, start.add(0, 0, 25));
         } catch (java.io.IOException exception) {
             throw new IllegalStateException("Unable to verify the thermal physics recording", exception);
         } finally {
             car.discard();
+        }
+    }
+
+    private static void validateEraRainTyreCooling(GameTestHelper helper, Vec3 start) {
+        var level = helper.getLevel();
+        var property = com.openwheelracing.content.block.WettableTrack.MOISTURE;
+        var asphalt = com.openwheelracing.registry.OWRBlocks.ASPHALT_TRACK.get().defaultBlockState();
+        var dry = com.openwheelracing.content.block.TrackMoisture.DRY;
+        var soaking = com.openwheelracing.content.block.TrackMoisture.SOAKING;
+        for (var type : List.of(com.openwheelracing.content.car.TyreType.INTERMEDIATE,
+                com.openwheelracing.content.car.TyreType.WET)) {
+            double dryTread = 0.0;
+            for (var moisture : List.of(dry, soaking)) {
+                for (int z = -4; z <= 500; z++) {
+                    for (int x = -2; x <= 2; x++) {
+                        level.setBlock(BlockPos.containing(start.add(x, -1, z)), asphalt.setValue(property, moisture), 3);
+                    }
+                }
+                var car = new OpenwheelCarEntity(OWREntities.PROTOTYPE_CAR.get(), level);
+                try {
+                    car.setPos(start);
+                    car.setOnGround(true);
+                    car.applyTyres(3, type);
+                    for (int gear = 0; gear < 4; gear++) car.shiftLocal(1);
+                    car.setDeltaMovement(0, 0, 150.0 / 72.0);
+                    var seed = car.captureRollbackMotion();
+                    java.util.Arrays.fill(seed.state(), 25, 33, 80.0);
+                    car.restoreRollbackMotion(seed);
+                    runEraThermalPhase(car, 1, 100, 0.3f, 0.0f, 0.0f);
+                    double tread = car.getTyreTemperatureFlCelsius();
+                    com.mojang.logging.LogUtils.getLogger().info("ERA {} on {} after 5 s: tread {} C, carcass {} C",
+                        type, moisture, tread, car.getTyreCarcassTemperatureFlCelsius());
+                    helper.assertTrue(car.getZ() > start.z + 100 && car.getZ() < start.z + 500,
+                        "Rain-tyre cooling fixture must roll along the test straight");
+                    if (moisture == dry) {
+                        dryTread = tread;
+                    } else {
+                        helper.assertTrue(tread < dryTread - 3.0,
+                            type + " must shed more tread heat on soaking asphalt. Dry " + dryTread + " C, wet " + tread + " C");
+                    }
+                } finally {
+                    car.discard();
+                }
+            }
         }
     }
 
@@ -1244,20 +1313,59 @@ public final class ClientAuthorityGameTests {
             car.getUUID(), car.level().dimension().identifier().toString(), motion);
     }
 
+    private static void validateCarpetedPitExit(GameTestHelper helper, Vec3 floor) {
+        var level = helper.getLevel();
+        var pitLane = com.openwheelracing.registry.OWRBlocks.PIT_LANE.get().defaultBlockState();
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -3; z <= 13; z++) {
+                level.setBlock(BlockPos.containing(floor.add(x, -1, z)), pitLane, 3);
+            }
+        }
+        // Just one rear tyre starts over carpet, and that side steps down first.
+        var carpetPos = BlockPos.containing(floor.add(1, 0, -2));
+        level.setBlock(carpetPos, Blocks.RED_CARPET.defaultBlockState(), 3);
+        var car = new OpenwheelCarEntity(OWREntities.PROTOTYPE_CAR.get(), level);
+        try {
+            car.setPos(floor.add(0, 1.0 / 16.0, 0));
+            car.setOnGround(true);
+            car.shiftLocal(1);
+            runEraThermalPhase(car, 1, 1, 0.8f, 0.0f, 0.0f);
+            helper.assertTrue(Math.abs(car.getDebugRlLongForce() - car.getDebugRrLongForce()) < 20,
+                "Carpet over one tyre must not split rear traction on the same pit surface");
+            runEraThermalPhase(car, 2, 17, 0.8f, 0.0f, 0.0f);
+            helper.assertTrue(car.getZ() > floor.z + 1.0 && Math.abs(car.getYRot()) < 2.0 && car.onGround(),
+                "The car must drive straight off a one-sided carpet step");
+            helper.assertTrue(level.getBlockState(carpetPos).is(Blocks.RED_CARPET),
+                "Driving out of the bay must preserve the carpet");
+        } finally {
+            car.discard();
+            for (int x = -3; x <= 3; x++) {
+                for (int z = -3; z <= 13; z++) {
+                    level.setBlock(BlockPos.containing(floor.add(x, -1, z)), Blocks.STONE.defaultBlockState(), 3);
+                }
+            }
+            level.removeBlock(carpetPos, false);
+        }
+    }
+
     private static void sharedCar(GameTestHelper helper) {
         var level = helper.getLevel();
-        Vec3 origin = helper.absoluteVec(new Vec3(8.5, 3, 8.5));
+        Vec3 floor = helper.absoluteVec(new Vec3(8.5, 3, 8.5));
         var chunks = new ArrayList<net.minecraft.world.level.ChunkPos>();
-        for (int cx = ((int) origin.x - 12) >> 4; cx <= ((int) origin.x + 12) >> 4; cx++)
-            for (int cz = ((int) origin.z - 12) >> 4; cz <= ((int) origin.z + 12) >> 4; cz++) {
+        for (int cx = ((int) floor.x - 12) >> 4; cx <= ((int) floor.x + 12) >> 4; cx++)
+            for (int cz = ((int) floor.z - 12) >> 4; cz <= ((int) floor.z + 12) >> 4; cz++) {
                 level.setChunkForced(cx, cz, true); chunks.add(new net.minecraft.world.level.ChunkPos(cx, cz));
             }
         for (int x = -10; x <= 10; x++) for (int z = -10; z <= 10; z++) {
-            level.setBlock(BlockPos.containing(origin.add(x, -1, z)), Blocks.STONE.defaultBlockState(), 3);
-            for (int y = 0; y < 8; y++) level.removeBlock(BlockPos.containing(origin.add(x, y, z)), false);
+            level.setBlock(BlockPos.containing(floor.add(x, -1, z)), Blocks.STONE.defaultBlockState(), 3);
+            for (int y = 0; y < 8; y++) level.removeBlock(BlockPos.containing(floor.add(x, y, z)), false);
         }
-        level.setBlock(BlockPos.containing(origin.add(0, -1, 0)),
+        validateCarpetedPitExit(helper, floor.add(0, 0, -6));
+        level.setBlock(BlockPos.containing(floor.add(0, -1, 0)),
             com.openwheelracing.registry.OWRBlocks.PIT_STOP_MARK.get().defaultBlockState(), 3);
+        // An adjacent carpet raises the body even though its centre is over the bare mark.
+        level.setBlock(BlockPos.containing(floor.add(1, 0, 0)), Blocks.RED_CARPET.defaultBlockState(), 3);
+        Vec3 origin = floor.add(0, 1.0 / 16.0, 0);
         Driver driver = new Driver(helper, "shared-driver"), replacement = new Driver(helper, "replacement-driver");
         Driver crew = new Driver(helper, "pit-crew"), colleague = new Driver(helper, "second-technician");
         for (var actor : List.of(driver, replacement, crew, colleague)) {

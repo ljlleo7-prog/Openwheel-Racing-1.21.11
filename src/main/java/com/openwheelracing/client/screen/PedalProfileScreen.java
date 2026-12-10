@@ -17,7 +17,10 @@ final class PedalProfileScreen extends Screen {
     private final Screen parent;
     private final WheelInputSettings settings;
     private PrototypeCarSetup draft;
-    private boolean braking = true;
+    private enum ProfileTab { BRAKE, THROTTLE, STEERING }
+
+    private ProfileTab tab = ProfileTab.BRAKE;
+    private PedalProfile steeringProfile;
     private int selectedPoint;
     private int x;
     private int y;
@@ -33,6 +36,7 @@ final class PedalProfileScreen extends Screen {
             && player.getVehicle() instanceof com.openwheelracing.content.entity.OpenwheelCarEntity car
             ? car.getSetup() : PrototypeCarSetup.DEFAULT;
         draft = preview.withPedalProfiles(settings.localBrakeProfile, settings.localThrottleProfile);
+        steeringProfile = PedalProfile.steering(settings.localSteeringProfile);
     }
 
     @Override
@@ -45,21 +49,24 @@ final class PedalProfileScreen extends Screen {
         int referenceY = y + graphHeight + 50;
         int controls = referenceY + 22;
 
-        Button brakeTab = addRenderableWidget(Button.builder(text("brake"), button -> selectProfile(true))
-            .bounds(x + 12, y + 25, 88, 18).build());
-        Button throttleTab = addRenderableWidget(Button.builder(text("throttle"), button -> selectProfile(false))
-            .bounds(x + 104, y + 25, 88, 18).build());
-        brakeTab.active = !braking;
-        throttleTab.active = braking;
-
-        int referenceWidth = (panelWidth - 24) / 3;
-        for (PedalProfile.Reference reference : PedalProfile.Reference.values()) {
+        int tabWidth = (panelWidth - 24) / ProfileTab.values().length;
+        for (ProfileTab option : ProfileTab.values()) {
             Button button = addRenderableWidget(Button.builder(
-                text("reference." + reference.name().toLowerCase(java.util.Locale.ROOT)), ignored -> {
-                    setProfile(profile().withReference(reference));
-                    rebuildWidgets();
-                }).bounds(x + 12 + reference.ordinal() * referenceWidth, referenceY, referenceWidth - 2, 18).build());
-            button.active = profile().reference(braking) != reference;
+                text(option.name().toLowerCase(java.util.Locale.ROOT)), ignored -> selectProfile(option))
+                .bounds(x + 12 + option.ordinal() * tabWidth, y + 25, tabWidth - 2, 18).build());
+            button.active = option != tab;
+        }
+
+        if (tab != ProfileTab.STEERING) {
+            int referenceWidth = (panelWidth - 24) / 3;
+            for (PedalProfile.Reference reference : PedalProfile.Reference.values()) {
+                Button button = addRenderableWidget(Button.builder(
+                    text("reference." + reference.name().toLowerCase(java.util.Locale.ROOT)), ignored -> {
+                        setProfile(profile().withReference(reference));
+                        rebuildWidgets();
+                    }).bounds(x + 12 + reference.ordinal() * referenceWidth, referenceY, referenceWidth - 2, 18).build());
+                button.active = profile().reference(tab == ProfileTab.BRAKE) != reference;
+            }
         }
 
         int pointWidth = (panelWidth - 24) / PedalProfile.POINTS;
@@ -73,29 +80,37 @@ final class PedalProfileScreen extends Screen {
             button.active = point != selectedPoint;
         }
         addRenderableWidget(new PointSlider(x + 12, controls + 22, panelWidth - 24));
-        addRenderableWidget(Button.builder(text("factory"), ignored -> { setProfile(PedalProfile.FACTORY); rebuildWidgets(); })
+        addRenderableWidget(Button.builder(text("factory"), ignored -> { setProfile(tab == ProfileTab.STEERING ? PedalProfile.STEERING_FACTORY : PedalProfile.FACTORY); rebuildWidgets(); })
             .bounds(x + 12, controls + 46, 72, 18).build());
         addRenderableWidget(Button.builder(text("done"), ignored -> saveAndReturn())
             .bounds(x + panelWidth - 84, controls + 46, 72, 18).build());
     }
 
-    private void selectProfile(boolean brake) {
-        braking = brake;
+    private void selectProfile(ProfileTab option) {
+        tab = option;
         rebuildWidgets();
     }
 
     private PedalProfile profile() {
-        return new PedalProfile(braking ? draft.brakeProfile() : draft.throttleProfile());
+        return switch (tab) {
+            case BRAKE -> new PedalProfile(draft.brakeProfile());
+            case THROTTLE -> new PedalProfile(draft.throttleProfile());
+            case STEERING -> steeringProfile;
+        };
     }
 
     private void setProfile(PedalProfile profile) {
-        draft = braking ? draft.withPedalProfiles(profile.packed(), draft.throttleProfile())
-            : draft.withPedalProfiles(draft.brakeProfile(), profile.packed());
+        switch (tab) {
+            case BRAKE -> draft = draft.withPedalProfiles(profile.packed(), draft.throttleProfile());
+            case THROTTLE -> draft = draft.withPedalProfiles(draft.brakeProfile(), profile.packed());
+            case STEERING -> steeringProfile = profile;
+        }
     }
 
     private void saveAndReturn() {
         settings.localBrakeProfile = draft.brakeProfile();
         settings.localThrottleProfile = draft.throttleProfile();
+        settings.localSteeringProfile = steeringProfile.packed();
         onClose();
     }
 
@@ -115,10 +130,19 @@ final class PedalProfileScreen extends Screen {
         graphics.fill(x, y, x + panelWidth, y + graphHeight + 144, 0xFF252E39);
         graphics.drawString(font, title, x + 12, y + 10, TEXT, false);
         int right = x + panelWidth - 12;
-        Component legend = text("grip");
-        graphics.drawString(font, legend, right - font.width(legend), y + 10, MUTED, false);
-        Component limitLegend = text("target");
-        graphics.drawString(font, limitLegend, right - font.width(limitLegend), y + 30, CURVE, false);
+        Component legend = text(tab == ProfileTab.STEERING ? "steering_reference" : "grip");
+        Component limitLegend = text(tab == ProfileTab.STEERING ? "steering_target" : "target");
+        boolean steering = tab == ProfileTab.STEERING;
+        int legendY = steering ? y + 59 + graphHeight : y + 10;
+        if (steering) {
+            graphics.drawString(font, legend, x + 12, legendY, MUTED, false);
+        } else {
+            int legendX = right - font.width(limitLegend) - font.width(legend) - 8;
+            if (legendX >= x + 20 + font.width(title)) {
+                graphics.drawString(font, legend, legendX, legendY, MUTED, false);
+            }
+        }
+        graphics.drawString(font, limitLegend, right - font.width(limitLegend), legendY, CURVE, false);
         drawGraph(graphics, x + 14, y + 46, panelWidth - 28, graphHeight - 2);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
@@ -127,12 +151,14 @@ final class PedalProfileScreen extends Screen {
         int bottom = top + height;
         graphics.fill(left, top, left + graphWidth + 1, bottom + 1, 0xFF151E28);
         PedalProfile profile = profile();
-        double max = VehiclePhysics.predictedEraPedalGrip(draft, 360, braking) * 1.5;
+        boolean steering = tab == ProfileTab.STEERING;
+        boolean braking = tab == ProfileTab.BRAKE;
+        double max = (steering ? 1.0 : VehiclePhysics.predictedEraPedalGrip(draft, 360, braking)) * 1.5;
         int previousGrip = bottom;
         int previousDemand = bottom;
         for (int px = 0; px <= graphWidth; px++) {
             double speed = 360.0 * px / graphWidth;
-            double grip = VehiclePhysics.predictedEraPedalGrip(draft, speed, braking);
+            double grip = steering ? 1.0 : VehiclePhysics.predictedEraPedalGrip(draft, speed, braking);
             int gripY = bottom - (int) Math.round(height * grip / max);
             int demandY = bottom - (int) Math.round(height * grip * profile.fractionAt(speed) / max);
             if (px > 0) {
@@ -156,7 +182,7 @@ final class PedalProfileScreen extends Screen {
 
         @Override
         protected void updateMessage() {
-            setMessage(text("point", selectedPoint * PedalProfile.STEP_KMH, percent()));
+            setMessage(text(tab == ProfileTab.STEERING ? "steering_point" : "point", selectedPoint * PedalProfile.STEP_KMH, percent()));
         }
 
         @Override

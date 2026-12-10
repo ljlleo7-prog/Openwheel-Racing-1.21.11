@@ -76,52 +76,56 @@ class RemoteCarPoseTest {
     }
 
     @Test
-    void kinematicDeadReckoningAdvancesWithLeadAndCapsWhenPacketStalls() {
+    void kinematicChaseAdvancesSmoothlyAndNeverPushesUnderground() {
         var poses = new RemoteCarPose();
-        // 2 blocks/tick = 40 blocks/sec along +Z, with 50ms latency lead -> starts at z = 2.0
-        poses.acceptKinematics(0L, 1, 0.0, 64.0, 0.0, 0.0, -0.4, 2.0, 0.0f, 0.0f, 0.05, true, false);
+        // 2 blocks/tick = 40 blocks/sec along +Z, with 40ms latency lead -> initial displayed pose at z = 1.6
+        poses.acceptKinematics(0L, 1, 0.0, 64.0, 0.0, 0.0, -0.4, 2.0, 0.0f, 0.0f, 0.04, true, false);
         var atReceive = poses.sample(0L, 0.0, 64.0, 0.0, 0.0f);
-        assertEquals(2.0, atReceive.z(), 1e-6);
+        assertEquals(1.6, atReceive.z(), 1e-6);
         assertEquals(64.0, atReceive.y(), 1e-6, "Negative vertical gravity must never push remote cars underground");
 
-        // 40ms later: total dt = 0.09s -> z = 3.6
-        var after40ms = poses.sample(40_000_000L, 0.0, 64.0, 0.0, 0.0f);
-        assertEquals(3.6, after40ms.z(), 1e-6);
-        assertEquals(64.0, after40ms.y(), 1e-6);
-
-        // 400ms later (still within 500ms timeout): capped at MAX_TOTAL_EXTRAPOLATION_SECONDS (0.09s -> 3.6)
-        var stalled = poses.sample(400_000_000L, 0.0, 64.0, 0.0, 0.0f);
-        assertEquals(40.0 * RemoteCarPose.MAX_TOTAL_EXTRAPOLATION_SECONDS, stalled.z(), 1e-6);
-        assertEquals(64.0, stalled.y(), 1e-6);
+        // Stepping in 10ms increments smoothly advances toward the capped target (0.075s -> 3.0) with no jumps.
+        double prevZ = atReceive.z();
+        for (long t = 10_000_000L; t <= 400_000_000L; t += 10_000_000L) {
+            var p = poses.sample(t, 0.0, 64.0, 0.0, 0.0f);
+            assertTrue(p.z() >= prevZ - 1e-9, "Displayed Z must advance monotonically");
+            assertEquals(64.0, p.y(), 1e-6);
+            prevZ = p.z();
+        }
+        assertEquals(40.0 * RemoteCarPose.MAX_TOTAL_EXTRAPOLATION_SECONDS, prevZ, 0.05);
     }
 
     @Test
     void kinematicArcExtrapolationCurvesClockwiseForPositiveYawRate() {
         var poses = new RemoteCarPose();
         // Facing +Z (yaw = 0), moving +Z at 20 blocks/s (1 block/tick), turning clockwise (+yawRate = 1 rad/s)
-        poses.acceptKinematics(0L, 1, 0.0, 64.0, 0.0, 0.0, 0.0, 1.0, 0.0f, 1.0f, 0.05, true, false);
+        poses.acceptKinematics(0L, 1, 0.0, 64.0, 0.0, 0.0, 0.0, 1.0, 0.0f, 1.0f, 0.04, true, false);
         var pose = poses.sample(0L, 0.0, 64.0, 0.0, 0.0f);
-        // Exact arc: dx = -20*(1 - cos(0.05)), dz = 20*sin(0.05)
-        assertEquals(-20.0 * (1.0 - Math.cos(0.05)), pose.x(), 1e-5);
-        assertEquals(20.0 * Math.sin(0.05), pose.z(), 1e-5);
-        assertEquals((float) Math.toDegrees(0.05), pose.yaw(), 1e-4f);
+        // Exact arc: dx = -20*(1 - cos(0.04)), dz = 20*sin(0.04)
+        assertEquals(-20.0 * (1.0 - Math.cos(0.04)), pose.x(), 1e-5);
+        assertEquals(20.0 * Math.sin(0.04), pose.z(), 1e-5);
+        assertEquals((float) Math.toDegrees(0.04), pose.yaw(), 1e-4f);
     }
 
     @Test
-    void kinematicUpdatesBlendSmoothlyAndIgnoreOutOfOrderSequences() {
+    void kinematicCorrectionsEnforceC0ContinuityAcrossLagSpikesAndTimeouts() {
         var poses = new RemoteCarPose();
         poses.acceptKinematics(0L, 10, 0.0, 64.0, 0.0, 0.0, 0.0, 1.0, 0.0f, 0.0f, 0.0, true, false);
         var beforeUpdate = poses.sample(50_000_000L, 0.0, 64.0, 0.0, 0.0f);
-        assertEquals(1.0, beforeUpdate.z(), 1e-6);
 
         // Out-of-order older sequence must be ignored.
         poses.acceptKinematics(50_000_000L, 9, 99.0, 64.0, 99.0, 0.0, 0.0, 0.0, 0.0f, 0.0f, 0.0, true, false);
-        assertEquals(1.0, poses.sample(50_000_000L, 0.0, 64.0, 0.0, 0.0f).z(), 1e-6);
+        assertEquals(beforeUpdate, poses.sample(50_000_000L, 0.0, 64.0, 0.0, 0.0f));
 
-        // Newer snapshot slightly off laterally (x = 0.5) retargets without jumping at t = 50ms, then converges by t = 125ms.
-        poses.acceptKinematics(50_000_000L, 11, 0.5, 64.0, 1.0, 0.0, 0.0, 1.0, 0.0f, 0.0f, 0.0, true, false);
-        assertEquals(0.0, poses.sample(50_000_000L, 0.0, 64.0, 0.0, 0.0f).x(), 1e-6);
-        assertEquals(0.5, poses.sample(125_000_000L, 0.0, 64.0, 0.0, 0.0f).x(), 1e-6);
+        // Even a 20-block lag-spike jump (< TELEPORT_SNAP_DISTANCE) must NOT cause a C0 position jump at arrival!
+        poses.acceptKinematics(50_000_000L, 11, 2.0, 64.0, 20.0, 0.0, 0.0, 1.0, 0.0f, 0.0f, 0.0, true, false);
+        var rightAtPacket = poses.sample(50_000_000L, 2.0, 64.0, 20.0, 0.0f);
+        assertEquals(beforeUpdate, rightAtPacket, "Position must be C0-continuous at packet arrival");
+
+        // Subsequent frames chase smoothly toward the new target (C1 velocity change, no teleport).
+        var after20ms = poses.sample(70_000_000L, 2.0, 64.0, 20.0, 0.0f);
+        assertTrue(after20ms.z() > rightAtPacket.z() && after20ms.z() < 20.0);
+        assertTrue(after20ms.x() > rightAtPacket.x() && after20ms.x() < 2.0);
     }
 
     @Test

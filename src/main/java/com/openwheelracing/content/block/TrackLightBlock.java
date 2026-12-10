@@ -13,7 +13,6 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
@@ -23,6 +22,7 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.ticks.TickPriority;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -39,7 +39,6 @@ public final class TrackLightBlock extends DirectionalBlock {
     private static final int MAX_SURFACE_RADIUS = 32;
     private static final int SURFACE_LIGHT_HEIGHT = 5;
     private static final int LATERAL_SPACING = 4;
-    private static final int PROJECTION_FLAGS = UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE;
     private static final int EMITTERS_PER_BATCH = 24;
     private static final Map<ServerLevel, TickBudget> BUDGETS = new WeakHashMap<>();
     private static final Map<Direction, List<BlockPos>> PROJECTION_OFFSETS = new EnumMap<>(Direction.class);
@@ -145,43 +144,38 @@ public final class TrackLightBlock extends DirectionalBlock {
         boolean finished = false;
         if (!budget.projected) {
             budget.projected = true;
-            finished = project(level, pos, state.getValue(FACING), range(state));
+            finished = project(level, pos, state);
         }
         int delay = finished ? REFRESH_INTERVAL + random.nextInt(20) : 1 + random.nextInt(3);
         level.scheduleTick(pos, this, delay, TickPriority.EXTREMELY_LOW);
     }
 
-    private static boolean project(ServerLevel level, BlockPos pos, Direction facing, int range) {
-        if (facing == Direction.DOWN && !projectOffsets(level, pos, SURFACE_OFFSETS, Direction.DOWN, range, true)) {
-            return false;
+    private static boolean project(ServerLevel level, BlockPos pos, BlockState state) {
+        Direction facing = state.getValue(FACING);
+        int range = range(state);
+        int remaining = EMITTERS_PER_BATCH;
+        if (facing == Direction.DOWN) {
+            remaining = projectOffsets(level, new Projection(pos, state, true), SURFACE_OFFSETS, remaining, facing, range);
         }
-        return projectOffsets(level, pos, PROJECTION_OFFSETS.get(facing), facing, range, false);
+        return remaining > 0 && projectOffsets(level, new Projection(pos, state, false),
+            PROJECTION_OFFSETS.get(facing), remaining, facing, range) > 0;
     }
 
-    private static boolean projectOffsets(ServerLevel level, BlockPos pos, List<BlockPos> offsets, Direction facing, int range, boolean nearSurface) {
-        BlockState emitter = OWRBlocks.TRACK_LIGHT_EMITTER.get().defaultBlockState();
-        int placed = 0;
+    private static int projectOffsets(ServerLevel level, Projection beam, List<BlockPos> offsets, int remaining,
+                                      Direction facing, int range) {
+        TrackLightSources sources = TrackLightSources.get(level);
         for (BlockPos offset : offsets) {
             if (depth(facing, offset) > range) {
                 break;
             }
-            BlockPos target = pos.offset(offset);
+            BlockPos target = beam.fixture().offset(offset);
             if (isLoaded(level, target) && level.getBlockState(target).isAir()
-                && (!nearSurface || nearSurface(level, target)) && beamReaches(level, pos, target)
-                && level.setBlock(target, emitter, PROJECTION_FLAGS) && ++placed == EMITTERS_PER_BATCH) {
-                return false;
+                && !TrackLightSources.emits(level, target.asLong()) && beam.reaches(level, target)
+                && sources.activate(level, target, beam) && --remaining == 0) {
+                break;
             }
         }
-        return true;
-    }
-
-    static boolean takeValidationSlot(ServerLevel level) {
-        TickBudget budget = budget(level);
-        if (budget.remainingValidations == 0) {
-            return false;
-        }
-        budget.remainingValidations--;
-        return true;
+        return remaining;
     }
 
     private static TickBudget budget(ServerLevel level) {
@@ -190,7 +184,6 @@ public final class TrackLightBlock extends DirectionalBlock {
         if (budget.tick != level.getGameTime()) {
             budget.tick = level.getGameTime();
             budget.projected = false;
-            budget.remainingValidations = 48;
         }
         return budget;
     }
@@ -198,35 +191,42 @@ public final class TrackLightBlock extends DirectionalBlock {
     private static final class TickBudget {
         private long tick = Long.MIN_VALUE;
         private boolean projected;
-        private int remainingValidations;
     }
 
-    static boolean refreshEmitter(ServerLevel level, BlockPos target) {
-        // Derive ownership from the projection pattern, including overlapping lights and saved chunks.
+    record Projection(BlockPos fixture, BlockState state, boolean nearSurface) {
+        boolean isCurrent(ServerLevel level, BlockPos target) {
+            return isLoaded(level, fixture) && level.getBlockState(fixture) == state && reaches(level, target);
+        }
+
+        boolean reaches(ServerLevel level, BlockPos target) {
+            return (!nearSurface || TrackLightBlock.nearSurface(level, target)) && beamReaches(level, fixture, target);
+        }
+    }
+
+    static @Nullable Projection findProjection(ServerLevel level, BlockPos target) {
+        // Reconstruct ownership after loading saved light or losing the previous fixture.
         for (Direction facing : Direction.values()) {
-            if (hasSource(level, target, facing, PROJECTION_OFFSETS.get(facing))) {
-                return true;
+            Projection projection = findSource(level, target, facing, PROJECTION_OFFSETS.get(facing), false);
+            if (projection != null) {
+                return projection;
             }
         }
-        if (nearSurface(level, target) && hasSource(level, target, Direction.DOWN, SURFACE_OFFSETS)) {
-            return true;
-        }
-        level.setBlock(target, Blocks.AIR.defaultBlockState(), PROJECTION_FLAGS);
-        return false;
+        return nearSurface(level, target) ? findSource(level, target, Direction.DOWN, SURFACE_OFFSETS, true) : null;
     }
 
-    private static boolean hasSource(ServerLevel level, BlockPos target, Direction facing, List<BlockPos> offsets) {
+    private static @Nullable Projection findSource(ServerLevel level, BlockPos target, Direction facing,
+                                                   List<BlockPos> offsets, boolean nearSurface) {
         for (BlockPos offset : offsets) {
             BlockPos source = target.subtract(offset);
             if (isLoaded(level, source)) {
                 BlockState state = level.getBlockState(source);
                 if (state.is(OWRBlocks.TRACK_LIGHT.get()) && state.getValue(FACING) == facing
                     && depth(facing, offset) <= range(state) && beamReaches(level, source, target)) {
-                    return true;
+                    return new Projection(source, state, nearSurface);
                 }
             }
         }
-        return false;
+        return null;
     }
 
     private static int depth(Direction facing, BlockPos offset) {

@@ -145,12 +145,23 @@ public final class LapTelemetryStore {
                 writer.write("#track_id=" + data.trackId() + ",route_id=" + data.routeId() + ",route_length_m=" + data.routeLength());
                 writer.newLine();
                 writer.write("elapsed_ms,route_distance_cm,covered_distance_cm,speed_cmps,x_cm,y_cm,z_cm,tracking_status");
+                if (data.tyreSamples() != null) writer.write("," + LapTyreSample.CSV_COLUMNS);
                 writer.newLine();
                 for (int index = 0; index < data.elapsedMillis().length; index++) {
                     writer.write(data.elapsedMillis()[index] + "," + data.routeDistanceCm()[index] + ","
                         + data.coveredDistanceCm()[index] + "," + data.speedCmps()[index] + ","
                         + data.worldXCm()[index] + "," + data.worldYCm()[index] + "," + data.worldZCm()[index]
                         + "," + Byte.toUnsignedInt(data.trackingStatus()[index]));
+                    if (data.tyreSamples() != null) {
+                        LapTyreSample tyres = data.tyreSamples()[index];
+                        if (tyres == null) writer.write(",,,,,,,,,,,,,");
+                        else {
+                            for (int[] values : List.of(tyres.treadC(), tyres.carcassC(), tyres.lateralSlipDeciDeg())) {
+                                for (int value : values) writer.write("," + value);
+                            }
+                            writer.write(tyres.keyboard() ? ",1" : ",0");
+                        }
+                    }
                     writer.newLine();
                 }
             }
@@ -193,6 +204,7 @@ public final class LapTelemetryStore {
         int[] y = new int[capacity];
         int[] z = new int[capacity];
         byte[] status = new byte[capacity];
+        LapTyreSample[] tyres = null;
         int count = 0;
         try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             String line;
@@ -205,9 +217,12 @@ public final class LapTelemetryStore {
                     }
                     continue;
                 }
-                if (line.startsWith("elapsed_ms,")) continue;
+                if (line.startsWith("elapsed_ms,")) {
+                    if (line.endsWith("," + LapTyreSample.CSV_COLUMNS)) tyres = new LapTyreSample[capacity];
+                    continue;
+                }
                 String[] values = line.split(",", -1);
-                if (values.length != 8 || count == capacity) return Optional.empty();
+                if (values.length != (tyres == null ? 8 : 21) || count == capacity) return Optional.empty();
                 elapsed[count] = Integer.parseInt(values[0]);
                 route[count] = Integer.parseInt(values[1]);
                 covered[count] = Integer.parseInt(values[2]);
@@ -216,6 +231,15 @@ public final class LapTelemetryStore {
                 y[count] = Integer.parseInt(values[5]);
                 z[count] = Integer.parseInt(values[6]);
                 status[count] = (byte) Integer.parseInt(values[7]);
+                if (tyres != null && !values[8].isEmpty()) {
+                    int[] tread = new int[4], carcass = new int[4], slip = new int[4];
+                    for (int corner = 0; corner < 4; corner++) {
+                        tread[corner] = Integer.parseInt(values[8 + corner]);
+                        carcass[corner] = Integer.parseInt(values[12 + corner]);
+                        slip[corner] = Integer.parseInt(values[16 + corner]);
+                    }
+                    tyres[count] = new LapTyreSample(tread, carcass, slip, values[20].equals("1"));
+                }
                 count++;
             }
         }
@@ -224,6 +248,6 @@ public final class LapTelemetryStore {
             java.util.Arrays.copyOf(elapsed, count), java.util.Arrays.copyOf(route, count),
             java.util.Arrays.copyOf(covered, count), java.util.Arrays.copyOf(speed, count),
             java.util.Arrays.copyOf(x, count), java.util.Arrays.copyOf(y, count), java.util.Arrays.copyOf(z, count),
-            java.util.Arrays.copyOf(status, count)));
+            java.util.Arrays.copyOf(status, count), tyres == null ? null : java.util.Arrays.copyOf(tyres, count)));
     }
 }

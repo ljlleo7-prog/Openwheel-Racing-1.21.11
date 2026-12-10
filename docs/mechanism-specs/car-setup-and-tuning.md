@@ -95,7 +95,7 @@ height, opposing motion and speed fades. Remote latency can still affect the
 estimated wake; live multiplayer balance remains to be assessed.
 
 
-## ERA pedal profiles
+## ERA control profiles
 
 The pause-menu Openwheel Setup provides separate brake-pressure and throttle-limit curves at
 60 km/h intervals from 0 to 360 km/h. Each curve can reference all four tires, the
@@ -114,6 +114,13 @@ request wheelspin or lockup.
 
 Done in the profile editor returns to Openwheel Setup. Done there saves the curves
 to the client's controls configuration and applies them to the driver's current car.
+
+The Steering tab edits maximum steering lock at the same seven speed points.
+Values interpolate linearly between points. The curve scales the driver's
+existing steering lock, including the keyboard grip limit, and defaults to
+100% at every point. The 8/9 cockpit ratio trim divides the curve-adjusted lock.
+Mechanical travel and countersteer recovery still apply. The steering curve
+is stored with the other client control profiles and applies in ERA only.
 
 The throttle override works in ERA and CLASSIC. While held, it bypasses traction-control
 cuts and any fitted ERA throttle curve. The RPM limiter stays active. With the car nearly stopped in first

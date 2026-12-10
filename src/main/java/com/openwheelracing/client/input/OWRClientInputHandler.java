@@ -21,6 +21,7 @@ public final class OWRClientInputHandler {
     private static OpenwheelCarEntity pedalProfileCar;
     private static long sentBrakeProfile;
     private static long sentThrottleProfile;
+    private static long sentSteeringProfile;
     private static int lastSyncedCarId = Integer.MIN_VALUE;
     private static int sentBalancedClipStart = Integer.MIN_VALUE;
     private static int sentBalancedClipEnd = Integer.MIN_VALUE;
@@ -109,7 +110,7 @@ public final class OWRClientInputHandler {
         if (assistedKeyboard) {
             mappedKeyboardThrottle = KeyboardPedalResponse.next(mappedKeyboardThrottle, keyboardThrottlePressed, 0.30f,
                 keyboard.throttleRiseSeconds(), keyboard.throttleReleaseSeconds(), KeyboardPedalResponse.TICK_SECONDS);
-            mappedKeyboardBrake = KeyboardPedalResponse.next(mappedKeyboardBrake, keyboardBrakePressed, 0.65f,
+            mappedKeyboardBrake = KeyboardPedalResponse.next(mappedKeyboardBrake, keyboardBrakePressed, 0.35f,
                 keyboard.brakeRiseSeconds(), keyboard.brakeReleaseSeconds(), KeyboardPedalResponse.TICK_SECONDS);
         } else {
             mappedKeyboardThrottle = 0.0f;
@@ -303,15 +304,19 @@ public final class OWRClientInputHandler {
     }
 
     private static void syncPedalProfiles(WheelInputSettings settings, OpenwheelCarEntity car) {
-        if (pedalProfileCar == car && sentBrakeProfile == settings.localBrakeProfile
-                && sentThrottleProfile == settings.localThrottleProfile) {
-            return;
+        boolean changedCar = pedalProfileCar != car;
+        if (changedCar || sentBrakeProfile != settings.localBrakeProfile || sentThrottleProfile != settings.localThrottleProfile) {
+            sentBrakeProfile = settings.localBrakeProfile;
+            sentThrottleProfile = settings.localThrottleProfile;
+            car.setDriverPedalProfiles(sentBrakeProfile, sentThrottleProfile);
+            OWRNetwork.sendToServer(new OWRNetwork.SetDriverPedalProfilesMessage(car.getId(), sentBrakeProfile, sentThrottleProfile));
+        }
+        if (changedCar || sentSteeringProfile != settings.localSteeringProfile) {
+            sentSteeringProfile = settings.localSteeringProfile;
+            car.setDriverSteeringProfile(sentSteeringProfile);
+            OWRNetwork.sendToServer(new OWRNetwork.SetDriverSteeringProfileMessage(car.getId(), sentSteeringProfile));
         }
         pedalProfileCar = car;
-        sentBrakeProfile = settings.localBrakeProfile;
-        sentThrottleProfile = settings.localThrottleProfile;
-        car.setDriverPedalProfiles(sentBrakeProfile, sentThrottleProfile);
-        OWRNetwork.sendToServer(new OWRNetwork.SetDriverPedalProfilesMessage(car.getId(), sentBrakeProfile, sentThrottleProfile));
     }
 
     private static void syncErsThresholdsIfNeeded(WheelInputSettings settings, OpenwheelCarEntity car) {

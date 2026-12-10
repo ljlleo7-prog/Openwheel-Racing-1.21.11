@@ -33,4 +33,15 @@ class KeyboardStabilityAssistTest {
         assertTrue(result.frontBrakeBias() > 0.58 && result.frontBrakeBias() <= 0.72);
         assertTrue(result.brake() >= 0.75 && result.brake() < 1.0);
     }
+
+    @Test
+    void rearSlipAlsoSoftensThrottleDuringOversteer() {
+        VehiclePhysics.KeyboardStabilityInputs neutral = VehiclePhysics.keyboardStabilityInputs(
+            1.0, 0.0, 1.0, 50.0, Math.toRadians(2.0), Math.toRadians(2.0), 0.58, 1.0);
+        VehiclePhysics.KeyboardStabilityInputs oversteering = VehiclePhysics.keyboardStabilityInputs(
+            1.0, 0.0, 1.0, 50.0, Math.toRadians(2.0), Math.toRadians(10.0), 0.58, 1.0);
+
+        assertTrue(oversteering.throttle() < neutral.throttle());
+        assertTrue(oversteering.throttle() >= 0.50);
+    }
 }

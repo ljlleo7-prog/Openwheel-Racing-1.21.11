@@ -34,6 +34,9 @@ public final class AiFormationHeating {
         double amplitude = weave ? Math.min(MAX_WEAVE_METERS,
             grip.lateralAcceleration(speed) * 0.75 / Math.max(1.0, speed * speed * wave * wave))
                 * Math.clamp(intensity, 0.0, 1.0) : 0.0;
+        if (amplitude == 0.0) {
+            return new Sample(target, 0.0, 0.0, 0.0, target < speed - 2.0, false);
+        }
         return new Sample(target, amplitude * Math.sin(phase), amplitude * wave * Math.cos(phase),
             -amplitude * wave * wave * Math.sin(phase), target < speed - 2.0, weave);
     }

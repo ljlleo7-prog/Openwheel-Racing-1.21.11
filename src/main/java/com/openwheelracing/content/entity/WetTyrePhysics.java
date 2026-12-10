@@ -21,6 +21,39 @@ public final class WetTyrePhysics {
     private static final double[] SOAKING_ONSET_KMH = {65.0, 115.0, 190.0};
     private static final double[] FULL_SPAN_KMH = {85.0, 95.0, 120.0};
 
+    private static final EraRainTyre INTERMEDIATE = new EraRainTyre(
+        0.89, 60, 82, 55, 77, 87, 1.65, 0.85, 1.10, 0.90);
+    private static final EraRainTyre FULL_WET = new EraRainTyre(
+        0.78, 48, 65, 42, 62, 72, 2.60, 0.65, 1.30, 1.15);
+
+    static EraRainTyre eraRainTyre(TyreType type) {
+        return switch (type) {
+            case SLICK -> null;
+            case INTERMEDIATE -> INTERMEDIATE;
+            case WET -> FULL_WET;
+        };
+    }
+
+    record EraRainTyre(double dryGrip, double treadMin, double treadMax, double carcassMin, double carcassMax,
+                      double blisterOnset, double waterCoupling, double flexHeatShare,
+                      double grainRate, double blisterRate) {
+        double temperatureGrip(double temperature, double min, double max) {
+            double cold = smoothstep((min - temperature) / 25.0);
+            double hot = smoothstep((temperature - max) / 25.0);
+            return 1.0 - 0.22 * cold - 0.35 * hot;
+        }
+
+        double treadWearMultiplier(double tread) {
+            return 1.0 + 1.35 * smoothstep((tread - treadMax) / (blisterOnset - treadMax + 15.0));
+        }
+
+        double waterHeatLoss(int moisture, double waterDepth, double tread, double ambient, double speed) {
+            // Grooves expose additional rubber to water as the film deepens.
+            double coupling = lerp(1.0, waterCoupling, waterDepth);
+            return coupling * eraWaterHeatLoss(moisture, tread, ambient, speed);
+        }
+    }
+
     private WetTyrePhysics() {
     }
 
