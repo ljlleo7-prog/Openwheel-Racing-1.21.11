@@ -642,6 +642,11 @@ public final class VehiclePhysics {
         return keyboardInput ? assistedEnvelope : Double.POSITIVE_INFINITY;
     }
 
+    static double trailBrakeSteeringBlend(double brake, double strength) {
+        double pressure = clamp(brake, 0.0, 1.0);
+        return clamp(strength, 0.0, 1.0) * (1.0 - 0.8 * pressure * pressure);
+    }
+
     static double dynamicFrontBrakeShare(double frontNormalLoad, double rearNormalLoad,
                                          double steeringUse, double baseFrontBias, double aeroLoadFraction) {
         double loadShare = Math.max(0.0, frontNormalLoad)
@@ -784,10 +789,6 @@ public final class VehiclePhysics {
                                        double steeringLock, double dt) {
         double gain = -Math.expm1(-rate * dt / Math.max(Math.toRadians(0.25), steeringLock));
         return currentAngle + (targetAngle - currentAngle) * gain;
-    }
-
-    static double scaleSteeringLock(double steeringLock, double curveScale, double steeringRatio) {
-        return steeringLock * curveScale / steeringRatio;
     }
 
     static double steeringLockForInputSource(boolean keyboardInput, double mechanicalLock,

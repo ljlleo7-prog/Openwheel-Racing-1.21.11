@@ -1,0 +1,14 @@
+owr-assist 1
+
+# Pack the four key states into a command mask.
+# The host resolves conflicting commands.
+CONST r9 2
+CONST r10 4
+CONST r11 8
+MUL r12 r6 r9
+MUL r13 r7 r10
+MUL r14 r8 r11
+ADD r15 r5 r12
+ADD r15 r15 r13
+ADD r15 r15 r14
+RETURN r15

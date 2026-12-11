@@ -1,6 +1,7 @@
 package com.openwheelracing.network;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.openwheelracing.content.assist.AssistProgram;
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
 import com.openwheelracing.content.entity.VehiclePhysics;
 import com.openwheelracing.content.entity.VehiclePhysicsPreset;
@@ -77,7 +78,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class OWRNetwork {
-    private static final String PROTOCOL = "44";
+    private static final String PROTOCOL = "47";
 
     public static final int TIMING_STATUS_UNREACHED = 0;
     public static final int TIMING_STATUS_SLOWER = 1;
@@ -602,7 +603,8 @@ public final class OWRNetwork {
                 if (player == null || !(player.getVehicle() instanceof OpenwheelCarEntity car)) {
                     return;
                 }
-                if (message.automatic && !OWRRaceControlState.get(player.level()).isAutoShiftingAllowed()) {
+                if (message.automatic && (TechnicalRulesNetwork.customAssist(player.getUUID())
+                        || !OWRRaceControlState.get(player.level()).isAutoShiftingAllowed())) {
                     return;
                 }
                 if (message.direction > 0) {
@@ -698,6 +700,16 @@ public final class OWRNetwork {
                     return;
                 }
                 if (!car.acceptsRollbackEpoch(message.motionEpoch)) return;
+                if (TechnicalRulesNetwork.customAssist(player.getUUID())) {
+                    if (car.getControllingPassenger() == player
+                            && AssistProgram.isDigitalCommand(message.keyboardThrottle, message.keyboardBrake,
+                                message.steeringAngleRadians, message.keyboardSteeringSource, message.throttleOverride)
+                            && message.wheelThrottle == 0 && message.wheelBrake == 0) {
+                        car.applyDriveInput(message.sequence, message.keyboardThrottle, message.keyboardBrake,
+                            message.steeringAngleRadians, false, false);
+                    }
+                    return;
+                }
                 float keyboardThrottle = sanitizePedal(message.keyboardThrottle);
                 float keyboardBrake = sanitizePedal(message.keyboardBrake);
                 float throttle = keyboardThrottle;
@@ -745,7 +757,7 @@ public final class OWRNetwork {
                 if (player == null || !(player.getVehicle() instanceof OpenwheelCarEntity car)) {
                     return;
                 }
-                car.toggleAbs();
+                if (!TechnicalRulesNetwork.customAssist(player.getUUID())) car.toggleAbs();
             });
         }
     }
@@ -771,7 +783,7 @@ public final class OWRNetwork {
                 if (player == null || !(player.getVehicle() instanceof OpenwheelCarEntity car)) {
                     return;
                 }
-                car.toggleTractionControl();
+                if (!TechnicalRulesNetwork.customAssist(player.getUUID())) car.toggleTractionControl();
             });
         }
     }
@@ -908,13 +920,14 @@ public final class OWRNetwork {
         }
     }
 
-    public record SetDriverSteeringProfileMessage(int carId, long steering) implements CustomPacketPayload {
+    public record SetDriverSteeringProfileMessage(int carId, long steering, int trailBrakingPercent) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<SetDriverSteeringProfileMessage> TYPE = payloadType("driver_steering_profile");
         static final StreamCodec<RegistryFriendlyByteBuf, SetDriverSteeringProfileMessage> STREAM_CODEC = codec(
             (message, buffer) -> {
                 buffer.writeVarInt(message.carId);
                 buffer.writeLong(message.steering);
-            }, buffer -> new SetDriverSteeringProfileMessage(buffer.readVarInt(), buffer.readLong()));
+                buffer.writeVarInt(message.trailBrakingPercent);
+            }, buffer -> new SetDriverSteeringProfileMessage(buffer.readVarInt(), buffer.readLong(), buffer.readVarInt()));
 
         @Override public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return TYPE; }
 
@@ -923,6 +936,7 @@ public final class OWRNetwork {
                 if (context.player() instanceof ServerPlayer player && player.getVehicle() instanceof OpenwheelCarEntity car
                         && car.getId() == message.carId && car.getControllingPassenger() == player) {
                     car.setDriverSteeringProfile(message.steering);
+                    car.setDriverTrailBraking(message.trailBrakingPercent);
                 }
             });
         }

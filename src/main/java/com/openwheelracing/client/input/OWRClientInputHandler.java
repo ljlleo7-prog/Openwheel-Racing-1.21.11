@@ -1,11 +1,15 @@
 package com.openwheelracing.client.input;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.openwheelracing.client.debug.TechnicalClientState;
 import com.openwheelracing.client.screen.TrackEditorScreen;
+import com.openwheelracing.content.assist.AssistProgram;
+import com.openwheelracing.content.assist.KeyboardController;
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
 import com.openwheelracing.network.OWRNetwork;
 import com.openwheelracing.registry.OWRSoundEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundSource;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import org.lwjgl.glfw.GLFW;
@@ -19,9 +23,15 @@ public final class OWRClientInputHandler {
     private static int driveInputSequence;
     private static boolean keyboardSteeringSource = true;
     private static OpenwheelCarEntity pedalProfileCar;
+    private static OpenwheelCarEntity controllerCar;
+    private static KeyboardController controllerProgram;
+    private static KeyboardController.Runner controller;
+    private static int controllerEpoch;
+    private static boolean controllerFault;
     private static long sentBrakeProfile;
     private static long sentThrottleProfile;
     private static long sentSteeringProfile;
+    private static int sentTrailBrakingPercent;
     private static int lastSyncedCarId = Integer.MIN_VALUE;
     private static int sentBalancedClipStart = Integer.MIN_VALUE;
     private static int sentBalancedClipEnd = Integer.MIN_VALUE;
@@ -58,11 +68,18 @@ public final class OWRClientInputHandler {
         com.openwheelracing.client.debug.LocalVehicleNetworkTest.tick();
         OWRClientCommands.tickHandlingCapture();
         if (mc.player == null || mc.isPaused()
-                || !com.openwheelracing.client.debug.TechnicalClientState.ready()) return;
+                || !TechnicalClientState.ready()) {
+            controllerCar = null;
+            return;
+        }
+        KeyboardController program = TechnicalClientState.customAssist();
+        boolean custom = program != null;
         if (mc.screen != null) {
+            controllerCar = null;
             // Keep the simulation-frame clock running while chat/inventory is open on an active server.
             if (mc.player.getVehicle() instanceof OpenwheelCarEntity car) {
-                car.tickLocalClientMovement(driveInputSequence + 1, 0, 0, 0, keyboardSteeringSource);
+                car.setLocalCustomKeyboardAssist(custom);
+                car.tickLocalClientMovement(driveInputSequence + 1, 0, 0, 0, !custom && keyboardSteeringSource);
             }
             return;
         }
@@ -84,13 +101,14 @@ public final class OWRClientInputHandler {
         while (!(mc.player.getVehicle() instanceof OpenwheelCarEntity) && OWRKeyMappings.MOUNT_CAR.consumeClick()) {
             OWRNetwork.sendToServer(new OWRNetwork.MountCarMessage());
         }
-        if (!(mc.player.getVehicle() instanceof OpenwheelCarEntity) && wheel.pressed(WheelInputSettings.ButtonRole.MOUNT_CAR)) {
+        if (!custom && !(mc.player.getVehicle() instanceof OpenwheelCarEntity) && wheel.pressed(WheelInputSettings.ButtonRole.MOUNT_CAR)) {
             OWRNetwork.sendToServer(new OWRNetwork.MountCarMessage());
         }
 
         if (!(mc.player.getVehicle() instanceof OpenwheelCarEntity)) {
             lastSyncedCarId = Integer.MIN_VALUE;
             pedalProfileCar = null;
+            controllerCar = null;
             keyboardSteeringSource = true;
             mappedKeyboardThrottle = 0.0f;
             mappedKeyboardBrake = 0.0f;
@@ -98,6 +116,7 @@ public final class OWRClientInputHandler {
         }
 
         OpenwheelCarEntity car = (OpenwheelCarEntity) mc.player.getVehicle();
+        car.setLocalCustomKeyboardAssist(custom);
         WheelInputSettings settings = WheelInputSettings.get();
         syncErsThresholdsIfNeeded(settings, car);
         syncPedalProfiles(settings, car);
@@ -106,7 +125,7 @@ public final class OWRClientInputHandler {
             keyboard.lowSpeedSteeringGain, keyboard.highSpeedSteeringGain, keyboard.speedResponseCurve);
         boolean keyboardThrottlePressed = isDown(OWRKeyMappings.THROTTLE);
         boolean keyboardBrakePressed = isDown(OWRKeyMappings.BRAKE);
-        boolean assistedKeyboard = settings.drivingMode.usesKeyboardAssistance();
+        boolean assistedKeyboard = !custom && settings.drivingMode.usesKeyboardAssistance();
         if (assistedKeyboard) {
             mappedKeyboardThrottle = KeyboardPedalResponse.next(mappedKeyboardThrottle, keyboardThrottlePressed, 0.30f,
                 keyboard.throttleRiseSeconds(), keyboard.throttleReleaseSeconds(), KeyboardPedalResponse.TICK_SECONDS);
@@ -127,22 +146,33 @@ public final class OWRClientInputHandler {
         float throttle = assistedKeyboard ? keyboardThrottle : wheelThrottle;
         float brake = assistedKeyboard ? keyboardBrake : wheelBrake;
         float steering = assistedKeyboard ? keyboardSteering : wheelSteering;
+        if (custom) {
+            int keys = (keyboardThrottlePressed ? AssistProgram.THROTTLE : 0)
+                | (keyboardBrakePressed ? AssistProgram.BRAKE : 0)
+                | (isDown(OWRKeyMappings.STEER_LEFT) ? AssistProgram.LEFT : 0)
+                | (isDown(OWRKeyMappings.STEER_RIGHT) ? AssistProgram.RIGHT : 0);
+            int command = runController(mc, car, program, keys);
+            throttle = keyboardThrottle = (command & AssistProgram.THROTTLE) != 0 ? 1 : 0;
+            brake = keyboardBrake = (command & AssistProgram.BRAKE) != 0 ? 1 : 0;
+            steering = (command & AssistProgram.RIGHT) != 0 ? 1 : (command & AssistProgram.LEFT) != 0 ? -1 : 0;
+            wheelThrottle = wheelBrake = 0;
+        }
         keyboardSteeringSource = assistedKeyboard;
         float stabilityAssistStrength = assistedKeyboard ? 1.0f : 0.0f;
         car.setTractionControlStrength(settings.tractionControlStrength);
         car.setAssistGripEnvelopes(settings.tractionControlEnvelope, settings.absEnvelope);
         car.setYawAdjustments(settings.brakingYawAdjustment, settings.neutralYawAdjustment, settings.throttleYawAdjustment);
         car.setKeyboardStabilityAssistStrength(stabilityAssistStrength);
-        boolean throttleOverride = isDown(OWRKeyMappings.THROTTLE_OVERRIDE);
+        boolean throttleOverride = !custom && isDown(OWRKeyMappings.THROTTLE_OVERRIDE);
         car.tickLocalClientMovement(driveInputSequence + 1, throttle, brake, steering, keyboardSteeringSource, throttleOverride);
         sendDriveInputIfNeeded(keyboardThrottle, keyboardBrake, wheelThrottle, wheelBrake,
-            (float) car.getSteeringAngleRadians(), keyboard,
+            custom ? steering : (float) car.getSteeringAngleRadians(), keyboard,
             settings.tractionControlStrength, settings.tractionControlEnvelope, settings.absEnvelope,
             settings.brakingYawAdjustment, settings.neutralYawAdjustment, settings.throttleYawAdjustment,
             stabilityAssistStrength, keyboardSteeringSource, throttleOverride);
 
-        boolean shiftUpDown = isDown(OWRKeyMappings.SHIFT_UP) || wheel.pressed(WheelInputSettings.ButtonRole.SHIFT_UP);
-        boolean shiftDownDown = isDown(OWRKeyMappings.SHIFT_DOWN) || wheel.pressed(WheelInputSettings.ButtonRole.SHIFT_DOWN);
+        boolean shiftUpDown = isDown(OWRKeyMappings.SHIFT_UP) || (!custom && wheel.pressed(WheelInputSettings.ButtonRole.SHIFT_UP));
+        boolean shiftDownDown = isDown(OWRKeyMappings.SHIFT_DOWN) || (!custom && wheel.pressed(WheelInputSettings.ButtonRole.SHIFT_DOWN));
         if (shiftUpDown && !shiftUpWasDown) {
             shiftUp();
         }
@@ -152,7 +182,7 @@ public final class OWRClientInputHandler {
         shiftUpWasDown = shiftUpDown;
         shiftDownWasDown = shiftDownDown;
         if (!shiftUpDown && !shiftDownDown) {
-            if (car.hasActiveElectronics()) handleAutoShift(settings, car, throttle, brake);
+            if (!custom && car.hasActiveElectronics()) handleAutoShift(settings, car, throttle, brake);
         } else {
             autoShiftCooldownTicks = AutoShiftPolicy.COOLDOWN_TICKS;
         }
@@ -160,29 +190,33 @@ public final class OWRClientInputHandler {
         while (OWRKeyMappings.EXIT_CAR.consumeClick()) {
             OWRNetwork.sendToServer(new OWRNetwork.ExitCarMessage());
         }
-        if (wheel.pressed(WheelInputSettings.ButtonRole.EXIT_CAR)) {
+        if (!custom && wheel.pressed(WheelInputSettings.ButtonRole.EXIT_CAR)) {
             OWRNetwork.sendToServer(new OWRNetwork.ExitCarMessage());
         }
         while (OWRKeyMappings.TOGGLE_ABS.consumeClick()) {
-            car.toggleAbs();
-            OWRNetwork.sendToServer(new OWRNetwork.ToggleAbsMessage());
+            if (!custom) {
+                car.toggleAbs();
+                OWRNetwork.sendToServer(new OWRNetwork.ToggleAbsMessage());
+            }
         }
-        if (wheel.pressed(WheelInputSettings.ButtonRole.TOGGLE_ABS)) {
+        if (!custom && wheel.pressed(WheelInputSettings.ButtonRole.TOGGLE_ABS)) {
             car.toggleAbs();
             OWRNetwork.sendToServer(new OWRNetwork.ToggleAbsMessage());
         }
         while (OWRKeyMappings.TOGGLE_TC.consumeClick()) {
-            car.toggleTractionControl();
-            OWRNetwork.sendToServer(new OWRNetwork.ToggleTractionControlMessage());
+            if (!custom) {
+                car.toggleTractionControl();
+                OWRNetwork.sendToServer(new OWRNetwork.ToggleTractionControlMessage());
+            }
         }
-        if (wheel.pressed(WheelInputSettings.ButtonRole.TOGGLE_TC)) {
+        if (!custom && wheel.pressed(WheelInputSettings.ButtonRole.TOGGLE_TC)) {
             car.toggleTractionControl();
             OWRNetwork.sendToServer(new OWRNetwork.ToggleTractionControlMessage());
         }
         while (OWRKeyMappings.TOGGLE_DRS.consumeClick()) {
             toggleDrs();
         }
-        if (wheel.pressed(WheelInputSettings.ButtonRole.TOGGLE_DRS)) {
+        if (!custom && wheel.pressed(WheelInputSettings.ButtonRole.TOGGLE_DRS)) {
             toggleDrs();
         }
         while (OWRKeyMappings.ERS_MODE_PREVIOUS.consumeClick()) {
@@ -311,10 +345,14 @@ public final class OWRClientInputHandler {
             car.setDriverPedalProfiles(sentBrakeProfile, sentThrottleProfile);
             OWRNetwork.sendToServer(new OWRNetwork.SetDriverPedalProfilesMessage(car.getId(), sentBrakeProfile, sentThrottleProfile));
         }
-        if (changedCar || sentSteeringProfile != settings.localSteeringProfile) {
+        if (changedCar || sentSteeringProfile != settings.localSteeringProfile
+                || sentTrailBrakingPercent != settings.trailBrakingPercent) {
             sentSteeringProfile = settings.localSteeringProfile;
+            sentTrailBrakingPercent = settings.trailBrakingPercent;
             car.setDriverSteeringProfile(sentSteeringProfile);
-            OWRNetwork.sendToServer(new OWRNetwork.SetDriverSteeringProfileMessage(car.getId(), sentSteeringProfile));
+            car.setDriverTrailBraking(sentTrailBrakingPercent);
+            OWRNetwork.sendToServer(new OWRNetwork.SetDriverSteeringProfileMessage(car.getId(),
+                sentSteeringProfile, sentTrailBrakingPercent));
         }
         pedalProfileCar = car;
     }
@@ -372,6 +410,26 @@ public final class OWRClientInputHandler {
             sentLicoBalancedPower,
             sentLicoAttackPower
         ));
+    }
+
+    private static int runController(Minecraft mc, OpenwheelCarEntity car, KeyboardController program, int keys) {
+        int epoch = car.getRollbackEpoch();
+        if (controllerCar != car || controllerProgram != program || controllerEpoch != epoch) {
+            if (controllerProgram != program) controllerFault = false;
+            controllerCar = car;
+            controllerProgram = program;
+            controllerEpoch = epoch;
+            controller = program.newRunner();
+        }
+        if (controllerFault) return AssistProgram.constrain(keys, keys);
+        int result = controller.step(car.getWheelAngularSpeedFl(), car.getWheelAngularSpeedFr(),
+            car.getWheelAngularSpeedRl(), car.getWheelAngularSpeedRr(), car.getLocalChassisSlipAngle(), keys);
+        if (result < 0) {
+            controllerFault = true;
+            mc.player.displayClientMessage(Component.translatable("assist.openwheelracing.fault"), false);
+            result = keys;
+        }
+        return AssistProgram.constrain(result, keys);
     }
 
     private static void sendDriveInputIfNeeded(float keyboardThrottle, float keyboardBrake, float wheelThrottle, float wheelBrake,

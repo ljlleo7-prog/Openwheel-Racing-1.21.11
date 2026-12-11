@@ -15,6 +15,7 @@ public class WheelInputSettings {
     public long localBrakeProfile;
     public long localThrottleProfile;
     public long localSteeringProfile;
+    public int trailBrakingPercent;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String CONFIG_FILE = "openwheelracing-wheel.json";
     private static final int CURRENT_VERSION = 2;
@@ -22,6 +23,7 @@ public class WheelInputSettings {
 
     public int version = CURRENT_VERSION;
     public boolean enabled;
+    public boolean customKeyboardAssist;
     public int selectedJoystickId = -1;
     public String selectedJoystickName = "";
     public boolean combinedPedals;
@@ -203,6 +205,7 @@ public class WheelInputSettings {
         tractionControlStrength = clamp(tractionControlStrength == null ? 0.35f : tractionControlStrength, 0.0f, 1.0f);
         tractionControlEnvelope = clamp(tractionControlEnvelope == null ? 1.02f : tractionControlEnvelope, 0.90f, 1.10f);
         absEnvelope = clamp(absEnvelope == null ? 0.98f : absEnvelope, 0.90f, 1.10f);
+        trailBrakingPercent = clampInt(trailBrakingPercent, 0, 100);
         brakingYawAdjustment = clamp(brakingYawAdjustment == null ? 1.0f : brakingYawAdjustment, 0.0f, 1.5f);
         neutralYawAdjustment = clamp(neutralYawAdjustment == null ? 1.0f : neutralYawAdjustment, 0.0f, 1.5f);
         throttleYawAdjustment = clamp(throttleYawAdjustment == null ? 1.0f : throttleYawAdjustment, 0.0f, 1.5f);

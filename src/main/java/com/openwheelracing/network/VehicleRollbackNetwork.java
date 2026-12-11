@@ -1,5 +1,6 @@
 package com.openwheelracing.network;
 
+import com.openwheelracing.content.assist.AssistProgram;
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -60,7 +61,11 @@ public final class VehicleRollbackNetwork {
                         && car.getId() == f.entityId && car.getControllingPassenger() == player
                         && car.getUUID().equals(f.vehicleUuid)
                         && car.level().dimension().identifier().toString().equals(f.dimension)
-                        && TechnicalRulesNetwork.verified(player.getUUID())) car.acceptClientMotionFrame(f);
+                        && TechnicalRulesNetwork.verified(player.getUUID())
+                        && (!TechnicalRulesNetwork.customAssist(player.getUUID())
+                            || AssistProgram.isDigitalCommand(f.throttle, f.brake, f.steering, f.keyboard, f.throttleOverride))) {
+                    car.acceptClientMotionFrame(f);
+                }
             });
         }
         public boolean finite() {

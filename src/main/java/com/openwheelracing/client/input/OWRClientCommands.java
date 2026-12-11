@@ -57,6 +57,9 @@ public final class OWRClientCommands {
                 .executes(context -> setMode(context.getSource(), KeyboardDrivingMode.ASSISTED_KEYBOARD)))
             .then(Commands.literal("direct")
                 .executes(context -> setMode(context.getSource(), KeyboardDrivingMode.DIRECT_JOYSTICK)))
+            .then(Commands.literal("custom")
+                .then(Commands.literal("on").executes(context -> setCustomAssist(context.getSource(), true)))
+                .then(Commands.literal("off").executes(context -> setCustomAssist(context.getSource(), false))))
             .then(Commands.literal("status")
                 .executes(context -> showMode(context.getSource()))));
     }
@@ -195,7 +198,19 @@ public final class OWRClientCommands {
         return showMode(source);
     }
 
+    private static int setCustomAssist(CommandSourceStack source, boolean enabled) {
+        WheelInputSettings.get().customKeyboardAssist = enabled;
+        WheelInputSettings.save(Minecraft.getInstance());
+        source.sendSuccess(() -> Component.translatable(enabled
+            ? "assist.openwheelracing.enable_next_login" : "assist.openwheelracing.disable_next_login"), false);
+        return 1;
+    }
+
     private static int showMode(CommandSourceStack source) {
+        if (com.openwheelracing.client.debug.TechnicalClientState.customAssist() != null) {
+            source.sendSuccess(() -> Component.translatable("assist.openwheelracing.active"), false);
+            return 1;
+        }
         KeyboardDrivingMode mode = WheelInputSettings.get().drivingMode;
         String description = mode == KeyboardDrivingMode.ASSISTED_KEYBOARD
             ? "assisted keyboard only (mapped pedals and full stability assistance)"

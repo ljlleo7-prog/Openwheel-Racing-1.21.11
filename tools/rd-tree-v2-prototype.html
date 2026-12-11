@@ -1,0 +1,1727 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Openwheel Racing · R&amp;D Factory Prototype v2</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --surface: #131822;
+    --surface-2: #1a2130;
+    --surface-3: #222b3d;
+    --border: #2a354b;
+    --border-bright: #3d4f70;
+    --text: #e6edf7;
+    --muted: #8b9bb4;
+    --accent: #3b82f6;
+    --accent-glow: rgba(59, 130, 246, 0.25);
+    --green: #22c55e;
+    --green-bg: rgba(34, 197, 94, 0.13);
+    --amber: #f59e0b;
+    --amber-bg: rgba(245, 158, 11, 0.14);
+    --red: #ef4444;
+    --red-bg: rgba(239, 68, 68, 0.13);
+    --purple: #a855f7;
+    --purple-bg: rgba(168, 85, 247, 0.14);
+    --cyan: #06b6d4;
+    --cyan-bg: rgba(6, 182, 212, 0.14);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  button, select, input { font: inherit; color: inherit; }
+  button {
+    cursor: pointer; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 7px; padding: 6px 11px; transition: background .15s, border-color .15s, transform .08s;
+  }
+  button:hover:not(:disabled) { background: var(--surface-3); border-color: var(--border-bright); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: 0.42; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: #60a5fa; color: #fff; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #2563eb; }
+  button.warn { background: var(--amber-bg); border-color: var(--amber); color: #fcd34d; }
+  button.good { background: var(--green-bg); border-color: var(--green); color: #86efac; }
+  button.danger { background: var(--red-bg); border-color: var(--red); color: #fca5a5; }
+  button.purple { background: var(--purple-bg); border-color: var(--purple); color: #d8b4fe; }
+  select { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
+
+  .app { display: grid; grid-template-rows: auto auto 1fr; height: 100vh; overflow: hidden; }
+
+  /* Top HUD */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-badge {
+    background: linear-gradient(135deg, #e11d48, #f97316); color: #fff; font-weight: 800;
+    letter-spacing: 0.06em; font-size: 11px; padding: 3px 8px; border-radius: 5px;
+  }
+  .brand h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .hud-metrics { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .metric-pill {
+    display: flex; align-items: center; gap: 6px; background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px;
+  }
+  .metric-pill .lbl { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .metric-pill .val { font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .metric-pill.points .val { color: #60a5fa; }
+  .metric-pill.bays .val { color: #fcd34d; }
+  .metric-pill.insight .val { color: #d8b4fe; }
+  .metric-pill.fac .val { color: #67e8f9; }
+
+  .clock-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .clock-readout { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; margin-right: 4px; }
+
+  /* Subbar: Departments + Banner */
+  .subbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 8px 16px; background: #0f141e; border-bottom: 1px solid var(--border);
+  }
+  .dept-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .dept-tab {
+    display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--border); font-weight: 600;
+  }
+  .dept-tab.active { background: var(--accent-glow); border-color: var(--accent); color: #fff; }
+  .dept-tab .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dept-tab.has-breakthrough .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dept-tab.has-active .dot { background: var(--amber); animation: pulse 1.2s infinite; }
+  .dept-tab small { color: var(--muted); font-weight: 500; font-size: 11px; }
+
+  .toast {
+    flex: 1; min-width: 240px; max-width: 560px; padding: 6px 12px; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    font-size: 12px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .toast.good { color: #86efac; border-color: rgba(34,197,94,0.45); background: var(--green-bg); }
+  .toast.warn { color: #fcd34d; border-color: rgba(245,158,11,0.45); background: var(--amber-bg); }
+  .toast.bad { color: #fca5a5; border-color: rgba(239,68,68,0.45); background: var(--red-bg); }
+  .toast.info { color: #93c5fd; border-color: rgba(59,130,246,0.45); background: var(--accent-glow); }
+
+  /* Main workspace */
+  .workspace { display: grid; grid-template-columns: 1fr 370px; min-height: 0; overflow: hidden; }
+  @media (max-width: 1020px) {
+    .workspace { grid-template-columns: 1fr; grid-template-rows: 1fr 360px; }
+  }
+
+  /* Tree canvas viewport */
+  .tree-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+  .legend {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 7px 14px; background: rgba(19,24,34,0.85); border-bottom: 1px solid var(--border);
+    font-size: 11px; color: var(--muted);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+  .viewport {
+    flex: 1; overflow: auto; position: relative;
+    background:
+      radial-gradient(circle at 20px 20px, rgba(255,255,255,0.03) 1px, transparent 0);
+    background-size: 28px 28px;
+  }
+  #graph { position: relative; min-width: 100%; min-height: 100%; }
+  #graph svg { position: absolute; inset: 0; pointer-events: none; }
+
+  .node-card {
+    position: absolute; width: 214px; min-height: 82px; padding: 8px 10px;
+    border-radius: 10px; border: 1.5px solid var(--border); background: var(--surface);
+    text-align: left; display: flex; flex-direction: column; gap: 4px;
+    transition: border-color .15s, box-shadow .15s, transform .12s;
+  }
+  .node-card:hover { border-color: var(--border-bright); transform: translateY(-1px); }
+  .node-card.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+
+  /* Type accents */
+  .node-card.type-gate { border-left: 4px solid var(--amber); }
+  .node-card.type-prototype { border-left: 4px solid var(--cyan); }
+  .node-card.type-facility { border-left: 4px solid var(--purple); }
+  .node-card.type-concept { border-left: 4px solid #64748b; }
+  .node-card.type-root { border-left: 4px solid #e2e8f0; background: #182030; }
+
+  /* State styling */
+  .node-card.state-visible_locked { background: #111622; opacity: 0.92; border-style: dashed; }
+  .node-card.state-in_progress {
+    border-color: var(--amber); background: linear-gradient(180deg, rgba(245,158,11,0.12), var(--surface));
+    box-shadow: 0 0 14px rgba(245,158,11,0.18);
+  }
+  .node-card.state-verified_viable { border-color: var(--green); background: linear-gradient(180deg, rgba(34,197,94,0.12), var(--surface)); }
+  .node-card.state-verified_dead {
+    border-color: rgba(239,68,68,0.55); background: rgba(239,68,68,0.06); opacity: 0.52;
+  }
+  .node-card.state-verified_dead .node-title { text-decoration: line-through; color: #fca5a5; }
+  .node-card.fitted { box-shadow: 0 0 0 2px var(--green), 0 0 18px rgba(34,197,94,0.28); }
+
+  .node-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .node-type { font-weight: 700; color: var(--muted); }
+  .node-req {
+    font-weight: 700; padding: 1px 6px; border-radius: 99px; font-size: 10px;
+    background: var(--surface-3); color: #cbd5e1;
+  }
+  .node-req.hard { background: var(--red-bg); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); }
+  .node-req.easy { background: var(--green-bg); color: #86efac; }
+  .node-title { font-weight: 700; font-size: 12.5px; line-height: 1.25; color: var(--text); }
+  .node-meta { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; gap: 6px; }
+  .node-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+  .badge {
+    font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 4px;
+    background: var(--surface-3); color: #cbd5e1;
+  }
+  .badge.good { background: var(--green-bg); color: #86efac; }
+  .badge.warn { background: var(--amber-bg); color: #fcd34d; }
+  .badge.bad { background: var(--red-bg); color: #fca5a5; }
+  .badge.cyan { background: var(--cyan-bg); color: #67e8f9; }
+  .badge.purple { background: var(--purple-bg); color: #d8b4fe; }
+  .progress-bar { height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; margin-top: 3px; }
+  .progress-fill { height: 100%; background: var(--amber); transition: width .25s linear; }
+
+  /* Right Sidebar */
+  .sidebar {
+    background: var(--surface); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0; overflow-y: auto;
+  }
+  .panel { padding: 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+  .panel h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .inspector-title { font-size: 16px; font-weight: 700; margin: 0; }
+  .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .kv { background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; }
+  .kv .k { font-size: 10px; text-transform: uppercase; color: var(--muted); }
+  .kv .v { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .stance-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .stance-btn {
+    padding: 7px 6px; font-size: 11px; text-align: center; display: flex; flex-direction: column; gap: 2px;
+  }
+  .stance-btn.active { border-color: var(--accent); background: var(--accent-glow); color: #fff; }
+  .stance-btn small { font-size: 10px; color: var(--muted); }
+
+  .action-stack { display: flex; flex-direction: column; gap: 7px; }
+  .action-row { display: flex; gap: 7px; }
+  .action-row > button { flex: 1; }
+
+  .est-box {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px;
+    display: flex; flex-direction: column; gap: 5px; font-size: 12px;
+  }
+  .est-row { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+  .est-row .range { font-weight: 700; color: #e2e8f0; }
+
+  .aero-couple-box {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px;
+    display: flex; flex-direction: column; gap: 6px; font-size: 11.5px;
+  }
+  .bal-track {
+    position: relative; height: 8px; border-radius: 4px;
+    background: linear-gradient(90deg, #3b82f6 0%, #22c55e 42%, #22c55e 58%, #ef4444 100%);
+  }
+  .bal-marker {
+    position: absolute; top: -3px; width: 4px; height: 14px; border-radius: 2px;
+    background: #fff; box-shadow: 0 0 6px rgba(0,0,0,0.8); transform: translateX(-50%);
+  }
+  .diag-warn {
+    font-size: 11px; padding: 5px 7px; border-radius: 6px;
+    background: var(--red-bg); border: 1px solid rgba(239,68,68,0.45); color: #fca5a5;
+  }
+  .diag-ok {
+    font-size: 11px; padding: 5px 7px; border-radius: 6px;
+    background: var(--green-bg); border: 1px solid rgba(34,197,94,0.35); color: #86efac;
+  }
+  .diag-amber {
+    font-size: 11px; padding: 5px 7px; border-radius: 6px;
+    background: var(--amber-bg); border: 1px solid rgba(245,158,11,0.45); color: #fcd34d;
+  }
+
+  .parts-breakdown { display: flex; flex-direction: column; gap: 6px; }
+  .part-card {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px;
+    display: flex; flex-direction: column; gap: 4px; font-size: 11.5px;
+  }
+  .part-card-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    font-weight: 700; color: var(--text);
+  }
+  .part-card-head small { font-weight: 600; color: var(--muted); font-size: 10.5px; }
+  .part-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .part-metric {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: 3px 5px;
+    display: flex; flex-direction: column; gap: 1px; font-size: 10.5px; font-variant-numeric: tabular-nums;
+  }
+  .part-metric .pm-lbl { color: var(--muted); font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .part-metric .delta-pos { color: #86efac; font-weight: 700; }
+  .part-metric .delta-neg { color: #fca5a5; font-weight: 700; }
+  .part-metric .delta-neu { color: var(--muted); font-weight: 600; }
+
+  .jobs-list { display: flex; flex-direction: column; gap: 6px; }
+  .job-row {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px;
+    display: flex; flex-direction: column; gap: 4px; font-size: 12px;
+  }
+  .job-head { display: flex; justify-content: space-between; gap: 6px; font-weight: 600; }
+
+  .xray-box {
+    background: rgba(168,85,247,0.1); border: 1px dashed var(--purple); border-radius: 8px; padding: 8px 10px;
+    font-size: 11.5px; color: #e9d5ff;
+  }
+  .board-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP HUD -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">OWR R&amp;D</span>
+      <h1>Car Development Factory <span style="color:var(--muted);font-weight:500;font-size:12px">Prototype v2</span></h1>
+    </div>
+
+    <div class="hud-metrics">
+      <div class="metric-pill points">
+        <span class="lbl">R&amp;D Pts</span>
+        <span class="val" id="hudPoints">100</span>
+      </div>
+      <div class="metric-pill bays">
+        <span class="lbl">Bays</span>
+        <span class="val" id="hudBays">0 / 2</span>
+      </div>
+      <div class="metric-pill insight">
+        <span class="lbl">Insight</span>
+        <span class="val" id="hudInsight">4</span>
+      </div>
+      <div class="metric-pill fac">
+        <span class="lbl">CFD / Tunnel</span>
+        <span class="val" id="hudFacilities">Lv1 / Lv1</span>
+      </div>
+    </div>
+
+    <div class="clock-controls">
+      <span class="clock-readout" id="clockReadout">Wall Clock</span>
+      <button id="btnPlus15m" title="Fast-forward 15 minutes">+15m</button>
+      <button id="btnPlus1h" title="Fast-forward 1 hour">+1h</button>
+      <button id="btnPlus6h" title="Fast-forward 6 hours">+6h</button>
+      <button id="btnFinishNext" class="warn" title="Advance clock to finish the next active job">Finish Next</button>
+      <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);margin-left:6px;cursor:pointer">
+        <input type="checkbox" id="toggleXray"> Steward X-Ray
+      </label>
+    </div>
+  </header>
+
+  <!-- DEPARTMENT TABS + STATUS -->
+  <div class="subbar">
+    <nav class="dept-tabs" id="deptTabs"></nav>
+    <div class="toast" id="toast">Select a revealed node to investigate, or probe an unlocked branch with CFD / Wind Tunnel.</div>
+  </div>
+
+  <!-- WORKSPACE -->
+  <div class="workspace">
+    <!-- LEFT: FOG-OF-WAR TREE -->
+    <section class="tree-pane">
+      <div class="legend">
+        <span><i class="swatch" style="background:#64748b"></i> Concept (min-level)</span>
+        <span><i class="swatch" style="background:var(--amber)"></i> Architecture Gate (verify to prune)</span>
+        <span><i class="swatch" style="background:var(--cyan)"></i> Prototype Spec (fits car)</span>
+        <span><i class="swatch" style="background:var(--purple)"></i> Factory Upgrade</span>
+        <span style="margin-left:auto" id="deptCorrelationStatus"></span>
+      </div>
+      <div class="viewport" id="viewport">
+        <div id="graph"></div>
+      </div>
+    </section>
+
+    <!-- RIGHT: INSPECTOR + CAR PHYSICS + BOARD CONTROLS -->
+    <aside class="sidebar">
+      <section class="panel" id="inspectorPanel"></section>
+
+      <section class="panel">
+        <h2>Active Engineering Bays <span id="activeCountLabel">0 active</span></h2>
+        <div class="jobs-list" id="jobsList"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Entire Car Impact (Holistic) <span id="lapDeltaLabel" style="color:var(--green)">0.000s / lap</span></h2>
+        <div class="aero-couple-box" id="aeroCouplingBox"></div>
+        <h2 style="margin-top:4px">Fitted Single-Part Impact <span>6 Slots</span></h2>
+        <div class="parts-breakdown" id="carSpecGrid"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Board / OP Controls <button id="btnNewSeason" class="danger" style="padding:3px 8px;font-size:11px">New Team Seed</button></h2>
+        <div class="board-row">
+          <label for="atrSelect" style="font-size:11px;color:var(--muted)">ATR Tier:</label>
+          <select id="atrSelect">
+            <option value="1.00">P1–P2 · 100% (45 pts)</option>
+            <option value="1.08">P3–P5 · 108% (49 pts)</option>
+            <option value="1.16" selected>P6–P8 · 116% (52 pts)</option>
+            <option value="1.25">P9–P10 · 125% (56 pts)</option>
+          </select>
+          <button id="btnGrantAtr" class="primary" style="font-size:11px">Grant Cycle Stipend</button>
+        </div>
+        <div class="board-row">
+          <button id="btnGrant25" style="font-size:11px">+25 Pts</button>
+          <button id="btnGrant100" style="font-size:11px">+100 Pts</button>
+          <span style="font-size:11px;color:var(--muted);margin-left:auto" id="seedLabel"></span>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'owr_rd_prototype_v3_state';
+
+  const DEPARTMENTS = {
+    fw: {
+      id: 'fw',
+      name: 'Front Wing',
+      short: 'FW',
+      rigName: 'Wind Tunnel',
+      simName: 'CFD Scan',
+      rootName: 'Stock Front Wing',
+      metrics: [
+        { key: 'fwCl', label: 'FW Downforce', unit: '%', higherBetter: true, capMin: -12, capMax: 16 },
+        { key: 'fwCd', label: 'FW Drag', unit: '%', higherBetter: false, capMin: -10, capMax: 12 },
+        { key: 'outwash', label: 'Outwash Wake', unit: ' idx', higherBetter: null, capMin: -4, capMax: 8 }
+      ],
+      conceptNames: ['Endplate Outwash Slot', 'Inboard Loaded Flap', 'Nosecone Undercut', 'Mainplane Spoon', 'Y250 Vortex Fin', 'Tip Diveplane'],
+      gateNames: ['High-Outwash FW Gate', 'Loaded Mainplane Gate', 'Low-Drag Flap Gate'],
+      protoNames: ['Aggressive Outwash FW', 'High-Load Monaco FW', 'Balanced Spoon FW', 'Low-Drag Monza FW', 'Split-Flap Front Wing', 'Tapered Tip FW']
+    },
+    floor: {
+      id: 'floor',
+      name: 'Underfloor',
+      short: 'Floor',
+      rigName: 'Wind Tunnel',
+      simName: 'CFD Scan',
+      rootName: 'Stock Underfloor',
+      metrics: [
+        { key: 'floorCl', label: 'Floor Downforce', unit: '%', higherBetter: true, capMin: -10, capMax: 14 },
+        { key: 'floorCd', label: 'Floor Drag', unit: '%', higherBetter: false, capMin: -8, capMax: 10 },
+        { key: 'wakeTol', label: 'Wake Seal Tol.', unit: ' idx', higherBetter: true, capMin: -4, capMax: 8 }
+      ],
+      conceptNames: ['Inlet Fence Profiling', 'Floor Edge Wing', 'Venturi Throat Taper', 'Diffuser Strake Pitch', 'Sidepod Downwash Ramp', 'Bib Stay Clearance'],
+      gateNames: ['Venturi Tunnel Gate', 'Sealed Floor-Edge Gate', 'Staged Diffuser Gate'],
+      protoNames: ['Sealed Venturi Floor', 'High-Wake-Tol Floor', 'Staged Diffuser Spec', 'Low-Drag Ground Floor', 'Deep-Throat Floor', 'Edge-Vortex Floor']
+    },
+    rw: {
+      id: 'rw',
+      name: 'Rear Wing',
+      short: 'RW',
+      rigName: 'Wind Tunnel',
+      simName: 'CFD Scan',
+      rootName: 'Stock Rear Wing',
+      metrics: [
+        { key: 'rwCl', label: 'RW Downforce', unit: '%', higherBetter: true, capMin: -14, capMax: 14 },
+        { key: 'rwCd', label: 'RW Drag', unit: '%', higherBetter: false, capMin: -12, capMax: 12 },
+        { key: 'extraction', label: 'Diffuser Extract.', unit: ' idx', higherBetter: true, capMin: -4, capMax: 6 }
+      ],
+      conceptNames: ['Beam Wing Bi-Plane', 'Endplate Relief Cutout', 'Spoon Mainplane', 'DRS Flap Chord', 'Swan-Neck Pylon', 'V-Notch Gurney'],
+      gateNames: ['High-Extract Beam Gate', 'Low-Drag Monza Gate', 'High-Efficiency RW Gate'],
+      protoNames: ['High-Extraction RW', 'Monza Low-Drag RW', 'High-Load Monaco RW', 'Bi-Plane Beam RW', 'Tapered Endplate RW', 'Efficient Spoon RW']
+    },
+    chassis: {
+      id: 'chassis',
+      name: 'Chassis & Susp.',
+      short: 'Chassis',
+      rigName: '7-Post Rig',
+      simName: 'FEA Sim',
+      rootName: 'Stock Monocoque',
+      metrics: [
+        { key: 'mass', label: 'Chassis Mass', unit: ' kg', higherBetter: false, capMin: -25, capMax: 10, lapWeight: 0.032 },
+        { key: 'yawInertia', label: 'Yaw Inertia', unit: '%', higherBetter: false, capMin: -6, capMax: 6, lapWeight: 0.025 },
+        { key: 'tyreWear', label: 'Tyre Wear Rate', unit: '%', higherBetter: false, capMin: -8, capMax: 6, lapWeight: 0.020 }
+      ],
+      conceptNames: ['Thin Skin Layup', 'Pull-Rod Front Geom', 'Anti-Dive Kinematics', 'Ballast Packaging', 'Hollow Rib Core', 'Torsion Bar Sweep'],
+      gateNames: ['Carbon Layup Gate', 'Anti-Squat Rear Gate', 'Lightweight Bulkhead Gate'],
+      protoNames: ['Ultralight Monocoque', 'Tyre-Kind Suspension', 'Reinforced Spec Tub', 'Low-Inertia Chassis', 'Balanced Anti-Dive Spec', 'Stiffened Front Bulkhead']
+    },
+    pu: {
+      id: 'pu',
+      name: 'Power Unit',
+      short: 'Power Unit',
+      rigName: 'Engine Dyno',
+      simName: 'Combustion Sim',
+      rootName: 'Stock Power Unit',
+      metrics: [
+        { key: 'peakPower', label: 'Peak ICE Power', unit: '%', higherBetter: true, capMin: -3, capMax: 5, lapWeight: -0.115 },
+        { key: 'midTorque', label: 'Mid-RPM Torque', unit: '%', higherBetter: true, capMin: -5, capMax: 6, lapWeight: -0.045 },
+        { key: 'ersShare', label: 'ERS Deploy Eff.', unit: '%', higherBetter: true, capMin: -4, capMax: 8, lapWeight: -0.035 }
+      ],
+      conceptNames: ['Pre-Chamber Ignition', 'Short Intake Runners', 'Exhaust Pulse Tuning', 'MGU-K Harvest Map', 'Knock Margin Sweep', 'Plenum Resonance'],
+      gateNames: ['Variable Intake Gate', 'High-RPM Combustion Gate', 'ERS Thermal Gate'],
+      protoNames: ['High-RPM Quali Spec', 'Torquey Street Map', 'Variable Intake PU', 'High-Harvest ERS Spec', 'Endurance Safe PU', 'Split-Chamber ICE']
+    },
+    driveline: {
+      id: 'driveline',
+      name: 'Driveline & Ctrl',
+      short: 'Driveline',
+      rigName: 'HIL Rig',
+      simName: 'Lap Sim',
+      rootName: 'Stock Driveline',
+      metrics: [
+        { key: 'gearTopSpeed', label: 'Gear Ratio Spread', unit: '%', higherBetter: true, capMin: -4, capMax: 4, lapWeight: -0.030 },
+        { key: 'steerResp', label: 'Steering Response', unit: '%', higherBetter: null, capMin: -10, capMax: 10, lapWeight: 0.0 },
+        { key: 'brakeForce', label: 'Max Brake Force', unit: '%', higherBetter: true, capMin: -3, capMax: 5, lapWeight: -0.040 }
+      ],
+      conceptNames: ['Seamless Shift Map', 'Brake Duct Balance', 'Steering Rack Curve', 'Diff Locking Ramp', 'Carbon Disc Profile', 'Gearbox Casing'],
+      gateNames: ['Compact Gearbox Gate', 'Brake-By-Wire Gate', 'Progressive Rack Gate'],
+      protoNames: ['Short-Ratio Acceleration', 'Long-Ratio Top Speed', 'Precision Rack Spec', 'High-Bite Brake Package', 'Balanced Diff Spec']
+    }
+  };
+
+  const FACILITY_BONUSES = [
+    { kind: 'insight', label: '+1 Engineering Insight', desc: 'Permanently reduces R&D point cost of high-complexity nodes across all departments.' },
+    { kind: 'cfd', label: '+1 CFD / Sim Tier', desc: 'Improves Sim Probe accuracy (+7%) and tightens preliminary estimate spread.' },
+    { kind: 'tunnel', label: '+1 Wind Tunnel / Rig Tier', desc: 'Improves Physical Rig accuracy (+4%) and cuts department correlation error.' },
+    { kind: 'speed', label: '-15% Investigation Time', desc: 'Permanently speeds up all future research and verification timers.' },
+    { kind: 'bay', label: '+1 Engineering Bay', desc: 'Allows running an additional concurrent investigation.' }
+  ];
+
+  const STANCES = {
+    standard: { id: 'standard', name: 'Standard', ptMult: 1.0, timeMult: 1.0, noiseMult: 1.0, varMult: 1.0, sub: '1.0× pts · 1.0× time' },
+    crash: { id: 'crash', name: 'Crash Prog.', ptMult: 1.6, timeMult: 0.5, noiseMult: 1.25, varMult: 1.0, sub: '1.6× pts · 0.5× time' },
+    aggressive: { id: 'aggressive', name: 'Aggressive', ptMult: 0.85, timeMult: 1.0, noiseMult: 1.2, varMult: 1.45, sub: '0.85× pts · high risk' }
+  };
+
+  // Seeded PRNG (mulberry32)
+  function makeRng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
+  const randInt = (rng, lo, hi) => lo + Math.floor(rng() * (hi - lo + 1));
+  const round1 = v => Math.round(v * 10) / 10;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  function formatDuration(ms) {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    if (totalSec < 60) return totalSec + 's';
+    const totalMin = Math.ceil(totalSec / 60);
+    if (totalMin < 60) return totalMin + 'm';
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return m ? `${h}h ${m}m` : `${h}h`;
+  }
+
+  function signed(v, unit) {
+    const p = v > 0 ? '+' : v < 0 ? '−' : '';
+    return `${p}${Math.abs(v).toFixed(1)}${unit}`;
+  }
+
+  // Generate an independent procedural tree for one department
+  function generateDepartmentTree(deptId, seed) {
+    const rng = makeRng(seed);
+    const cfg = DEPARTMENTS[deptId];
+    let nextId = 1;
+    const mkId = () => `${deptId}_${nextId++}`;
+
+    // Hidden systematic correlation bias per metric (what CFD gets wrong until Wind Tunnel calibrates it!)
+    const bias = {};
+    for (const m of cfg.metrics) {
+      bias[m.key] = round1((rng() * 2 - 1) * (m.unit === ' kg' ? 4.5 : 2.2));
+    }
+
+    const root = {
+      id: `${deptId}_root`,
+      deptId,
+      parentId: null,
+      depth: 0,
+      type: 'root',
+      name: cfg.rootName,
+      req: 0,
+      baseCost: 0,
+      durationMin: 0,
+      state: 'unlocked',
+      children: [],
+      probes: [],
+      trueTier: 'stock',
+      trueDeltas: Object.fromEntries(cfg.metrics.map(m => [m.key, 0])),
+      estimate: null,
+      verifiedRig: false,
+      trackValidated: false
+    };
+
+    const nodes = { [root.id]: root };
+    const usedNames = new Set();
+    const uniqueName = (pool, fallbackPrefix) => {
+      const avail = pool.filter(n => !usedNames.has(n));
+      if (avail.length) {
+        const chosen = pick(rng, avail);
+        usedNames.add(chosen);
+        return chosen;
+      }
+      return `${fallbackPrefix} Mk.${nextId}`;
+    };
+
+    // Build 3 main branches from root:
+    // Branch 0: Contains the hidden Breakthrough (deep, depth 3-4)
+    // Branch 1: Mixed Tradeoff / Specialist + Facility node
+    // Branch 2: Correlation Trap / Dead End (or secondary tradeoff)
+    const branchRoles = ['breakthrough', 'specialist', 'trap'];
+    // Shuffle branch order so player never knows which top branch holds the breakthrough
+    for (let i = branchRoles.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [branchRoles[i], branchRoles[j]] = [branchRoles[j], branchRoles[i]];
+    }
+
+    function samplePrototypeDeltas(tier) {
+      const deltas = {};
+      if (deptId === 'fw') {
+        if (tier === 'breakthrough') {
+          deltas.fwCl = round1(6.5 + rng() * 6.0);
+          deltas.fwCd = round1(-2.5 + rng() * 3.0);
+          deltas.outwash = round1(3.0 + rng() * 3.5);
+        } else if (tier === 'specialist') {
+          const lowDrag = rng() < 0.45;
+          deltas.fwCl = lowDrag ? round1(-(2.5 + rng() * 4.0)) : round1(4.5 + rng() * 5.5);
+          deltas.fwCd = lowDrag ? round1(-(4.0 + rng() * 4.5)) : round1(2.5 + rng() * 4.5);
+          deltas.outwash = lowDrag ? round1(-(0.5 + rng() * 2.0)) : round1(3.5 + rng() * 3.5);
+        } else {
+          deltas.fwCl = round1(-(2.0 + rng() * 5.0));
+          deltas.fwCd = round1(1.5 + rng() * 4.5);
+          deltas.outwash = round1(2.5 + rng() * 3.5); // messy wake!
+        }
+      } else if (deptId === 'floor') {
+        if (tier === 'breakthrough') {
+          deltas.floorCl = round1(5.5 + rng() * 6.0);
+          deltas.floorCd = round1(-1.5 + rng() * 2.5);
+          deltas.wakeTol = round1(3.5 + rng() * 3.5);
+        } else if (tier === 'specialist') {
+          const highTol = rng() < 0.5;
+          deltas.floorCl = highTol ? round1(2.0 + rng() * 3.5) : round1(4.5 + rng() * 4.5);
+          deltas.floorCd = highTol ? round1(0.5 + rng() * 2.5) : round1(2.0 + rng() * 3.5);
+          deltas.wakeTol = highTol ? round1(3.5 + rng() * 3.5) : round1(-(0.5 + rng() * 2.0));
+        } else {
+          deltas.floorCl = round1(-(2.0 + rng() * 4.5));
+          deltas.floorCd = round1(1.5 + rng() * 3.5);
+          deltas.wakeTol = round1(-(1.5 + rng() * 2.0));
+        }
+      } else if (deptId === 'rw') {
+        if (tier === 'breakthrough') {
+          deltas.rwCl = round1(5.0 + rng() * 5.5);
+          deltas.rwCd = round1(-3.0 + rng() * 3.5);
+          deltas.extraction = round1(2.5 + rng() * 2.8);
+        } else if (tier === 'specialist') {
+          const monza = rng() < 0.5;
+          deltas.rwCl = monza ? round1(-(4.5 + rng() * 5.5)) : round1(5.0 + rng() * 5.5);
+          deltas.rwCd = monza ? round1(-(5.5 + rng() * 5.0)) : round1(3.5 + rng() * 5.0);
+          deltas.extraction = monza ? round1(-(1.0 + rng() * 2.0)) : round1(2.0 + rng() * 2.5);
+        } else {
+          deltas.rwCl = round1(-(2.5 + rng() * 4.5));
+          deltas.rwCd = round1(2.0 + rng() * 4.5);
+          deltas.extraction = round1(-(1.0 + rng() * 2.0));
+        }
+      } else if (deptId === 'chassis') {
+        if (tier === 'breakthrough') {
+          deltas.mass = round1(-(11 + rng() * 9));
+          deltas.yawInertia = round1(-(2.0 + rng() * 2.5));
+          deltas.tyreWear = round1(-(2.0 + rng() * 3.0));
+        } else if (tier === 'specialist') {
+          const light = rng() < 0.5;
+          deltas.mass = light ? round1(-(6 + rng() * 6)) : round1(2 + rng() * 4);
+          deltas.yawInertia = light ? round1(-(1.5 + rng() * 2.0)) : round1(0.5 + rng() * 1.5);
+          deltas.tyreWear = light ? round1(1.5 + rng() * 2.5) : round1(-(3.5 + rng() * 3.0));
+        } else {
+          deltas.mass = round1(1 + rng() * 6);
+          deltas.yawInertia = round1(1.0 + rng() * 2.5);
+          deltas.tyreWear = round1(1.5 + rng() * 3.0);
+        }
+      } else if (deptId === 'pu') {
+        if (tier === 'breakthrough') {
+          deltas.peakPower = round1(2.6 + rng() * 2.0);
+          deltas.midTorque = round1(1.5 + rng() * 2.5);
+          deltas.ersShare = round1(2.0 + rng() * 3.5);
+        } else if (tier === 'specialist') {
+          const topEnd = rng() < 0.5;
+          deltas.peakPower = topEnd ? round1(1.5 + rng() * 1.8) : round1(-(0.5 + rng() * 1.0));
+          deltas.midTorque = topEnd ? round1(-(1.5 + rng() * 2.0)) : round1(2.5 + rng() * 2.8);
+          deltas.ersShare = round1((rng() - 0.3) * 4.0);
+        } else {
+          deltas.peakPower = round1(-(0.8 + rng() * 1.8));
+          deltas.midTorque = round1(-(1.2 + rng() * 2.2));
+          deltas.ersShare = round1(-(1.0 + rng() * 2.0));
+        }
+      } else {
+        if (tier === 'breakthrough') {
+          deltas.gearTopSpeed = round1(1.8 + rng() * 1.8);
+          deltas.steerResp = round1((rng() - 0.5) * 4.0);
+          deltas.brakeForce = round1(2.2 + rng() * 2.2);
+        } else if (tier === 'specialist') {
+          const sprint = rng() < 0.5;
+          deltas.gearTopSpeed = sprint ? round1(-(1.2 + rng() * 1.8)) : round1(1.5 + rng() * 1.8);
+          deltas.steerResp = round1((rng() - 0.5) * 8.0);
+          deltas.brakeForce = sprint ? round1(1.8 + rng() * 1.8) : round1(-(0.8 + rng() * 1.2));
+        } else {
+          deltas.gearTopSpeed = round1(-(1.0 + rng() * 1.8));
+          deltas.steerResp = round1((rng() - 0.5) * 6.0);
+          deltas.brakeForce = round1(-(1.0 + rng() * 1.6));
+        }
+      }
+      return deltas;
+    }
+
+    function addNode(parent, opts) {
+      const id = mkId();
+      const depth = parent.depth + 1;
+      // Minute-level for preliminary depth 1, hour-level for in-depth depth 2..4
+      let durationMin;
+      if (depth === 1) durationMin = randInt(rng, 10, 35);
+      else if (depth === 2) durationMin = opts.type === 'facility' ? randInt(rng, 45, 90) : randInt(rng, 90, 210);
+      else if (depth === 3) durationMin = opts.type === 'prototype' ? randInt(rng, 300, 600) : randInt(rng, 210, 420);
+      else durationMin = randInt(rng, 600, 1200); // 10h - 20h deep breakthrough!
+
+      const req = opts.req ?? Math.max(2, depth * 2 + randInt(rng, 0, 3));
+      const baseCost = opts.baseCost ?? (depth === 1 ? randInt(rng, 6, 10) : depth === 2 ? randInt(rng, 11, 16) : depth === 3 ? randInt(rng, 16, 24) : randInt(rng, 22, 32));
+
+      const node = {
+        id,
+        deptId,
+        parentId: parent.id,
+        depth,
+        type: opts.type,
+        name: opts.name,
+        req,
+        baseCost,
+        durationMin,
+        state: depth === 1 ? 'visible_locked' : 'hidden',
+        children: [],
+        probes: [],
+        trueTier: opts.trueTier || null,
+        trueDeltas: opts.trueTier ? samplePrototypeDeltas(opts.trueTier) : null,
+        facilityBonus: opts.facilityBonus || null,
+        estimate: null,
+        verifiedRig: false,
+        trackValidated: false,
+        stanceUsed: 'standard'
+      };
+      parent.children.push(id);
+      nodes[id] = node;
+      return node;
+    }
+
+    for (const role of branchRoles) {
+      // Depth 1: Preliminary Concept (minute-level)
+      const c1 = addNode(root, {
+        type: 'concept',
+        name: uniqueName(cfg.conceptNames, 'Concept'),
+        req: randInt(rng, 3, 5)
+      });
+
+      if (role === 'breakthrough') {
+        // Depth 2: Architecture Gate + side branch
+        const g1 = addNode(c1, {
+          type: 'gate',
+          name: uniqueName(cfg.gateNames, 'Arch Gate'),
+          req: randInt(rng, 5, 7)
+        });
+        // Decoy sibling at depth 2 (specialist or facility)
+        if (rng() < 0.65) {
+          addNode(c1, {
+            type: 'facility',
+            name: 'Factory Know-How',
+            req: randInt(rng, 4, 6),
+            facilityBonus: pick(rng, FACILITY_BONUSES)
+          });
+        } else {
+          addNode(c1, {
+            type: 'prototype',
+            name: uniqueName(cfg.protoNames, 'Spec'),
+            req: randInt(rng, 5, 7),
+            trueTier: 'specialist'
+          });
+        }
+        // Depth 3 under g1: deep concept -> breakthrough + a flop decoy
+        const c2 = addNode(g1, {
+          type: 'concept',
+          name: uniqueName(cfg.conceptNames, 'Refinement'),
+          req: randInt(rng, 7, 9)
+        });
+        addNode(g1, {
+          type: 'prototype',
+          name: uniqueName(cfg.protoNames, 'Spec'),
+          req: randInt(rng, 6, 8),
+          trueTier: 'flop'
+        });
+        // Depth 4: The Breakthrough!
+        addNode(c2, {
+          type: 'prototype',
+          name: uniqueName(cfg.protoNames, 'Breakthrough'),
+          req: randInt(rng, 9, 12),
+          trueTier: 'breakthrough'
+        });
+        addNode(c2, {
+          type: 'prototype',
+          name: uniqueName(cfg.protoNames, 'Spec'),
+          req: randInt(rng, 7, 9),
+          trueTier: 'specialist'
+        });
+      } else if (role === 'specialist') {
+        const g1 = addNode(c1, {
+          type: 'gate',
+          name: uniqueName(cfg.gateNames, 'Arch Gate'),
+          req: randInt(rng, 4, 6)
+        });
+        addNode(g1, {
+          type: 'prototype',
+          name: uniqueName(cfg.protoNames, 'Spec'),
+          req: randInt(rng, 5, 8),
+          trueTier: 'specialist'
+        });
+        addNode(g1, {
+          type: 'facility',
+          name: 'Facility Upgrade',
+          req: randInt(rng, 5, 7),
+          facilityBonus: pick(rng, FACILITY_BONUSES)
+        });
+        if (rng() < 0.6) {
+          addNode(c1, {
+            type: 'prototype',
+            name: uniqueName(cfg.protoNames, 'Spec'),
+            req: randInt(rng, 4, 6),
+            trueTier: 'specialist'
+          });
+        }
+      } else {
+        // Correlation Trap / Dead End branch
+        const g1 = addNode(c1, {
+          type: 'gate',
+          name: uniqueName(cfg.gateNames, 'Arch Gate'),
+          req: randInt(rng, 5, 8)
+        });
+        addNode(g1, {
+          type: 'prototype',
+          name: uniqueName(cfg.protoNames, 'Spec'),
+          req: randInt(rng, 6, 8),
+          trueTier: 'flop'
+        });
+        const cTrap = addNode(g1, {
+          type: 'concept',
+          name: uniqueName(cfg.conceptNames, 'Sub-Concept'),
+          req: randInt(rng, 7, 9)
+        });
+        addNode(cTrap, {
+          type: 'prototype',
+          name: uniqueName(cfg.protoNames, 'Spec'),
+          req: randInt(rng, 8, 10),
+          trueTier: 'flop'
+        });
+      }
+    }
+
+    return {
+      deptId,
+      seed,
+      rootId: root.id,
+      nodes,
+      bias,
+      calibrationProgress: 0 // increases as Wind Tunnel / Rig runs are performed
+    };
+  }
+
+  function createInitialState(customSeed) {
+    const baseSeed = customSeed || Math.floor(Math.random() * 900000 + 100000);
+    const trees = {};
+    let offset = 17;
+    for (const deptId of Object.keys(DEPARTMENTS)) {
+      trees[deptId] = generateDepartmentTree(deptId, baseSeed + offset);
+      offset += 1337;
+    }
+    return {
+      seed: baseSeed,
+      points: 140,
+      insight: 4,
+      cfdLevel: 1,
+      tunnelLevel: 1,
+      maxBays: 2,
+      timeMult: 1.0,
+      timeOffsetMs: 0,
+      activeDept: 'fw',
+      selectedNodeId: trees.fw.rootId,
+      stance: 'standard',
+      activeJobs: [],
+      fitted: { fw: null, floor: null, rw: null, chassis: null, pu: null, driveline: null },
+      trees
+    };
+  }
+
+  let state = loadState();
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.trees && parsed.trees.fw && parsed.trees.floor && parsed.trees.rw) return parsed;
+      }
+    } catch {}
+    return createInitialState();
+  }
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+  }
+
+  function nowMs() { return Date.now() + state.timeOffsetMs; }
+
+  // Subtree inspection helpers (ground truth, hidden from UI unless probed/verified)
+  function collectSubtree(tree, nodeId, maxDepth = 99) {
+    const out = [];
+    function dfs(id, d) {
+      const n = tree.nodes[id];
+      if (!n) return;
+      out.push({ node: n, relDepth: d });
+      if (d < maxDepth) {
+        for (const cid of n.children) dfs(cid, d + 1);
+      }
+    }
+    dfs(nodeId, 0);
+    return out;
+  }
+
+  function subtreeGroundTruth(tree, nodeId, maxDepth = 3) {
+    const items = collectSubtree(tree, nodeId, maxDepth).filter(x => x.relDepth > 0);
+    let hasBreakthrough = false;
+    let hasViable = false;
+    let hasHighReq = false;
+    let hasFacility = false;
+    for (const { node } of items) {
+      if (node.type === 'prototype') {
+        if (node.trueTier === 'breakthrough') { hasBreakthrough = true; hasViable = true; }
+        if (node.trueTier === 'specialist') hasViable = true;
+      }
+      if (node.type === 'facility') hasFacility = true;
+      if (node.req >= state.insight + 3) hasHighReq = true;
+    }
+    return { hasBreakthrough, hasViable, hasHighReq, hasFacility };
+  }
+
+  function simAccuracy(tree) {
+    // Base 72% + 7% per CFD level, improved slightly by calibration
+    return Math.min(0.93, 0.72 + (state.cfdLevel - 1) * 0.07 + tree.calibrationProgress * 0.04);
+  }
+  function rigAccuracy(tree) {
+    // Base 88% + 4% per Tunnel/Rig level + calibration
+    return Math.min(0.99, 0.88 + (state.tunnelLevel - 1) * 0.04 + tree.calibrationProgress * 0.04);
+  }
+
+  function calcUnlockCost(node, stanceKey) {
+    const st = STANCES[stanceKey] || STANCES.standard;
+    const overreach = Math.max(0, node.req - state.insight) * 3;
+    const pts = Math.max(1, Math.round((node.baseCost + overreach) * st.ptMult));
+    const ms = Math.max(60_000, Math.round(node.durationMin * 60_000 * state.timeMult * st.timeMult));
+    return { pts, ms, overreach };
+  }
+
+  function buildPrototypeEstimate(tree, node, mode) {
+    // mode: 'initial' | 'cfd' | 'rig' | 'track'
+    const cfg = DEPARTMENTS[tree.deptId];
+    const rng = makeRng(tree.seed ^ (node.id.length * 9973) ^ (mode.length * 313));
+    const biasFactor = mode === 'rig' ? 0.15 : mode === 'track' ? 0.0 : Math.max(0.2, 1.0 - tree.calibrationProgress * 0.35);
+    const spreadBase = mode === 'initial' ? 1.0 : mode === 'cfd' ? 0.55 : mode === 'rig' ? 0.28 : 0.08;
+    const stanceNoise = (STANCES[node.stanceUsed] || STANCES.standard).noiseMult;
+    const cfdTighten = Math.max(0.65, 1.0 - (state.cfdLevel - 1) * 0.1);
+
+    const ranges = {};
+    for (const m of cfg.metrics) {
+      const trueVal = node.trueDeltas[m.key];
+      const unitScale = m.unit === ' kg' ? 4.5 : 2.2;
+      const halfWidth = round1(Math.max(0.2, unitScale * spreadBase * stanceNoise * cfdTighten));
+      const corrBias = tree.bias[m.key] * biasFactor;
+      const jitter = (rng() - 0.5) * halfWidth * 0.5;
+      const center = trueVal + corrBias + jitter;
+      ranges[m.key] = {
+        lo: round1(center - halfWidth),
+        hi: round1(center + halfWidth)
+      };
+    }
+    return { mode, ranges };
+  }
+
+  function applyAggressiveVariance(node) {
+    if (node.stanceUsed !== 'aggressive' || node.type !== 'prototype') return;
+    const cfg = DEPARTMENTS[node.deptId];
+    const rng = makeRng(state.seed ^ node.id.charCodeAt(node.id.length - 1) * 7919);
+    const lucky = rng() < 0.45;
+    for (const m of cfg.metrics) {
+      const v = node.trueDeltas[m.key];
+      const scale = m.unit === ' kg' ? 3.5 : 1.6;
+      const dir = m.higherBetter === null ? (rng() < 0.5 ? 1 : -1) : (m.higherBetter ? (lucky ? 1 : -1) : (lucky ? -1 : 1));
+      node.trueDeltas[m.key] = round1(clamp(v + dir * scale * (0.6 + rng() * 0.7), m.capMin, m.capMax));
+    }
+  }
+
+  function pruneDeadSubtree(tree, nodeId) {
+    const n = tree.nodes[nodeId];
+    if (!n) return;
+    n.state = 'verified_dead';
+    for (const cid of n.children) {
+      const child = tree.nodes[cid];
+      if (child && child.state !== 'hidden') {
+        pruneDeadSubtree(tree, cid);
+      }
+    }
+    // Check if parent gate now has all children dead (OI checkFork!)
+    if (n.parentId) {
+      const parent = tree.nodes[n.parentId];
+      if (parent && parent.type === 'gate' && parent.state === 'unlocked') {
+        const allDead = parent.children.every(cid => tree.nodes[cid]?.state === 'verified_dead');
+        if (allDead) pruneDeadSubtree(tree, parent.id);
+      }
+    }
+  }
+
+  // Toast helper
+  function setToast(msg, tone = '') {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = 'toast' + (tone ? ' ' + tone : '');
+  }
+
+  // Start an investigation / probe / verification job
+  function startJob(kind, node) {
+    const tree = state.trees[node.deptId];
+    const cfg = DEPARTMENTS[node.deptId];
+
+    if (kind !== 'track_validate' && state.activeJobs.length >= state.maxBays) {
+      setToast(`All ${state.maxBays} Engineering Bays are occupied! Wait or advance clock.`, 'warn');
+      return;
+    }
+
+    if (kind === 'unlock') {
+      if (node.state !== 'visible_locked') return;
+      const { pts, ms } = calcUnlockCost(node, state.stance);
+      if (state.points < pts) { setToast(`Need ${pts} R&D pts (have ${state.points}).`, 'bad'); return; }
+      state.points -= pts;
+      node.state = 'in_progress';
+      node.stanceUsed = state.stance;
+      const t0 = nowMs();
+      state.activeJobs.push({
+        id: 'job_' + Math.random().toString(36).slice(2, 8),
+        kind, deptId: node.deptId, nodeId: node.id, stance: state.stance,
+        label: `Research: ${node.name}`,
+        startedAt: t0, completesAt: t0 + ms
+      });
+      setToast(`Started ${node.name} (${STANCES[state.stance].name}) · ${formatDuration(ms)}`, 'info');
+    } else if (kind === 'probe_sim' || kind === 'probe_rig') {
+      const isRig = kind === 'probe_rig';
+      const pts = isRig ? 10 : 4;
+      const ms = Math.round((isRig ? 90 : 15) * 60_000 * state.timeMult);
+      if (state.points < pts) { setToast(`Need ${pts} R&D pts for ${isRig ? cfg.rigName : cfg.simName}.`, 'bad'); return; }
+      state.points -= pts;
+      const t0 = nowMs();
+      state.activeJobs.push({
+        id: 'job_' + Math.random().toString(36).slice(2, 8),
+        kind, deptId: node.deptId, nodeId: node.id,
+        label: `${isRig ? cfg.rigName : cfg.simName} Probe: ${node.name}`,
+        startedAt: t0, completesAt: t0 + ms
+      });
+      setToast(`Launched ${isRig ? cfg.rigName : cfg.simName} probe on ${node.name} (${formatDuration(ms)}).`, 'info');
+    } else if (kind === 'verify_gate') {
+      const pts = 8;
+      const ms = Math.round(60 * 60_000 * state.timeMult);
+      if (state.points < pts) { setToast(`Need ${pts} R&D pts to verify gate.`, 'bad'); return; }
+      state.points -= pts;
+      const t0 = nowMs();
+      state.activeJobs.push({
+        id: 'job_' + Math.random().toString(36).slice(2, 8),
+        kind, deptId: node.deptId, nodeId: node.id,
+        label: `Verify Gate: ${node.name}`,
+        startedAt: t0, completesAt: t0 + ms
+      });
+      setToast(`Verifying ${node.name} in ${cfg.rigName} (${formatDuration(ms)}).`, 'info');
+    } else if (kind === 'verify_proto_cfd' || kind === 'verify_proto_rig') {
+      const isRig = kind === 'verify_proto_rig';
+      const pts = isRig ? 12 : 5;
+      const ms = Math.round((isRig ? 120 : 20) * 60_000 * state.timeMult);
+      if (state.points < pts) { setToast(`Need ${pts} R&D pts.`, 'bad'); return; }
+      state.points -= pts;
+      const t0 = nowMs();
+      state.activeJobs.push({
+        id: 'job_' + Math.random().toString(36).slice(2, 8),
+        kind, deptId: node.deptId, nodeId: node.id,
+        label: `${isRig ? cfg.rigName : cfg.simName} Test: ${node.name}`,
+        startedAt: t0, completesAt: t0 + ms
+      });
+      setToast(`Testing prototype ${node.name} (${formatDuration(ms)}).`, 'info');
+    } else if (kind === 'track_validate') {
+      node.trackValidated = true;
+      node.estimate = buildPrototypeEstimate(tree, node, 'track');
+      if (node.trueTier === 'flop') {
+        node.state = 'verified_dead';
+        setToast(`Track telemetry confirmed ${node.name} is a CORRELATION FLOP!`, 'bad');
+      } else if (node.trueTier === 'breakthrough') {
+        node.state = 'verified_viable';
+        setToast(`Track telemetry confirmed ${node.name} is a BREAKTHROUGH SPEC!`, 'good');
+      } else {
+        node.state = 'verified_viable';
+        setToast(`Track telemetry validated ${node.name} as a Specialist / Tradeoff spec.`, 'good');
+      }
+    }
+
+    saveState();
+    renderAll();
+  }
+
+  function completeJob(job) {
+    const tree = state.trees[job.deptId];
+    const node = tree.nodes[job.nodeId];
+    const cfg = DEPARTMENTS[job.deptId];
+    if (!node) return;
+
+    if (job.kind === 'unlock') {
+      node.state = 'unlocked';
+      // Reveal immediate children (Fog of War!)
+      for (const cid of node.children) {
+        if (tree.nodes[cid].state === 'hidden') tree.nodes[cid].state = 'visible_locked';
+      }
+      if (node.type === 'prototype') {
+        applyAggressiveVariance(node);
+        node.estimate = buildPrototypeEstimate(tree, node, 'initial');
+        setToast(`Prototype ready: ${node.name}! Estimate ranges generated—verify or test on track.`, 'info');
+      } else if (node.type === 'facility' && node.facilityBonus) {
+        node.state = 'verified_viable';
+        const b = node.facilityBonus;
+        if (b.kind === 'insight') state.insight += 1;
+        else if (b.kind === 'cfd') state.cfdLevel += 1;
+        else if (b.kind === 'tunnel') { state.tunnelLevel += 1; tree.calibrationProgress = Math.min(3, tree.calibrationProgress + 1); }
+        else if (b.kind === 'speed') state.timeMult = Math.max(0.55, round1(state.timeMult * 0.85));
+        else if (b.kind === 'bay') state.maxBays += 1;
+        setToast(`Factory Upgrade unlocked: ${b.label}!`, 'good');
+      } else {
+        setToast(`Completed ${node.name}. ${node.children.length} new branch(es) revealed.`, 'good');
+      }
+    } else if (job.kind === 'probe_sim' || job.kind === 'probe_rig') {
+      const isRig = job.kind === 'probe_rig';
+      if (isRig) tree.calibrationProgress = Math.min(3, tree.calibrationProgress + 1);
+      const truth = subtreeGroundTruth(tree, node.id, 3);
+      const acc = isRig ? rigAccuracy(tree) : simAccuracy(tree);
+      const rng = makeRng(Date.now() ^ (node.probes.length * 4099) ^ tree.seed);
+      const accurate = rng() < acc;
+
+      let signal;
+      if (accurate) {
+        signal = truth.hasBreakthrough ? 'breakthrough' : truth.hasViable ? 'specialist' : 'dead';
+      } else {
+        // Correlated error: false positive on trap OR missed breakthrough!
+        const wrongChoices = ['breakthrough', 'specialist', 'dead'].filter(x => x !== (truth.hasBreakthrough ? 'breakthrough' : truth.hasViable ? 'specialist' : 'dead'));
+        signal = pick(rng, wrongChoices);
+      }
+
+      node.probes.push({
+        tool: isRig ? cfg.rigName : cfg.simName,
+        isRig,
+        confidence: Math.round(acc * 100),
+        signal,
+        hasHighReq: truth.hasHighReq,
+        hasFacility: truth.hasFacility,
+        wasAccurate: accurate // hidden unless X-Ray is on
+      });
+      setToast(`${isRig ? cfg.rigName : cfg.simName} probe finished on ${node.name} (${Math.round(acc * 100)}% conf).`, isRig ? 'good' : 'info');
+    } else if (job.kind === 'verify_gate') {
+      tree.calibrationProgress = Math.min(3, tree.calibrationProgress + 1);
+      const truth = subtreeGroundTruth(tree, node.id, 4);
+      if (!truth.hasViable) {
+        pruneDeadSubtree(tree, node.id);
+        setToast(`Gate ${node.name} FAILED correlation! Dead branch pruned.`, 'bad');
+      } else {
+        node.state = 'verified_viable';
+        setToast(`Gate ${node.name} VERIFIED viable! ${truth.hasBreakthrough ? 'Breakthrough signature confirmed deeper.' : 'Tradeoff specs viable.'}`, 'good');
+      }
+    } else if (job.kind === 'verify_proto_cfd' || job.kind === 'verify_proto_rig') {
+      const isRig = job.kind === 'verify_proto_rig';
+      if (isRig) {
+        node.verifiedRig = true;
+        tree.calibrationProgress = Math.min(3, tree.calibrationProgress + 1);
+      }
+      node.estimate = buildPrototypeEstimate(tree, node, isRig ? 'rig' : 'cfd');
+      setToast(`${isRig ? cfg.rigName : cfg.simName} test refined estimates for ${node.name}.`, 'good');
+    }
+  }
+
+  function tickJobs() {
+    const t = nowMs();
+    let changed = false;
+    const remaining = [];
+    for (const job of state.activeJobs) {
+      if (t >= job.completesAt) {
+        completeJob(job);
+        changed = true;
+      } else {
+        remaining.push(job);
+      }
+    }
+    if (changed) {
+      state.activeJobs = remaining;
+      saveState();
+      renderAll();
+    } else {
+      updateTimersOnly();
+    }
+  }
+
+  function updateTimersOnly() {
+    const t = nowMs();
+    const d = new Date(t);
+    document.getElementById('clockReadout').textContent =
+      d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) +
+      (state.timeOffsetMs > 0 ? ` (+${formatDuration(state.timeOffsetMs)})` : '');
+
+    for (const job of state.activeJobs) {
+      const pct = clamp(((t - job.startedAt) / Math.max(1, job.completesAt - job.startedAt)) * 100, 0, 100);
+      const rem = formatDuration(job.completesAt - t);
+      const fill = document.querySelector(`[data-job-fill="${job.id}"]`);
+      const lbl = document.querySelector(`[data-job-rem="${job.id}"]`);
+      if (fill) fill.style.width = pct.toFixed(1) + '%';
+      if (lbl) lbl.textContent = rem;
+    }
+  }
+
+  // Layout and draw the visible fog-of-war tree
+  function renderTree() {
+    const tree = state.trees[state.activeDept];
+    const graph = document.getElementById('graph');
+    const xray = document.getElementById('toggleXray').checked;
+
+    const visibleIds = Object.values(tree.nodes)
+      .filter(n => n.state !== 'hidden' || xray)
+      .map(n => n.id);
+    const visibleSet = new Set(visibleIds);
+
+    // Tree layout (horizontal left-to-right)
+    const nodeW = 214, nodeH = 90, colGap = 264, rowGap = 108, pad = 26;
+    const pos = {};
+    let leafRow = 0;
+    let maxDepth = 0;
+
+    function layout(id) {
+      const n = tree.nodes[id];
+      maxDepth = Math.max(maxDepth, n.depth);
+      const visChildren = n.children.filter(cid => visibleSet.has(cid));
+      const x = pad + n.depth * colGap;
+      if (!visChildren.length) {
+        const y = pad + leafRow * rowGap;
+        leafRow++;
+        pos[id] = { x, y };
+        return y;
+      }
+      const ys = visChildren.map(layout);
+      const y = (ys[0] + ys[ys.length - 1]) / 2;
+      pos[id] = { x, y };
+      return y;
+    }
+    layout(tree.rootId);
+
+    const width = Math.max(820, pad * 2 + maxDepth * colGap + nodeW + 40);
+    const height = Math.max(460, pad * 2 + Math.max(1, leafRow - 1) * rowGap + nodeH + 40);
+    graph.style.width = width + 'px';
+    graph.style.height = height + 'px';
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', width);
+    svg.setAttribute('height', height);
+
+    for (const id of visibleIds) {
+      const n = tree.nodes[id];
+      const p1 = pos[id];
+      if (!p1) continue;
+      for (const cid of n.children) {
+        if (!visibleSet.has(cid)) continue;
+        const p2 = pos[cid];
+        const child = tree.nodes[cid];
+        const path = document.createElementNS(svg.namespaceURI, 'path');
+        const x1 = p1.x + nodeW, y1 = p1.y + nodeH / 2;
+        const x2 = p2.x, y2 = p2.y + nodeH / 2;
+        const mx = (x1 + x2) / 2;
+        path.setAttribute('d', `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke-width', child.state === 'verified_viable' ? '2.5' : '1.75');
+        path.setAttribute('stroke',
+          child.state === 'verified_dead' ? 'rgba(239,68,68,0.45)' :
+          child.state === 'verified_viable' ? '#22c55e' :
+          child.state === 'in_progress' ? '#f59e0b' :
+          child.state === 'hidden' ? 'rgba(168,85,247,0.35)' : '#3b4a66'
+        );
+        if (child.state === 'visible_locked' || child.state === 'hidden') {
+          path.setAttribute('stroke-dasharray', '5 4');
+        }
+        svg.appendChild(path);
+      }
+    }
+
+    graph.replaceChildren(svg);
+
+    const t = nowMs();
+    for (const id of visibleIds) {
+      const n = tree.nodes[id];
+      const p = pos[id];
+      if (!p) continue;
+      const job = state.activeJobs.find(j => j.nodeId === id);
+      const isFitted = state.fitted[n.deptId] === id;
+
+      const btn = document.createElement('button');
+      btn.className = `node-card type-${n.type} state-${n.state}${state.selectedNodeId === id ? ' selected' : ''}${isFitted ? ' fitted' : ''}`;
+      btn.style.left = p.x + 'px';
+      btn.style.top = p.y + 'px';
+      if (n.state === 'hidden') btn.style.opacity = '0.45';
+
+      const reqClass = n.req === 0 ? '' : n.req > state.insight ? 'hard' : 'easy';
+      const costInfo = n.type === 'root' ? null : calcUnlockCost(n, state.stance);
+
+      let badgesHtml = '';
+      if (isFitted) badgesHtml += `<span class="badge good">FITTED</span>`;
+      if (n.state === 'verified_viable' && n.type === 'gate') badgesHtml += `<span class="badge good">VIABLE</span>`;
+      if (n.state === 'verified_dead') badgesHtml += `<span class="badge bad">DEAD END</span>`;
+      if (n.type === 'facility' && n.state === 'verified_viable') badgesHtml += `<span class="badge purple">${n.facilityBonus.label}</span>`;
+      if (n.trackValidated) badgesHtml += `<span class="badge cyan">TRACK TESTED</span>`;
+      else if (n.verifiedRig) badgesHtml += `<span class="badge cyan">RIG TESTED</span>`;
+
+      if (n.probes.length) {
+        const last = n.probes[n.probes.length - 1];
+        const sigText = last.signal === 'breakthrough' ? '★ Breakthrough?' : last.signal === 'specialist' ? '◇ Tradeoff' : '✕ Dead?';
+        const sigCls = last.signal === 'breakthrough' ? 'good' : last.signal === 'specialist' ? 'warn' : 'bad';
+        badgesHtml += `<span class="badge ${sigCls}">${sigText} (${last.confidence}%)</span>`;
+        if (last.hasHighReq) badgesHtml += `<span class="badge bad">⚠ Wall</span>`;
+        if (last.hasFacility) badgesHtml += `<span class="badge purple">⚙ Fac</span>`;
+      }
+
+      if (xray && n.type === 'prototype') {
+        badgesHtml += `<span class="badge purple">XRAY: ${n.trueTier.toUpperCase()}</span>`;
+      }
+
+      let metaHtml = '';
+      if (n.state === 'visible_locked') {
+        metaHtml = `<span>${costInfo.pts} pts</span><span>⏱ ${formatDuration(costInfo.ms)}</span>`;
+      } else if (job) {
+        const pct = clamp(((t - job.startedAt) / Math.max(1, job.completesAt - job.startedAt)) * 100, 0, 100);
+        metaHtml = `<span style="color:#fcd34d">${job.kind === 'unlock' ? 'Researching…' : 'Testing…'}</span><span data-job-rem="${job.id}">${formatDuration(job.completesAt - t)}</span>`;
+        badgesHtml += `<div class="progress-bar" style="width:100%"><div class="progress-fill" data-job-fill="${job.id}" style="width:${pct.toFixed(1)}%"></div></div>`;
+      } else if (n.type === 'root') {
+        metaHtml = `<span>Baseline</span><span>0 pts</span>`;
+      } else {
+        metaHtml = `<span>Unlocked</span><span>${n.children.length ? n.children.length + ' branch(es)' : 'Leaf'}</span>`;
+      }
+
+      const typeLabel = n.type === 'root' ? 'Baseline' : n.type === 'gate' ? 'Arch Gate' : n.type === 'prototype' ? 'Prototype' : n.type === 'facility' ? 'Facility' : 'Concept';
+
+      btn.innerHTML = `
+        <div class="node-head">
+          <span class="node-type">${typeLabel}</span>
+          ${n.req > 0 ? `<span class="node-req ${reqClass}">REQ ${n.req}</span>` : ''}
+        </div>
+        <div class="node-title">${n.name}</div>
+        <div class="node-meta">${metaHtml}</div>
+        ${badgesHtml ? `<div class="node-badges">${badgesHtml}</div>` : ''}
+      `;
+      btn.addEventListener('click', () => {
+        state.selectedNodeId = id;
+        saveState();
+        renderAll();
+      });
+      graph.appendChild(btn);
+    }
+
+    const cfg = DEPARTMENTS[state.activeDept];
+    document.getElementById('deptCorrelationStatus').textContent =
+      `${cfg.simName}: ${Math.round(simAccuracy(tree) * 100)}% acc · ${cfg.rigName}: ${Math.round(rigAccuracy(tree) * 100)}% acc · Calibration: ${tree.calibrationProgress}/3`;
+  }
+
+  function evaluateHolisticPhysics(fittedOverride, xray) {
+    let anyUnvalidated = false;
+    function getMetric(deptId, key) {
+      const id = fittedOverride[deptId];
+      if (!id) return 0;
+      const node = state.trees[deptId].nodes[id];
+      if (!node) return 0;
+      const revealed = node.trackValidated || xray;
+      if (!revealed) {
+        anyUnvalidated = true;
+        const r = node.estimate?.ranges?.[key];
+        return r ? round1((r.lo + r.hi) / 2) : 0;
+      }
+      return node.trueDeltas[key] || 0;
+    }
+
+    const fwCl = getMetric('fw', 'fwCl');
+    const fwCd = getMetric('fw', 'fwCd');
+    const fwOutwash = getMetric('fw', 'outwash');
+    const floorCl = getMetric('floor', 'floorCl');
+    const floorCd = getMetric('floor', 'floorCd');
+    const floorWakeTol = getMetric('floor', 'wakeTol');
+    const rwCl = getMetric('rw', 'rwCl');
+    const rwCd = getMetric('rw', 'rwCd');
+    const rwExtract = getMetric('rw', 'extraction');
+
+    const wakeMismatch = Math.max(0, fwOutwash - floorWakeTol - 1.5);
+    const floorInstabilityPct = Math.min(18, wakeMismatch * 1.6);
+    const floorStabilityScore = Math.max(40, Math.round(100 - floorInstabilityPct * 3.2));
+    const extractionMult = 1.0 + 0.012 * rwExtract;
+
+    const clFW = 0.28 * (1 + fwCl / 100);
+    const clFloorEff = 0.44 * (1 + floorCl / 100) * extractionMult * (1 - floorInstabilityPct * 0.0085);
+    const clRW = 0.28 * (1 + rwCl / 100);
+    const totalCl = clFW + clFloorEff + clRW;
+    const totalClPct = round1((totalCl - 1.0) * 100);
+
+    const totalCd = 0.22 * (1 + fwCd / 100) + 0.18 * (1 + floorCd / 100) + 0.60 * (1 + rwCd / 100);
+    const totalCdPct = round1((totalCd - 1.0) * 100);
+    const ldDeltaPct = round1(((totalCl / totalCd) - 1.0) * 100);
+
+    const BASE_FRONT_BAL = (0.28 * 0.92 + 0.44 * 0.48 + 0.28 * 0.06) * 100;
+    const frontBalPct = ((0.92 * clFW + 0.48 * clFloorEff + 0.06 * clRW) / totalCl) * 100;
+    const balShift = round1(frontBalPct - BASE_FRONT_BAL);
+
+    const balExcess = Math.max(0, Math.abs(balShift) - 1.2);
+    const balPenaltySec = balExcess * balExcess * 0.045;
+    const instabPenaltySec = floorInstabilityPct * 0.022;
+    let lapDelta = totalClPct * -0.095 + totalCdPct * 0.065 + balPenaltySec + instabPenaltySec;
+
+    for (const deptId of ['chassis', 'pu', 'driveline']) {
+      for (const m of DEPARTMENTS[deptId].metrics) {
+        lapDelta += getMetric(deptId, m.key) * (m.lapWeight || 0);
+      }
+    }
+
+    return {
+      anyUnvalidated, getMetric,
+      fwOutwash, floorWakeTol, wakeMismatch, floorInstabilityPct, floorStabilityScore, extractionMult,
+      totalClPct, totalCdPct, ldDeltaPct, frontBalPct, balShift, balPenaltySec, instabPenaltySec, lapDelta
+    };
+  }
+
+  function renderInspector() {
+    const panel = document.getElementById('inspectorPanel');
+    const tree = state.trees[state.activeDept];
+    const cfg = DEPARTMENTS[state.activeDept];
+    const node = tree.nodes[state.selectedNodeId] || tree.nodes[tree.rootId];
+    const xray = document.getElementById('toggleXray').checked;
+    const activeJob = state.activeJobs.find(j => j.nodeId === node.id);
+
+    const costInfo = calcUnlockCost(node, state.stance);
+    let html = `
+      <h2>Node Inspector <span>${cfg.short} · Depth ${node.depth}</span></h2>
+      <h3 class="inspector-title">${node.name}</h3>
+    `;
+
+    if (node.state === 'visible_locked') {
+      html += `
+        <div class="kv-grid">
+          <div class="kv"><div class="k">R&amp;D Cost</div><div class="v">${costInfo.pts} pts ${costInfo.overreach ? `<small style="color:#fca5a5">(+${costInfo.overreach})</small>` : ''}</div></div>
+          <div class="kv"><div class="k">Wall Time</div><div class="v">${formatDuration(costInfo.ms)}</div></div>
+          <div class="kv"><div class="k">Complexity</div><div class="v">REQ ${node.req} vs 🧠 ${state.insight}</div></div>
+          <div class="kv"><div class="k">Node Type</div><div class="v" style="text-transform:capitalize">${node.type}</div></div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:5px">Commitment Stance (Bet):</div>
+          <div class="stance-grid">
+            ${Object.values(STANCES).map(s => `
+              <button class="stance-btn ${state.stance === s.id ? 'active' : ''}" data-stance="${s.id}">
+                <strong>${s.name}</strong>
+                <small>${s.sub}</small>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+        <button id="btnUnlockNode" class="primary" ${state.points < costInfo.pts || state.activeJobs.length >= state.maxBays ? 'disabled' : ''}>
+          Start Investigation (${costInfo.pts} pts · ${formatDuration(costInfo.ms)})
+        </button>
+      `;
+    } else if (activeJob) {
+      const rem = formatDuration(activeJob.completesAt - nowMs());
+      html += `
+        <div class="est-box" style="border-color:var(--amber)">
+          <strong style="color:#fcd34d">${activeJob.label}</strong>
+          <span>Remaining wall-clock time: <strong data-job-rem="${activeJob.id}">${rem}</strong></span>
+          <span style="font-size:11px;color:var(--muted)">Runs offline via wall-clock timestamp. Use top clock controls to fast-forward during playtesting.</span>
+        </div>
+      `;
+    } else {
+      // Unlocked / Verified node
+      if (node.type === 'prototype' && node.estimate) {
+        const isFitted = state.fitted[node.deptId] === node.id;
+        const curCar = evaluateHolisticPhysics(state.fitted, xray);
+        const simCar = evaluateHolisticPhysics({ ...state.fitted, [node.deptId]: node.id }, xray);
+        const dLap = simCar.lapDelta - curCar.lapDelta;
+        const dCl = round1(simCar.totalClPct - curCar.totalClPct);
+        const dCd = round1(simCar.totalCdPct - curCar.totalCdPct);
+        const dBal = round1(simCar.frontBalPct - curCar.frontBalPct);
+        const dStab = simCar.floorStabilityScore - curCar.floorStabilityScore;
+        const preSim = simCar.anyUnvalidated ? '~' : '';
+        html += `
+          <div class="est-box">
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted)">
+              <span>Single-Part Impact (${node.estimate.mode.toUpperCase()})</span>
+              <span>${node.trackValidated ? 'Track Validated' : node.verifiedRig ? 'Rig Calibrated' : 'Uncalibrated'}</span>
+            </div>
+            ${cfg.metrics.map(m => {
+              const r = node.estimate.ranges[m.key];
+              return `<div class="est-row"><span>${m.label}</span><span class="range">${signed(r.lo, m.unit)} to ${signed(r.hi, m.unit)}</span></div>`;
+            }).join('')}
+          </div>
+          <div class="est-box" style="border-color:var(--border-bright)">
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted)">
+              <span>Projected Entire-Car Impact (${isFitted ? 'Currently Fitted' : 'If Fitted'})</span>
+              <span style="font-weight:700;color:${dLap < -0.02 ? '#86efac' : dLap > 0.02 ? '#fca5a5' : 'var(--muted)'}">${isFitted ? 'Active' : `${preSim}${dLap > 0 ? '+' : ''}${dLap.toFixed(3)}s / lap`}</span>
+            </div>
+            <div class="est-row"><span>Total Car Cl / Cd</span><span class="range">${preSim}${signed(simCar.totalClPct, '%')} (${signed(dCl, '%')}) · ${preSim}${signed(simCar.totalCdPct, '%')} (${signed(dCd, '%')})</span></div>
+            <div class="est-row"><span>Aero Balance / Floor Stab.</span><span class="range">${preSim}${simCar.frontBalPct.toFixed(1)}% (${signed(dBal, '%')}) · ${simCar.floorStabilityScore}% (${dStab >= 0 ? '+' : ''}${dStab}%)</span></div>
+          </div>
+          <div class="action-stack">
+            <div class="action-row">
+              <button id="btnProtoCfd" ${node.verifiedRig || node.trackValidated ? 'disabled' : ''}>${cfg.simName} (5 pts · 20m)</button>
+              <button id="btnProtoRig" class="warn" ${node.verifiedRig || node.trackValidated ? 'disabled' : ''}>${cfg.rigName} (12 pts · 2h)</button>
+            </div>
+            <div class="action-row">
+              <button id="btnTrackVal" class="purple" ${node.trackValidated ? 'disabled' : ''}>Run Track Laps (0 pts)</button>
+              <button id="btnFitPart" class="good" ${isFitted ? 'disabled' : ''}>${isFitted ? 'Fitted to Car ✓' : 'Publish & Fit to Car'}</button>
+            </div>
+          </div>
+        `;
+      } else if (node.type === 'facility' && node.facilityBonus) {
+        html += `
+          <div class="est-box" style="border-color:var(--purple)">
+            <strong style="color:#d8b4fe">${node.facilityBonus.label}</strong>
+            <span style="color:var(--muted)">${node.facilityBonus.desc}</span>
+          </div>
+        `;
+      } else if (node.children.length > 0 && node.state !== 'verified_dead') {
+        html += `
+          <div style="font-size:12px;color:var(--muted)">
+            Probe this branch up to 3 levels deep before committing points, or click a revealed child node to dive in.
+          </div>
+          <div class="action-stack">
+            <div class="action-row">
+              <button id="btnProbeSim">${cfg.simName} Probe (4 pts · 15m)<br><small style="color:var(--muted)">${Math.round(simAccuracy(tree) * 100)}% acc · biased</small></button>
+              <button id="btnProbeRig" class="warn">${cfg.rigName} Probe (10 pts · 1.5h)<br><small style="color:#fcd34d">${Math.round(rigAccuracy(tree) * 100)}% acc · calibrates</small></button>
+            </div>
+            ${node.type === 'gate' && node.state === 'unlocked' ? `
+              <button id="btnVerifyGate" class="good">Verify Architecture Gate (8 pts · 1h) — Prunes Dead Subtree</button>
+            ` : ''}
+          </div>
+        `;
+      } else if (node.state === 'verified_dead') {
+        html += `<div class="est-box" style="border-color:var(--red);color:#fca5a5">Confirmed Dead End / Correlation Failure. Pivot to another branch.</div>`;
+      }
+
+      if (node.probes.length) {
+        html += `
+          <div class="est-box">
+            <strong style="font-size:11px;color:var(--muted)">PROBE HISTORY (${node.probes.length})</strong>
+            ${node.probes.map(pr => {
+              const s = pr.signal === 'breakthrough' ? '★ Breakthrough detected' : pr.signal === 'specialist' ? '◇ Specialist/Tradeoff only' : '✕ Dead subtree warning';
+              return `<div style="font-size:11.5px">
+                <strong>${pr.tool}</strong> (${pr.confidence}%): ${s}
+                ${pr.hasHighReq ? ' · ⚠ High-REQ wall' : ''}
+                ${pr.hasFacility ? ' · ⚙ Facility bonus' : ''}
+                ${xray ? ` <span style="color:${pr.wasAccurate ? '#86efac' : '#fca5a5'}">[${pr.wasAccurate ? 'TRUE' : 'CORR. ERROR!'}]</span>` : ''}
+              </div>`;
+            }).join('')}
+          </div>
+        `;
+      }
+    }
+
+    if (xray) {
+      const truth = subtreeGroundTruth(tree, node.id, 3);
+      html += `
+        <div class="xray-box">
+          <strong>Steward X-Ray (Hidden Ground Truth)</strong><br>
+          ${node.type === 'prototype'
+            ? `Tier: <b>${node.trueTier.toUpperCase()}</b> · ` + cfg.metrics.map(m => `${m.label}: ${signed(node.trueDeltas[m.key], m.unit)}`).join(' · ')
+            : `Subtree(≤3): Breakthrough=${truth.hasBreakthrough}, Viable=${truth.hasViable}, HighReq=${truth.hasHighReq}, Facility=${truth.hasFacility}`
+          }
+          <br>Dept Hidden Bias: ${cfg.metrics.map(m => `${m.key}=${signed(tree.bias[m.key], m.unit)}`).join(', ')}
+        </div>
+      `;
+    }
+
+    panel.innerHTML = html;
+
+    // Bind buttons
+    panel.querySelectorAll('[data-stance]').forEach(b => {
+      b.addEventListener('click', () => { state.stance = b.dataset.stance; saveState(); renderAll(); });
+    });
+    panel.querySelector('#btnUnlockNode')?.addEventListener('click', () => startJob('unlock', node));
+    panel.querySelector('#btnProbeSim')?.addEventListener('click', () => startJob('probe_sim', node));
+    panel.querySelector('#btnProbeRig')?.addEventListener('click', () => startJob('probe_rig', node));
+    panel.querySelector('#btnVerifyGate')?.addEventListener('click', () => startJob('verify_gate', node));
+    panel.querySelector('#btnProtoCfd')?.addEventListener('click', () => startJob('verify_proto_cfd', node));
+    panel.querySelector('#btnProtoRig')?.addEventListener('click', () => startJob('verify_proto_rig', node));
+    panel.querySelector('#btnTrackVal')?.addEventListener('click', () => startJob('track_validate', node));
+    panel.querySelector('#btnFitPart')?.addEventListener('click', () => {
+      state.fitted[node.deptId] = node.id;
+      setToast(`Published & fitted ${node.name} to car (${cfg.short} slot).`, 'good');
+      saveState();
+      renderAll();
+    });
+  }
+
+  function renderHudAndSidebars() {
+    document.getElementById('hudPoints').textContent = state.points;
+    document.getElementById('hudBays').textContent = `${state.activeJobs.length} / ${state.maxBays}`;
+    document.getElementById('hudInsight').textContent = state.insight;
+    document.getElementById('hudFacilities').textContent = `Lv${state.cfdLevel} / Lv${state.tunnelLevel}`;
+    document.getElementById('seedLabel').textContent = `Seed #${state.seed}`;
+
+    // Dept tabs
+    const tabs = document.getElementById('deptTabs');
+    tabs.innerHTML = '';
+    for (const cfg of Object.values(DEPARTMENTS)) {
+      const tree = state.trees[cfg.id];
+      const hasActive = state.activeJobs.some(j => j.deptId === cfg.id);
+      const hasBt = Object.values(tree.nodes).some(n => n.type === 'prototype' && n.trueTier === 'breakthrough' && (n.state === 'verified_viable' || state.fitted[cfg.id] === n.id));
+      const unlockedCount = Object.values(tree.nodes).filter(n => n.state === 'unlocked' || n.state === 'verified_viable').length;
+      const btn = document.createElement('button');
+      btn.className = `dept-tab${state.activeDept === cfg.id ? ' active' : ''}${hasActive ? ' has-active' : ''}${hasBt ? ' has-breakthrough' : ''}`;
+      btn.innerHTML = `<span class="dot"></span><span>${cfg.name}</span><small>${unlockedCount} open</small>`;
+      btn.addEventListener('click', () => {
+        state.activeDept = cfg.id;
+        state.selectedNodeId = tree.rootId;
+        saveState();
+        renderAll();
+      });
+      tabs.appendChild(btn);
+    }
+
+    // Active jobs
+    const jobsList = document.getElementById('jobsList');
+    document.getElementById('activeCountLabel').textContent = `${state.activeJobs.length} / ${state.maxBays} active`;
+    if (!state.activeJobs.length) {
+      jobsList.innerHTML = `<div style="font-size:12px;color:var(--muted)">All engineering bays idle.</div>`;
+    } else {
+      const t = nowMs();
+      jobsList.innerHTML = state.activeJobs.map(j => {
+        const pct = clamp(((t - j.startedAt) / Math.max(1, j.completesAt - j.startedAt)) * 100, 0, 100);
+        return `
+          <div class="job-row">
+            <div class="job-head">
+              <span>${j.label}</span>
+              <span style="color:#fcd34d" data-job-rem="${j.id}">${formatDuration(j.completesAt - t)}</span>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" data-job-fill="${j.id}" style="width:${pct.toFixed(1)}%"></div></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Holistic F1 Physical Aero Coupling + Single-Part Breakdown
+    const xray = document.getElementById('toggleXray').checked;
+    const car = evaluateHolisticPhysics(state.fitted, xray);
+
+    // Render Holistic Aero Coupling Panel (Entire Car)
+    const aeroBox = document.getElementById('aeroCouplingBox');
+    const pre = car.anyUnvalidated ? '~' : '';
+    const balMarkerPos = clamp(50 + car.balShift * 10, 6, 94);
+    let diagHtml = `<div class="diag-ok">Aero flow sealed &amp; balanced (${pre}${car.frontBalPct.toFixed(1)}% front · ${car.floorStabilityScore}% floor stability).</div>`;
+    if (car.wakeMismatch > 0.2) {
+      diagHtml = `<div class="diag-warn">⚠ FW Outwash (${signed(car.fwOutwash, '')}) overwhelms Underfloor Seal (${signed(car.floorWakeTol, '')}): −${car.floorInstabilityPct.toFixed(1)}% floor load stability (+${car.instabPenaltySec.toFixed(2)}s) &amp; forward CoP shift!</div>`;
+    } else if (Math.abs(car.balShift) > 1.2) {
+      const dir = car.balShift > 0 ? 'Forward (High-Speed Oversteer)' : 'Rearward (High-Speed Understeer)';
+      diagHtml = `<div class="diag-amber">⚠ Aero Balance shifted ${dir} by ${signed(car.balShift, '%')} (+${car.balPenaltySec.toFixed(2)}s). Develop ${car.balShift > 0 ? 'Floor / RW' : 'Front Wing'} to rebalance.</div>`;
+    }
+    aeroBox.innerHTML = `
+      <div style="display:flex;justify-content:space-between;font-weight:700">
+        <span>Total Cl: <span style="color:${car.totalClPct >= 0 ? '#86efac' : '#fca5a5'}">${pre}${signed(car.totalClPct, '%')}</span></span>
+        <span>Total Cd: <span style="color:${car.totalCdPct <= 0 ? '#86efac' : '#fca5a5'}">${pre}${signed(car.totalCdPct, '%')}</span></span>
+        <span>L/D: <span style="color:${car.ldDeltaPct >= 0 ? '#86efac' : '#fca5a5'}">${pre}${signed(car.ldDeltaPct, '%')}</span></span>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted)">
+        <span>Understeer</span>
+        <span>Front Aero Balance: <strong style="color:var(--text)">${pre}${car.frontBalPct.toFixed(1)}%</strong> (${signed(car.balShift, '%')})</span>
+        <span>Oversteer</span>
+      </div>
+      <div class="bal-track"><div class="bal-marker" style="left:${balMarkerPos.toFixed(1)}%"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted)">
+        <span>Floor Stability: <strong style="color:${car.floorStabilityScore >= 90 ? '#86efac' : car.floorStabilityScore >= 75 ? '#fcd34d' : '#fca5a5'}">${car.floorStabilityScore}%</strong></span>
+        <span>Diffuser Extract: <strong style="color:var(--text)">${signed((car.extractionMult - 1) * 100, '%')}</strong></span>
+      </div>
+      ${diagHtml}
+    `;
+
+    // Render Single-Part Impact Breakdown for ALL 6 Slots (FW, Floor, RW, Chassis, PU, Driveline)
+    const grid = document.getElementById('carSpecGrid');
+    const cards = [];
+    for (const cfg of Object.values(DEPARTMENTS)) {
+      const fittedId = state.fitted[cfg.id];
+      const node = fittedId ? state.trees[cfg.id].nodes[fittedId] : null;
+      const revealed = !node || node.trackValidated || xray;
+      const statusTag = !node ? 'Stock' : node.trackValidated ? 'Track' : node.verifiedRig ? 'Rig Est' : 'CFD Est';
+      const prefix = node && !revealed ? '~' : '';
+      const metricsHtml = cfg.metrics.map(m => {
+        const val = car.getMetric(cfg.id, m.key);
+        const good = m.higherBetter === null ? null : (m.higherBetter ? val > 0 : val < 0);
+        const cls = !node || val === 0 ? 'delta-neu' : good === null ? 'delta-neu' : good ? 'delta-pos' : 'delta-neg';
+        return `<div class="part-metric"><span class="pm-lbl">${m.label}</span><span class="${cls}">${!node ? 'Stock' : prefix + signed(val, m.unit)}</span></div>`;
+      }).join('');
+      cards.push(`
+        <div class="part-card">
+          <div class="part-card-head">
+            <span>${cfg.name}: <span style="color:${node ? '#93c5fd' : 'var(--muted)'}">${node ? node.name : 'Stock Baseline'}</span></span>
+            <small>${statusTag}</small>
+          </div>
+          <div class="part-metrics">${metricsHtml}</div>
+        </div>
+      `);
+    }
+    grid.innerHTML = cards.join('');
+    const lapEl = document.getElementById('lapDeltaLabel');
+    lapEl.textContent = `${car.anyUnvalidated ? '~' : ''}${car.lapDelta > 0 ? '+' : ''}${car.lapDelta.toFixed(3)}s / lap`;
+    lapEl.style.color = car.lapDelta < -0.05 ? 'var(--green)' : car.lapDelta > 0.05 ? 'var(--red)' : 'var(--muted)';
+  }
+
+  function renderAll() {
+    renderHudAndSidebars();
+    renderTree();
+    renderInspector();
+    updateTimersOnly();
+  }
+
+  // Clock & Board Controls
+  function advanceTime(ms) {
+    state.timeOffsetMs += ms;
+    saveState();
+    tickJobs();
+    updateTimersOnly();
+  }
+  document.getElementById('btnPlus15m').addEventListener('click', () => advanceTime(15 * 60_000));
+  document.getElementById('btnPlus1h').addEventListener('click', () => advanceTime(60 * 60_000));
+  document.getElementById('btnPlus6h').addEventListener('click', () => advanceTime(6 * 60 * 60_000));
+  document.getElementById('btnFinishNext').addEventListener('click', () => {
+    if (!state.activeJobs.length) { setToast('No active jobs to complete.', 'warn'); return; }
+    const earliest = Math.min(...state.activeJobs.map(j => j.completesAt));
+    const delta = Math.max(0, earliest - nowMs() + 500);
+    advanceTime(delta);
+  });
+  document.getElementById('toggleXray').addEventListener('change', renderAll);
+
+  document.getElementById('btnGrantAtr').addEventListener('click', () => {
+    const mult = Number(document.getElementById('atrSelect').value);
+    const grant = Math.round(45 * mult);
+    state.points += grant;
+    setToast(`Board granted ATR cycle stipend: +${grant} R&D pts (${Math.round(mult * 100)}%).`, 'good');
+    saveState();
+    renderAll();
+  });
+  document.getElementById('btnGrant25').addEventListener('click', () => {
+    state.points += 25; setToast('Board granted +25 R&D pts.', 'good'); saveState(); renderAll();
+  });
+  document.getElementById('btnGrant100').addEventListener('click', () => {
+    state.points += 100; setToast('Board granted +100 R&D pts.', 'good'); saveState(); renderAll();
+  });
+  document.getElementById('btnNewSeason').addEventListener('click', () => {
+    state = createInitialState();
+    setToast(`Generated new independent team trees (Seed #${state.seed}).`, 'info');
+    saveState();
+    renderAll();
+  });
+
+  renderAll();
+  setInterval(tickJobs, 1000);
+})();
+</script>
+</body>
+</html>

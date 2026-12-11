@@ -43,6 +43,7 @@ class ModularCollisionGeometryTest {
             carNose, 0.0, -0.25, barrier);
 
         assertEquals(0.0, contact.time(), 1.0E-9);
+        assertEquals(0.75, contact.penetration(), 1.0E-9);
         assertTrue(contact.normalZ() < 0.0);
         assertTrue(-0.25 * contact.normalZ() > 0.0,
             "Movement out of an existing overlap must point along the outward normal");
@@ -96,6 +97,18 @@ class ModularCollisionGeometryTest {
             double approach = lateral * contact.normalX() + 4.0 * contact.normalZ();
             assertEquals(lateral > 0.0, approach < -1.0E-8);
         }
+    }
+
+    @Test
+    void relativeSweepCatchesOpposingCarsThatSingleCarSweepWouldMiss() {
+        var own = worldRectangle(0.0, 0.0, 0.0, 0.52, 2.55);
+        var other = worldRectangle(0.0, 6.0, 0.0, 0.52, 2.55);
+        // Gap is 0.9 blocks. Own moves +0.6, other moves -0.6 -> relative sweep +1.2 catches contact at t = 0.75.
+        assertTrue(ModularCollisionGeometry.firstContact(own, 0.0, 0.6, other) == null,
+            "Single-car sweep misses when gap exceeds own single-tick travel");
+        var relativeContact = ModularCollisionGeometry.firstContact(own, 0.0, 1.2, other);
+        assertTrue(relativeContact != null);
+        assertEquals(0.75, relativeContact.time(), 1.0E-9);
     }
 
     private static ModularCollisionGeometry.Rectangle rectangle(

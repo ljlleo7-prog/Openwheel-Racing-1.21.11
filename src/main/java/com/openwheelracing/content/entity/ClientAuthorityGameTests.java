@@ -2,6 +2,7 @@ package com.openwheelracing.content.entity;
 
 import com.mojang.authlib.GameProfile;
 import com.openwheelracing.OpenwheelRacing;
+import com.openwheelracing.content.assist.KeyboardController;
 import com.openwheelracing.content.race.LapTimingDriver;
 import com.openwheelracing.content.race.OWRLapProfiles;
 import com.openwheelracing.content.race.OWRLapRecords;
@@ -13,7 +14,10 @@ import com.openwheelracing.content.track.survey.TrackSurveyData;
 import com.openwheelracing.network.TechnicalRulesNetwork;
 import com.openwheelracing.network.VehicleRollbackNetwork;
 import com.openwheelracing.registry.OWREntities;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
@@ -35,6 +39,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /** Real login admission, accepted client segments and server lap recording, including finish bursts. */
@@ -192,12 +197,14 @@ public final class ClientAuthorityGameTests {
                 }
             }
             validateEraWheelCoupledRpm(helper, start);
-            long steering = com.openwheelracing.content.car.PedalProfile.STEERING_FACTORY.withPoint(0, 55).packed();
+            long steering = com.openwheelracing.content.car.SteeringProfile.FACTORY.withPoint(0, 48).packed();
             double defaultLock = eraSteeringProfileAngle(level, start, 0L, 0);
             double reducedLock = eraSteeringProfileAngle(level, start, steering, 0);
             double trimmedLock = eraSteeringProfileAngle(level, start, steering, 1);
-            helper.assertTrue(defaultLock > reducedLock && reducedLock > trimmedLock && trimmedLock > 0.0,
-                "The ERA steering curve and cockpit ratio trim must both reduce steering angle");
+            helper.assertTrue(defaultLock > reducedLock
+                    && Math.abs(Math.toDegrees(reducedLock) - 12.0) < 0.1
+                    && Math.abs(Math.toDegrees(trimmedLock) - 12.0 / 1.02) < 0.1,
+                "ERA must use the requested 12-degree angle and apply cockpit ratio trim to it");
 
             var low = com.openwheelracing.content.car.PedalProfile.FACTORY.withPoint(0, 10).withPoint(1, 10);
             var high = com.openwheelracing.content.car.PedalProfile.FACTORY.withPoint(0, 150).withPoint(1, 150);
@@ -607,6 +614,7 @@ public final class ClientAuthorityGameTests {
                 runEraThermalPhase(car, 1, 10, 0.6f, 0.0f, 1.0f);
                 double entrySpeed = car.getSpeedKmh();
                 double entryYaw = Math.abs(car.getDebugYawRate());
+                var cornerEntry = car.captureRollbackMotion();
                 double peakSideslip = 0.0;
                 double peakYaw = entryYaw;
                 for (int tick = 11; tick <= 28; tick++) {
@@ -623,6 +631,18 @@ public final class ClientAuthorityGameTests {
                 helper.assertTrue(peakSideslip < 15 && peakYaw < 1.3,
                     "Full keyboard braking in a fast corner should not develop into a spin. Sideslip " + peakSideslip
                         + ", yaw " + peakYaw + ", ABS " + abs);
+                car.restoreRollbackMotion(cornerEntry);
+                car.setDriverTrailBraking(0);
+                runEraThermalPhase(car, 29, 8, 0.0f, 0.30f, 1.0f);
+                double oldAngle = Math.abs(car.getSteeringAngleRadians());
+
+                car.restoreRollbackMotion(cornerEntry);
+                car.setDriverTrailBraking(100);
+                runEraThermalPhase(car, 37, 8, 0.0f, 0.30f, 1.0f);
+                double trailAngle = Math.abs(car.getSteeringAngleRadians());
+                helper.assertTrue(trailAngle > oldAngle * 1.1 && car.getSpeedKmh() < entrySpeed,
+                    "Trail-braking steering must preserve turn-in while the car decelerates. Old angle "
+                        + Math.toDegrees(oldAngle) + ", trail angle " + Math.toDegrees(trailAngle));
             } finally {
                 car.discard();
             }
@@ -729,6 +749,64 @@ public final class ClientAuthorityGameTests {
         }
     }
 
+    private static void validateCustomControllerAdmission(GameTestHelper helper, Vec3 start) {
+        Driver driver = new Driver(helper, "custom-assist");
+        var car = new OpenwheelCarEntity(OWREntities.PROTOTYPE_CAR.get(), helper.getLevel());
+        var directory = FMLPaths.CONFIGDIR.get().resolve("openwheelracing-assists");
+        String basename = driver.player.getUUID().toString();
+        var path = directory.resolve(basename + ".wasm");
+        try {
+            Files.createDirectories(directory);
+            // A Wasm module that exports owr_step_v1 and returns its key mask argument.
+            Files.write(path, HexFormat.of().parseHex(
+                "0061736d01000000010b0160067c7c7c7c7c7f017f03020100070f010b6f77725f737465705f763100000a0601040020050b"));
+            var controller = KeyboardController.load(directory, basename);
+            TechnicalRulesNetwork.begin(driver.player);
+            TechnicalRulesNetwork.answer(driver.player, new TechnicalRulesNetwork.Answer(driver.challenge.nonce(),
+                PerformanceRules.fingerprint(), PerformanceRules.probe(driver.challenge.preset()),
+                controller.digest(), "different"));
+            helper.assertTrue(driver.rejected && !TechnicalRulesNetwork.customAssist(driver.player.getUUID()),
+                "Mismatched controller probe must reject admission");
+
+            driver.rejected = false;
+            TechnicalRulesNetwork.begin(driver.player);
+            TechnicalRulesNetwork.answer(driver.player, new TechnicalRulesNetwork.Answer(driver.challenge.nonce(),
+                PerformanceRules.fingerprint(), PerformanceRules.probe(driver.challenge.preset()),
+                controller.digest(), controller.probe(driver.challenge.nonce().getLeastSignificantBits())));
+            helper.assertTrue(!driver.rejected && TechnicalRulesNetwork.customAssist(driver.player.getUUID()),
+                "Approved custom controller must be admitted");
+
+            car.setPos(start);
+            car.setOnGround(true);
+            helper.assertTrue(driver.player.startRiding(car, true, false), "Approved driver can mount the car");
+            var ghost = car.replayVehicle(car.captureRollbackCheckpoint());
+            try {
+                for (var simulated : List.of(car, ghost)) {
+                    simulated.replayRollbackFrame(new VehicleRollbackNetwork.Frame(simulated.getId(), 0, 1, 1,
+                        simulated.position(), simulated.getYRot(), 0, 0, 1, false, false, simulated.getGear(), true, 0,
+                        simulated.getUUID(), simulated.level().dimension().identifier().toString(), simulated.captureRollbackMotion()));
+                    helper.assertTrue(simulated.getSteeringAngleRadians() > Math.toRadians(15),
+                        "Custom digital steering must reach full lock without rack shaping during live or replay simulation");
+                    simulated.replayRollbackFrame(physicsFrame(simulated, 2, 0, 0));
+                    helper.assertTrue(simulated.getSteeringAngleRadians() == 0,
+                        "Custom digital steering must immediately center on release");
+                }
+            } finally {
+                ghost.discard();
+            }
+        } catch (IOException exception) {
+            throw new IllegalStateException("Unable to prepare controller admission test", exception);
+        } finally {
+            driver.close(helper);
+            car.discard();
+            try {
+                Files.deleteIfExists(path);
+            } catch (IOException exception) {
+                throw new IllegalStateException("Unable to remove controller admission fixture", exception);
+            }
+        }
+    }
+
     private static void test(GameTestHelper helper) {
         var level = helper.getLevel();
         Vec3 origin = helper.absoluteVec(new Vec3(8, 3, 8));
@@ -739,6 +817,7 @@ public final class ClientAuthorityGameTests {
             level.setBlock(BlockPos.containing(origin.add(x, -1, z)), Blocks.STONE.defaultBlockState(), 3);
             for (int y = 0; y < 4; y++) level.removeBlock(BlockPos.containing(origin.add(x, y, z)), false);
         }
+        validateCustomControllerAdmission(helper, origin);
         validateDelayedDrivingEchoes(helper, origin);
         validateTerrainAndClientEnergy(helper, origin);
         validateForwardClutchRecovery(helper, origin.add(-20, 0, 14));

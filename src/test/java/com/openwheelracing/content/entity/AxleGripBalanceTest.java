@@ -8,6 +8,14 @@ import org.junit.jupiter.api.Test;
 
 class AxleGripBalanceTest {
     @Test
+    void trailBrakingPreservesSteeringDuringPartialBrakeAndKeepsHeavyBrakeStability() {
+        assertEquals(0.0, VehiclePhysics.trailBrakeSteeringBlend(0.25, 0.0));
+        assertEquals(0.95, VehiclePhysics.trailBrakeSteeringBlend(0.25, 1.0), 1e-9);
+        assertEquals(0.475, VehiclePhysics.trailBrakeSteeringBlend(0.25, 0.5), 1e-9);
+        assertEquals(0.20, VehiclePhysics.trailBrakeSteeringBlend(1.0, 1.0), 1e-9);
+    }
+
+    @Test
     void residualWheelspinTransfersTheSameForceToCarAndOpposingTorqueToWheel() {
         double reaction = VehiclePhysics.wheelspinReactionForce(4_000, 150, 0, 20, 0.33, 1.2, 0.01);
         double after = VehiclePhysics.drivenWheelAngularSpeed(150, 0, reaction, 20, 0.33, 1.2, 0.01);

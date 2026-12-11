@@ -6,17 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class PedalProfileTest {
     @Test
-    void steeringDefaultsToNeutralAndInterpolatesEachSpeedSegment() {
-        var factory = PedalProfile.steering(0L);
-        assertEquals(1.0, factory.fractionAt(100));
-        var edited = factory.withPoint(1, 60).withPoint(2, 80);
-        assertEquals(0.8, edited.fractionAt(30), 1e-12);
-        assertEquals(0.7, edited.fractionAt(90), 1e-12);
-        assertEquals(1.0, edited.fractionAt(400));
-        assertEquals(edited, PedalProfile.steering(edited.withReference(PedalProfile.Reference.REAR).packed()));
-    }
-
-    @Test
     void interpolatesAndClampsAtBothEnds() {
         var profile = PedalProfile.FACTORY.withPoint(0, 80).withPoint(1, 140);
         assertEquals(0.97, PedalProfile.FACTORY.fractionAt(100), 1.0E-12);

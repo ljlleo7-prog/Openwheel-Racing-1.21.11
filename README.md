@@ -42,6 +42,8 @@ All bindings can be changed under **Options > Controls > Openwheel Racing**. Ste
 
 The in-car HUD shows speed, gear, RPM, lap and split information, tyre condition, damage, assists, DRS, and ERS status. ERS harvests energy under braking and deploys it under throttle according to the selected mode. DRS is subject to the current race and track conditions.
 
+Teams can publish a [custom keyboard controller](docs/custom-keyboard-assistance.md) for drivers to opt into at server entry.
+
 ### Building and driving a timed circuit
 
 Build the racing surface from asphalt, kerbs, pit-lane blocks, and barriers. Add one start/finish marker and place checkpoint markers around the lap in driving order. Cross the start/finish line to begin a lap, pass every checkpoint in order, and cross the line again to record the time. The HUD and action-bar messages report lap starts, checkpoints, splits, invalid laps, and completed times.

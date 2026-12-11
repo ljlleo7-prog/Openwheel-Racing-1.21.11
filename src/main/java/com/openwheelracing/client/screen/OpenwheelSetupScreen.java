@@ -23,7 +23,7 @@ import org.lwjgl.glfw.GLFW;
 
 public class OpenwheelSetupScreen extends Screen {
     private static final int PANEL_WIDTH = 380;
-    private static final int CONTENT_HEIGHT = 980;
+    private static final int CONTENT_HEIGHT = 1006;
     private static final int GRAPH_WIDTH = 156;
     private static final int GRAPH_HEIGHT = 74;
     private static final int GRAPH_TEMP_MIN = 50;
@@ -108,21 +108,22 @@ public class OpenwheelSetupScreen extends Screen {
             YawAdjustment.NEUTRAL, settings.neutralYawAdjustment));
         addRenderableWidget(new YawAdjustmentSlider(left, controlsY + 150, PANEL_WIDTH - 32, 20,
             YawAdjustment.THROTTLE, settings.throttleYawAdjustment));
+        addRenderableWidget(new TrailBrakingSlider(left, controlsY + 176, PANEL_WIDTH - 32, 20));
         addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.setup.keyboard_setup"), button -> Minecraft.getInstance().setScreen(new KeyboardSetupScreen(this)))
-            .bounds(left, controlsY + 178, PANEL_WIDTH - 32, 20)
+            .bounds(left, controlsY + 204, PANEL_WIDTH - 32, 20)
             .build());
         addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.setup.wheel_setup"), button -> Minecraft.getInstance().setScreen(new WheelSetupScreen(this)))
-            .bounds(left, controlsY + 202, PANEL_WIDTH - 32, 20)
+            .bounds(left, controlsY + 228, PANEL_WIDTH - 32, 20)
             .build());
         addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.setup.keybind_setup"), button -> Minecraft.getInstance().setScreen(new KeyBindsScreen(this, Minecraft.getInstance().options)))
-            .bounds(left, controlsY + 226, PANEL_WIDTH - 32, 20)
+            .bounds(left, controlsY + 252, PANEL_WIDTH - 32, 20)
             .build());
 
         addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.setup.done"), button -> saveAndClose())
-            .bounds(x + 106, y + 952, 76, 20)
+            .bounds(x + 106, y + 978, 76, 20)
             .build());
         addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.setup.cancel"), button -> closeToParent())
-            .bounds(x + 198, y + 952, 76, 20)
+            .bounds(x + 198, y + 978, 76, 20)
             .build());
         updateWidgetVisibility();
     }
@@ -145,7 +146,7 @@ public class OpenwheelSetupScreen extends Screen {
         fillPanel(graphics, x + 6, y + 22, y + 148, 0xFF2A3038);
         fillPanel(graphics, x + 6, y + 140, y + 478, 0xFF293443);
         fillPanel(graphics, x + 6, y + 494, y + 672, 0xFF242D38);
-        fillPanel(graphics, x + 6, y + 688, y + 934, 0xFF2F3640);
+        fillPanel(graphics, x + 6, y + 688, y + 960, 0xFF2F3640);
         drawIfVisible(graphics, title, x + 10, y + 8, 0xFFE8EDF2);
         drawIfVisible(graphics, Component.translatable("screen.openwheelracing.setup.visual"), x + 12, y + 24, 0xFFC9D1D9);
         drawIfVisible(graphics, Component.translatable("screen.openwheelracing.setup.shift_lights"), x + 24, y + 106, 0xFFE8EDF2);
@@ -399,6 +400,23 @@ public class OpenwheelSetupScreen extends Screen {
         BRAKING,
         NEUTRAL,
         THROTTLE
+    }
+
+    private final class TrailBrakingSlider extends AbstractSliderButton {
+        private TrailBrakingSlider(int x, int y, int width, int height) {
+            super(x, y, width, height, Component.empty(), settings.trailBrakingPercent / 100.0);
+            updateMessage();
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(Component.translatable("screen.openwheelracing.setup.trail_braking", settings.trailBrakingPercent));
+        }
+
+        @Override
+        protected void applyValue() {
+            settings.trailBrakingPercent = (int) Math.round(value * 100.0);
+        }
     }
 
     private class YawAdjustmentSlider extends AbstractSliderButton {

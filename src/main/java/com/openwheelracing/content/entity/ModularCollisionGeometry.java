@@ -78,14 +78,14 @@ final class ModularCollisionGeometry {
             }
         }
         if (initiallyOverlapping) {
-            return new Contact(0.0, initialNormalX, initialNormalZ);
+            return new Contact(0.0, initialNormalX, initialNormalZ, Math.max(0.0, minimumInitialOverlap));
         }
         return exit >= -EPSILON && entry <= 1.0 + EPSILON
-            ? new Contact(Math.max(0.0, entry), entryNormalX, entryNormalZ)
+            ? new Contact(Math.max(0.0, entry), entryNormalX, entryNormalZ, 0.0)
             : null;
     }
 
-    record Contact(double time, double normalX, double normalZ) {
+    record Contact(double time, double normalX, double normalZ, double penetration) {
     }
 
     record Rectangle(double centerX, double centerZ,

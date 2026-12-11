@@ -7,7 +7,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.142'
 }
 
-version = '27.0.7'
+version = '27.0.9'
 group = 'com.openwheelracing'
 
 // Mojang ships Java 21 to end users in 1.20.5+, so every Gradle Java task should use Java 21.
@@ -189,6 +189,13 @@ repositories {
 }
 
 dependencies {
+    jarJar(implementation('com.dylibso.chicory:runtime')) {
+        version { strictly '[1.7.5]'; prefer '1.7.5' }
+    }
+    jarJar(implementation('com.dylibso.chicory:wasm')) {
+        version { strictly '[1.7.5]'; prefer '1.7.5' }
+    }
+
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testImplementation 'com.google.code.gson:gson:2.13.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -196,6 +203,22 @@ dependencies {
 
 test {
     useJUnitPlatform()
+}
+
+tasks.register('keyboardAssistWorkspace', Zip) {
+    group = 'distribution'
+    description = 'Packages the editable keyboard controller and single-player validation tools.'
+    archiveFileName = "openwheel-keyboard-assist-${project.version}.zip"
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    into('openwheel-keyboard-assist') {
+        from('tools/keyboard-assist') {
+            include 'README.md', 'controller.c', 'controller_setup.h', 'workspace.py',
+                'ValidateController.java', 'pass-through.owra'
+        }
+        into('mod') {
+            from(tasks.named('jar'))
+        }
+    }
 }
 
 tasks.register('liveryPrototypeTest', Test) {

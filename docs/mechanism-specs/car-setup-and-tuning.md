@@ -115,12 +115,15 @@ request wheelspin or lockup.
 Done in the profile editor returns to Openwheel Setup. Done there saves the curves
 to the client's controls configuration and applies them to the driver's current car.
 
-The Steering tab edits maximum steering lock at the same seven speed points.
-Values interpolate linearly between points. The curve scales the driver's
-existing steering lock, including the keyboard grip limit, and defaults to
-100% at every point. The 8/9 cockpit ratio trim divides the curve-adjusted lock.
-Mechanical travel and countersteer recovery still apply. The steering curve
-is stored with the other client control profiles and applies in ERA only.
+The Steering tab edits absolute road-wheel angles in quarter-degree steps at
+the same seven speed points. Values interpolate linearly between points. At
+full input, the configured angle is the target before the 8/9 cockpit ratio
+trim and mechanical limits. Countersteer recovery can provide additional lock.
+Reset restores the adaptive factory steering. In ERA that uses 20% more
+angle through 60 km/h and 20% less from 300 km/h, with a smooth transition
+between them and a cap at mechanical travel. Earlier percentage curves are
+converted using the editor's nominal starting angles. The steering curve is
+stored with the other client control profiles and applies in ERA only.
 
 The throttle override works in ERA and CLASSIC. While held, it bypasses traction-control
 cuts and any fitted ERA throttle curve. The RPM limiter stays active. With the car nearly stopped in first
@@ -138,3 +141,10 @@ applies. The cockpit displays Overtake Active while the higher limit is availabl
 
 Braking recovery is scaled by each rear wheel's rolling speed relative to its
 contact patch's travel speed. A locked rear wheel contributes no recovery.
+
+Openwheel Setup's **Trail-braking steering (ERA)** slider controls how much
+steering the driver retains under partial braking. It defaults to 0%. At 100% the braking
+correction mostly reduces the steering target during light braking, so it
+does not pull the rack back every tick. At 0% the previous steering reduction
+applies. The effect is smaller at full braking, including digital brake input. ABS and the rear-brake
+stability controls continue to act on the available tyre grip.
