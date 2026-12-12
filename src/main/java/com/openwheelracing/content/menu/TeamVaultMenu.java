@@ -22,6 +22,7 @@ public final class TeamVaultMenu extends AbstractContainerMenu {
     public static final int REFRESH = 0;
     public static final int DEPOSIT = 1;
     public static final int CHECKOUT_BASE = 2;
+    public static final int DEPOSIT_SLOT_BASE = 32;
     private final ContainerLevelAccess access;
     private final DataSlot status = DataSlot.standalone();
     private final DataSlot feedback = DataSlot.standalone();
@@ -112,11 +113,15 @@ public final class TeamVaultMenu extends AbstractContainerMenu {
         int component = id - CHECKOUT_BASE;
         boolean checkout = component > 0 && component < TeamVaultClient.COMPONENTS.size() - 1
             && available(component) > 0;
-        if (id != DEPOSIT && !checkout) return false;
+        int depositSlot = id - DEPOSIT_SLOT_BASE;
+        boolean depositBySlot = depositSlot >= 0 && depositSlot < 9;
+        if (id != DEPOSIT && !depositBySlot && !checkout) return false;
         status.set(State.LOADING.ordinal());
         broadcastChanges();
         if (id == DEPOSIT) {
             TeamVaultTransfers.deposit(serverPlayer, result -> finishOperation(serverPlayer, result));
+        } else if (depositBySlot) {
+            TeamVaultTransfers.deposit(serverPlayer, depositSlot, result -> finishOperation(serverPlayer, result));
         } else {
             TeamVaultTransfers.checkout(serverPlayer, TeamVaultClient.COMPONENTS.get(component), null,
                 result -> finishOperation(serverPlayer, result));

@@ -47,13 +47,20 @@ public final class TeamVaultTransfers {
     }
 
     public static void deposit(ServerPlayer player, Consumer<Result> done) {
+        deposit(player, player.getInventory().getSelectedSlot(), done);
+    }
+
+    public static void deposit(ServerPlayer player, int slot, Consumer<Result> done) {
         if (pending(player)) {
             resume(player, done);
             return;
         }
+        if (slot < 0 || slot >= 9) {
+            done.accept(Result.UNSUPPORTED);
+            return;
+        }
 
         var inventory = player.getInventory();
-        int slot = inventory.getSelectedSlot();
         ItemStack original = inventory.getItem(slot);
         String family = family(original);
         if (family == null) {
