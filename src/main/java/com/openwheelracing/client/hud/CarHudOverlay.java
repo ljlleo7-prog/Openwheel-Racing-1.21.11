@@ -1,8 +1,6 @@
 package com.openwheelracing.client.hud;
 
 import com.openwheelracing.client.input.WheelInputSettings;
-import com.openwheelracing.client.map.CircuitMapRenderer;
-import com.openwheelracing.client.map.ClientTrackMapCache;
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
 import com.openwheelracing.content.entity.VehiclePhysics;
 import com.openwheelracing.content.entity.VehiclePhysicsPresetState;
@@ -12,7 +10,6 @@ import com.openwheelracing.content.race.RaceSignal;
 import com.openwheelracing.content.race.timing.RaceGap;
 import com.openwheelracing.content.race.timing.RaceProgressConfidence;
 import com.openwheelracing.content.race.timing.RaceTimingRow;
-import com.openwheelracing.content.track.TrackMapSnapshot;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
@@ -24,6 +21,8 @@ import net.minecraft.network.chat.Component;
 public final class CarHudOverlay {
     private static final int PRIMARY_WIDTH = 236;
     private static final int PRIMARY_HEIGHT = 76;
+    private static final int LIVE_TIMING_HEIGHT = 76;
+    private static final int CAR_STATUS_HEIGHT = 196;
     private static final long COCKPIT_FEEDBACK_DURATION_NANOS = 3_000_000_000L;
     private static final int SHIFT_LIGHT_COUNT = 15;
     private static final int SHIFT_LIGHT_GROUP_SIZE = 5;
@@ -62,9 +61,14 @@ public final class CarHudOverlay {
             renderGlobalFlagMarker(graphics);
             renderLapDeltaBar(graphics, font);
             renderPitLaneTiming(graphics, font, car);
-            renderLiveTiming(graphics, font, car);
+            int radarTop = renderLiveTiming(graphics, font, car) + 6;
             renderPrimaryHud(graphics, font, car);
-            renderCarStatus(graphics, font, car);
+            int radarSize = Math.clamp((graphics.guiHeight() - radarTop) * 2 / 5, 48, 136);
+            int sideWidth = (graphics.guiWidth() - PRIMARY_WIDTH) / 2 - 8;
+            radarSize = Math.min(radarSize, Math.max(48, sideWidth));
+            int radarX = graphics.guiWidth() - radarSize - 8;
+            TrackRadarHud.render(graphics, deltaTracker, car, radarX, radarTop, radarSize);
+            renderCarStatus(graphics, font, car, radarTop + radarSize + 16);
         }
 
         if (car != null && settings.showPhysicsDebugHud) {
@@ -82,13 +86,15 @@ public final class CarHudOverlay {
         }
     }
 
-    private static void renderLiveTiming(GuiGraphics graphics, Font font, OpenwheelCarEntity car) {
+    private static int renderLiveTiming(GuiGraphics graphics, Font font, OpenwheelCarEntity car) {
         int panelWidth = 178;
-        int panelHeight = 76;
+        var sectors = LiveLapDeltaClient.sectors();
+        int panelHeight = LIVE_TIMING_HEIGHT + SectorTimingDisplay.BAR_HEIGHT;
         int x = graphics.guiWidth() - panelWidth - 8;
         int y = 8;
 
-        int displayedLapTicks = LiveLapDeltaClient.active() ? LiveLapDeltaClient.elapsedMillis() : car.getCompletedLapLingerTicks() > 0 ? car.getCompletedLapTicks() : car.getCurrentLapTicks();
+        int lapElapsedMillis = LiveLapDeltaClient.elapsedMillis();
+        int displayedLapTicks = LiveLapDeltaClient.active() ? lapElapsedMillis : car.getCompletedLapLingerTicks() > 0 ? car.getCompletedLapTicks() : car.getCurrentLapTicks();
         int lapColor = car.getCompletedLapLingerTicks() > 0 ? completedLapColor(car.getCompletedLapResult()) : 0xFFFFFFFF;
         String lap = formatLapTime(displayedLapTicks);
         int bestMillis = car.getBestLapTicks();
@@ -103,19 +109,15 @@ public final class CarHudOverlay {
         graphics.fill(x, y + panelHeight - 1, x + panelWidth, y + panelHeight, 0xAA09131E);
         int checkpointColor = LapDeltaClient.hitCount() > 0 || car.hasCheckpoint() ? 0xFFE8EDF2 : 0xFFFFD76A;
         drawScaledText(graphics, font, "LAP  " + lap, x + panelWidth / 2, y + 6, 1.22f, lapColor, true);
-        drawScaledText(graphics, font, "BEST  " + best + "    CP  " + checkpointProgress, x + panelWidth / 2, y + 19, 0.95f, checkpointColor, true);
+        drawScaledText(graphics, font, "BEST  " + best + (sectors.isEmpty() ? "    CP  " : "    MINI  ") + checkpointProgress, x + panelWidth / 2, y + 19, 0.95f, checkpointColor, true);
 
         int deltaTop = y + 34;
         int deltaBottom = y + 70;
         graphics.fill(x + 5, deltaTop, x + panelWidth - 5, deltaBottom, liveDeltaColor());
         float deltaScale = delta.length() > 18 ? 1.35f : 1.65f;
         drawScaledText(graphics, font, delta, x + panelWidth / 2, deltaTop + 10, deltaScale, 0xFFFFFFFF, true);
-
-        TrackMapSnapshot map = ClientTrackMapCache.current();
-        if (map.present()) {
-            List<OpenwheelCarEntity> opponents = car.level().getEntitiesOfClass(OpenwheelCarEntity.class, car.getBoundingBox().inflate(512.0), opponent -> opponent != car);
-            CircuitMapRenderer.renderLocal(graphics, map, car.getX(), car.getZ(), car.getYRot(), car.getLiveryColors().bodySide(), opponents, x + 7, y + panelHeight + 6, panelWidth - 14, 88);
-        }
+        SectorTimingDisplay.drawBar(graphics, font, sectors, lapElapsedMillis, x + 5, deltaBottom + 2, panelWidth - 10);
+        return y + panelHeight;
     }
 
     private static String liveDeltaText() {
@@ -187,15 +189,16 @@ public final class CarHudOverlay {
         }
         int x = (graphics.guiWidth() - width) / 2;
         int y = 9;
-        int gap = 2;
-        int segmentWidth = Math.max(4, (width - gap * (count - 1)) / count);
-        int actualWidth = segmentWidth * count + gap * (count - 1);
+        int cells = Math.min(count, Math.max(1, width));
+        int gap = width / cells >= 5 ? 2 : 0;
         List<Integer> statuses = LapDeltaClient.statuses();
-        for (int index = 0; index < count; index++) {
-            int sx = x + index * (segmentWidth + gap);
-            int color = splitStatusColor(index < statuses.size() ? statuses.get(index) : LapDeltaClient.STATUS_UNREACHED);
-            graphics.fill(sx, y, sx + segmentWidth, y + 9, color);
-            graphics.fill(sx, y + 9, sx + segmentWidth, y + 10, 0x66000000);
+        for (int cell = 0; cell < cells; cell++) {
+            int sx = x + cell * width / cells;
+            int right = x + (cell + 1) * width / cells - gap;
+            int index = cell * count / cells;
+            int color = SectorTimingDisplay.splitStatusColor(index < statuses.size() ? statuses.get(index) : LapDeltaClient.STATUS_UNREACHED);
+            graphics.fill(sx, y, right, y + 9, color);
+            graphics.fill(sx, y + 9, right, y + 10, 0x66000000);
         }
         int last = LapDeltaClient.lastSegmentIndex();
         if (last >= 0) {
@@ -204,7 +207,7 @@ public final class CarHudOverlay {
             int totalColor = deltaColor(LapDeltaClient.cumulativeDeltaMillis());
             int miniColor = deltaColor(LapDeltaClient.miniDeltaMillis());
             graphics.drawString(font, total, x + 3, y + 15, totalColor, true);
-            graphics.drawString(font, mini, x + actualWidth - 3 - font.width(mini), y + 15, miniColor, false);
+            graphics.drawString(font, mini, x + width - 3 - font.width(mini), y + 15, miniColor, false);
         }
         String flash = LapDeltaClient.flashLabel();
         if (!flash.isBlank()) {
@@ -370,11 +373,15 @@ public final class CarHudOverlay {
         graphics.pose().popMatrix();
     }
 
-    private static void renderCarStatus(GuiGraphics graphics, Font font, OpenwheelCarEntity car) {
+    private static void renderCarStatus(GuiGraphics graphics, Font font, OpenwheelCarEntity car, int minimumTop) {
         int width = 146;
-        int height = 196;
-        int x = graphics.guiWidth() - width - 8;
-        int y = graphics.guiHeight() - height - 8;
+        int x = 0;
+        int y = 0;
+        float scale = Math.clamp((graphics.guiHeight() - minimumTop - 8f) / CAR_STATUS_HEIGHT, 0.2f, 1.0f);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(graphics.guiWidth() - width * scale - 8,
+            graphics.guiHeight() - CAR_STATUS_HEIGHT * scale - 8);
+        graphics.pose().scale(scale, scale);
 
         renderComponentDamageDiagram(graphics, car, x + 9, y + 5);
 
@@ -419,6 +426,7 @@ public final class CarHudOverlay {
         drawStatusChip(graphics, font, "ABS", x + 9, y + 180, car.isAbsEnabled() ? 0xFF7EE787 : 0xFFFFD044);
         drawStatusChip(graphics, font, "TC", x + 45, y + 180, car.isTractionControlEnabled() ? 0xFF7EE787 : 0xFFFFD044);
         drawStatusChip(graphics, font, "DRS", x + 80, y + 180, car.isDrsActive() ? 0xFF00DD44 : 0xFF555B63);
+        graphics.pose().popMatrix();
     }
 
     private static void renderComponentDamageDiagram(GuiGraphics graphics, OpenwheelCarEntity car, int x, int y) {
@@ -480,15 +488,6 @@ public final class CarHudOverlay {
         graphics.fill(x, y, x + width, y + height, emptyColor);
         graphics.fill(x + 1, y + height - 1 - filled, x + width - 1, y + height - 1, fillColor);
         graphics.renderOutline(x, y, width, height, fillColor);
-    }
-
-    private static int splitStatusColor(int status) {
-        return switch (status) {
-            case LapDeltaClient.STATUS_SESSION_BEST -> 0xFFD65CFF;
-            case LapDeltaClient.STATUS_PERSONAL_BEST -> 0xFF34D058;
-            case LapDeltaClient.STATUS_SLOWER -> 0xFFFFD044;
-            default -> 0xFF333333;
-        };
     }
 
     private static int deltaColor(int ticks) {
@@ -650,11 +649,12 @@ public final class CarHudOverlay {
             int color = local ? 0xFFFFDD44 : confidenceColor(row.confidence());
             String position = Integer.toString(row.position());
             String marker = confidenceMarker(row.confidence());
-            String name = fit(font, row.displayName(), 72);
+            String name = fit(font, row.displayName(), row.sectors().isEmpty() ? 72 : 61);
             String gap = formatRaceGap(com.openwheelracing.client.input.WheelInputSettings.get().raceGapToLeader
                 ? row.gapToLeader() : row.intervalAhead());
             graphics.drawString(font, position, px + 5, y, color, false);
             graphics.drawString(font, marker + name, px + 20, y, color, false);
+            SectorTimingDisplay.drawMarkers(graphics, row.sectors(), px + 96, y + 2);
             graphics.drawString(font, gap, px + panelWidth - 6 - font.width(gap), y, color, false);
         }
     }
@@ -692,7 +692,10 @@ public final class CarHudOverlay {
             int color = index == 0 ? 0xFFFFDD44 : 0xFFCCCCCC;
             String time = index == 0 ? formatLapTime(entry.millis()) : "+" + formatGap(entry.millis() - leaderMillis);
             graphics.drawString(font, Integer.toString(index + 1), px + 5, y, color, false);
-            graphics.drawString(font, fit(font, entry.name(), 82), px + 20, y, color, false);
+            var sectors = snapshot.rows().stream().filter(row -> row.displayName().equals(entry.name()))
+                .findFirst().map(RaceTimingRow::sectors).orElse(List.of());
+            graphics.drawString(font, fit(font, entry.name(), sectors.isEmpty() ? 82 : 65), px + 20, y, color, false);
+            SectorTimingDisplay.drawMarkers(graphics, sectors, px + 89, y + 2);
             graphics.drawString(font, time, px + panelWidth - 6 - font.width(time), y, color, false);
         }
     }

@@ -214,9 +214,7 @@ public class RaceDirectorMenu extends AbstractContainerMenu {
         int totalLaps = records.getVisibleLapCount(archiveMode);
         int maxPage = Math.max(0, (totalLaps - 1) / LAPS_PER_PAGE);
         page = Math.min(page, maxPage);
-        List<RaceDirectorLapRow> laps = records.getVisibleLaps(archiveMode, page, LAPS_PER_PAGE).stream()
-            .map(RaceDirectorLapRow::fromRecord)
-            .toList();
+        List<RaceDirectorLapRow> laps = records.directorRows(records.getVisibleLaps(archiveMode, page, LAPS_PER_PAGE));
         TrackMapAutoDetector.Progress mapScan = TrackMapAutoDetector.progress(level);
         return new RaceDirectorSnapshot(
             controlState.isCheckpointCheckEnabled(),

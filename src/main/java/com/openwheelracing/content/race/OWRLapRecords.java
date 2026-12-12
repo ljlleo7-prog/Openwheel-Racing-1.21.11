@@ -1,6 +1,7 @@
 package com.openwheelracing.content.race;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.openwheelracing.OpenwheelRacing;
 import java.util.ArrayList;
@@ -52,6 +53,7 @@ public class OWRLapRecords extends SavedData {
     private String activeSessionName = DEFAULT_SESSION_NAME;
     private long nextSessionId = DEFAULT_SESSION_ID + 1L;
     private int revision;
+    private Map<SectorBestKey, int[]> sectorBests;
     private boolean migratedLegacyTiming;
 
     public OWRLapRecords() {
@@ -309,14 +311,68 @@ public class OWRLapRecords extends SavedData {
         }
     }
 
+    public SectorPerformance compareSector(LapTimingScope scope, UUID layoutId, UUID driver, int sector, int millis) {
+        return compareSector(scope == LapTimingScope.SESSION ? activeSessionId : 0, layoutId, driver, sector, millis);
+    }
+
+    private SectorPerformance compareSector(long session, UUID layoutId, UUID driver, int sector, int millis) {
+        if (sectorBests == null) {
+            sectorBests = new HashMap<>();
+            for (LapRecord lap : laps) {
+                if (lap.invalidated() || lap.sectors().isEmpty() || LapTimingDriver.SAFETY_CAR_ID.equals(lap.driverId())) continue;
+                SurveySectorTimes times = lap.sectors().orElseThrow();
+                for (long scope : new long[]{0, lap.sessionId()}) {
+                    collectSectorBest(new SectorBestKey(scope, times.layoutId(), null), times);
+                    collectSectorBest(new SectorBestKey(scope, times.layoutId(), lap.driverId()), times);
+                }
+            }
+        }
+        int[] overall = sectorBests.get(new SectorBestKey(session, layoutId, null));
+        int[] personal = sectorBests.get(new SectorBestKey(session, layoutId, driver));
+        return SectorPerformance.compare(millis, personal == null ? Integer.MAX_VALUE : personal[sector - 1],
+            overall == null ? Integer.MAX_VALUE : overall[sector - 1]);
+    }
+
+    private void collectSectorBest(SectorBestKey key, SurveySectorTimes times) {
+        int[] best = sectorBests.computeIfAbsent(key, ignored -> new int[]{Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE});
+        for (int index = 0; index < best.length; index++) best[index] = Math.min(best[index], times.millis().get(index));
+    }
+
+    public List<RaceDirectorLapRow> directorRows(List<LapRecord> laps) {
+        return laps.stream().map(lap -> RaceDirectorLapRow.fromRecord(lap, sectorPerformance(lap))).toList();
+    }
+
+    public List<SectorPerformance> sectorPerformance(LapRecord lap) {
+        if (lap.sectors().isEmpty()) return List.of();
+        SurveySectorTimes sectors = lap.sectors().orElseThrow();
+        List<SectorPerformance> result = new ArrayList<>(3);
+        for (int index = 0; index < 3; index++) {
+            int millis = sectors.millis().get(index);
+            result.add(lap.invalidated() || LapTimingDriver.SAFETY_CAR_ID.equals(lap.driverId())
+                ? new SectorPerformance(millis, SectorPerformance.Status.UNRANKED)
+                : compareSector(lap.sessionId(), sectors.layoutId(), lap.driverId(), index + 1, millis));
+        }
+        return List.copyOf(result);
+    }
+
+    private record SectorBestKey(long session, UUID layoutId, UUID driver) {}
+
     public LapRecord recordLap(UUID driverId, String driverName, int lapMillis, long completedGameTime, String dimensionId, long startFinishPos, int checkpointCount, CarSnapshot car) {
         return recordLap(driverId, driverName, lapMillis, completedGameTime, -1L, dimensionId, startFinishPos, checkpointCount, car);
     }
 
     public LapRecord recordLap(UUID driverId, String driverName, int lapMillis, long completedGameTime, long completedWorldTime, String dimensionId, long startFinishPos, int checkpointCount, CarSnapshot car) {
+        return recordLap(driverId, driverName, lapMillis, completedGameTime, completedWorldTime, dimensionId,
+            startFinishPos, checkpointCount, car, null);
+    }
+
+    public LapRecord recordLap(UUID driverId, String driverName, int lapMillis, long completedGameTime,
+                               long completedWorldTime, String dimensionId, long startFinishPos, int checkpointCount,
+                               CarSnapshot car, SurveySectorTimes sectors) {
         if (car.estimatedTiming()) return recordCompensatedLap(driverId, driverName, lapMillis, completedGameTime, dimensionId, startFinishPos, car);
-        LapRecord record = new LapRecord(nextLapId++, driverId, driverName, lapMillis, completedGameTime, completedWorldTime, dimensionId, startFinishPos, checkpointCount, car, false, "", "", activeSessionId, activeSessionName, false);
+        LapRecord record = new LapRecord(nextLapId++, driverId, driverName, lapMillis, completedGameTime, completedWorldTime, dimensionId, startFinishPos, checkpointCount, car, false, "", "", activeSessionId, activeSessionName, false, Optional.ofNullable(sectors));
         laps.add(record);
+        if (sectors != null) sectorBests = null;
         setBestLapIfBetter(driverId, lapMillis);
         markChanged();
         return record;
@@ -348,7 +404,8 @@ public class OWRLapRecords extends SavedData {
             if (lap.id() == lapId && lap.invalidated() && !lap.car().estimatedTiming()) {
                 laps.set(index, new LapRecord(lap.id(), lap.driverId(), lap.driverName(), lap.lapMillis(),
                     lap.completedGameTime(), lap.completedWorldTime(), lap.dimensionId(), lap.startFinishPos(),
-                    lap.checkpointCount(), lap.car(), false, "", "", lap.sessionId(), lap.sessionName(), lap.migratedFromLegacyTicks()));
+                    lap.checkpointCount(), lap.car(), false, "", "", lap.sessionId(), lap.sessionName(), lap.migratedFromLegacyTicks(), lap.sectors()));
+                sectorBests = null;
                 recomputeBestLap(lap.driverId());
                 markChanged();
                 return true;
@@ -361,6 +418,7 @@ public class OWRLapRecords extends SavedData {
         Optional<LapRecord> record = getLap(lapId);
         if (record.isEmpty()) return false;
         laps.remove(record.get());
+        sectorBests = null;
         recomputeBestLap(record.get().driverId());
         markChanged();
         return true;
@@ -374,6 +432,7 @@ public class OWRLapRecords extends SavedData {
                     return false;
                 }
                 laps.set(index, record.invalidated(invalidatedBy, reason));
+                sectorBests = null;
                 recomputeBestLap(record.driverId());
                 markChanged();
                 return true;
@@ -586,17 +645,33 @@ public class OWRLapRecords extends SavedData {
         }
     }
 
-    public record LapRecord(long id, UUID driverId, String driverName, int lapMillis, long completedGameTime, long completedWorldTime, String dimensionId, long startFinishPos, int checkpointCount, CarSnapshot car, boolean invalidated, String invalidationReason, String invalidatedBy, long sessionId, String sessionName, boolean migratedFromLegacyTicks) {
+    public record LapRecord(long id, UUID driverId, String driverName, int lapMillis, long completedGameTime, long completedWorldTime, String dimensionId, long startFinishPos, int checkpointCount, CarSnapshot car, boolean invalidated, String invalidationReason, String invalidatedBy, long sessionId, String sessionName, boolean migratedFromLegacyTicks, Optional<SurveySectorTimes> sectors) {
+        public LapRecord(long id, UUID driverId, String driverName, int lapMillis, long completedGameTime,
+                         long completedWorldTime, String dimensionId, long startFinishPos, int checkpointCount,
+                         CarSnapshot car, boolean invalidated, String invalidationReason, String invalidatedBy,
+                         long sessionId, String sessionName, boolean migratedFromLegacyTicks) {
+            this(id, driverId, driverName, lapMillis, completedGameTime, completedWorldTime, dimensionId, startFinishPos,
+                checkpointCount, car, invalidated, invalidationReason, invalidatedBy, sessionId, sessionName,
+                migratedFromLegacyTicks, Optional.empty());
+        }
+
         public LapRecord(long id, UUID driverId, String driverName, int lapMillis, long completedGameTime, String dimensionId, long startFinishPos, int checkpointCount, CarSnapshot car, boolean invalidated, String invalidationReason, String invalidatedBy, long sessionId, String sessionName, boolean migratedFromLegacyTicks) {
             this(id, driverId, driverName, lapMillis, completedGameTime, -1L, dimensionId, startFinishPos, checkpointCount, car, invalidated, invalidationReason, invalidatedBy, sessionId, sessionName, migratedFromLegacyTicks);
+        }
+
+        private record LapTime(int millis, boolean legacy) {
+            private static final MapCodec<LapTime> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                Codec.INT.optionalFieldOf("lap_millis", 0).forGetter(LapTime::millis),
+                Codec.INT.optionalFieldOf("lap_ticks", 0).forGetter(time -> 0)
+            ).apply(instance, (millis, ticks) -> new LapTime(
+                millis > 0 ? millis : legacyTicksToMillis(ticks), millis <= 0 && ticks > 0)));
         }
 
         public static final Codec<LapRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.LONG.fieldOf("id").forGetter(LapRecord::id),
             uuidCodec().fieldOf("driver_id").forGetter(LapRecord::driverId),
             Codec.STRING.fieldOf("driver_name").forGetter(LapRecord::driverName),
-            Codec.INT.optionalFieldOf("lap_millis", 0).forGetter(LapRecord::lapMillis),
-            Codec.INT.optionalFieldOf("lap_ticks", 0).forGetter(record -> 0),
+            LapTime.CODEC.forGetter(record -> new LapTime(record.lapMillis(), record.migratedFromLegacyTicks())),
             Codec.LONG.fieldOf("completed_game_time").forGetter(LapRecord::completedGameTime),
             Codec.LONG.optionalFieldOf("completed_world_time", -1L).forGetter(LapRecord::completedWorldTime),
             Codec.STRING.fieldOf("dimension_id").forGetter(LapRecord::dimensionId),
@@ -607,16 +682,17 @@ public class OWRLapRecords extends SavedData {
             Codec.STRING.optionalFieldOf("invalidation_reason", "").forGetter(LapRecord::invalidationReason),
             Codec.STRING.optionalFieldOf("invalidated_by", "").forGetter(LapRecord::invalidatedBy),
             Codec.LONG.optionalFieldOf("session_id", DEFAULT_SESSION_ID).forGetter(LapRecord::sessionId),
-            Codec.STRING.optionalFieldOf("session_name", DEFAULT_SESSION_NAME).forGetter(LapRecord::sessionName)
+            Codec.STRING.optionalFieldOf("session_name", DEFAULT_SESSION_NAME).forGetter(LapRecord::sessionName),
+            SurveySectorTimes.CODEC.optionalFieldOf("survey_sectors").forGetter(LapRecord::sectors)
         ).apply(instance, LapRecord::create));
 
-        private static LapRecord create(long id, UUID driverId, String driverName, int lapMillis, int legacyLapTicks, long completedGameTime, long completedWorldTime, String dimensionId, long startFinishPos, int checkpointCount, CarSnapshot car, boolean invalidated, String invalidationReason, String invalidatedBy, long sessionId, String sessionName) {
-            int normalizedLapMillis = lapMillis > 0 ? lapMillis : legacyTicksToMillis(legacyLapTicks);
-            return new LapRecord(id, driverId, driverName, normalizedLapMillis, completedGameTime, completedWorldTime, dimensionId, startFinishPos, checkpointCount, car, invalidated, invalidationReason, invalidatedBy, sessionId, sessionName, lapMillis <= 0 && legacyLapTicks > 0);
+        private static LapRecord create(long id, UUID driverId, String driverName, LapTime time, long completedGameTime, long completedWorldTime, String dimensionId, long startFinishPos, int checkpointCount, CarSnapshot car, boolean invalidated, String invalidationReason, String invalidatedBy, long sessionId, String sessionName, Optional<SurveySectorTimes> sectors) {
+            return new LapRecord(id, driverId, driverName, time.millis(), completedGameTime, completedWorldTime, dimensionId,
+                startFinishPos, checkpointCount, car, invalidated, invalidationReason, invalidatedBy, sessionId, sessionName, time.legacy(), sectors);
         }
 
         LapRecord invalidated(UUID invalidatedBy, String reason) {
-            return new LapRecord(id, driverId, driverName, lapMillis, completedGameTime, completedWorldTime, dimensionId, startFinishPos, checkpointCount, car, true, reason, invalidatedBy.toString(), sessionId, sessionName, migratedFromLegacyTicks);
+            return new LapRecord(id, driverId, driverName, lapMillis, completedGameTime, completedWorldTime, dimensionId, startFinishPos, checkpointCount, car, true, reason, invalidatedBy.toString(), sessionId, sessionName, migratedFromLegacyTicks, sectors);
         }
     }
 }

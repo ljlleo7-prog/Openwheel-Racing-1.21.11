@@ -47,6 +47,7 @@ public final class OpenwheelRacing {
         modBus.addListener(BasicAiFleetChunkTickets::register);
         com.openwheelracing.content.block.TrackWeatherGameTests.register(modBus);
         com.openwheelracing.content.block.TrackLightGameTests.register(modBus);
+        com.openwheelracing.content.track.TrackRadarGameTests.register(modBus);
         com.openwheelracing.content.recovery.CarRecoveryGameTests.register(modBus);
         com.openwheelracing.content.entity.LapCaptureGameTests.register(modBus);
         com.openwheelracing.content.entity.PhotogateGameTests.register(modBus);

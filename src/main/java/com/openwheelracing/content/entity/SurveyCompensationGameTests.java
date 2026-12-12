@@ -45,14 +45,36 @@ public final class SurveyCompensationGameTests {
         List<SurveyRoute.Node> nodes = new ArrayList<>();
         for (int i = 0; i < points.length; i++) nodes.add(new SurveyRoute.Node(i,
             new SurveyRoute.Point(origin.x + points[i][0], origin.y, origin.z + points[i][1]), 0, points[i][2]));
-        TrackSurveyData.get(level).put(new SurveyRoute(UUID.randomUUID(), track.trackId(), List.of(), nodes, 200, 4, SurveyRoute.CURRENT_SCHEMA));
+        UUID routeId = UUID.randomUUID();
+        TrackSurveyData.get(level).put(new SurveyRoute(routeId, track.trackId(), List.of(), nodes, 200, 4, SurveyRoute.CURRENT_SCHEMA));
         List<Probe> probes = new ArrayList<>();
         for (String scenario : List.of("geometric_control", "missed_height", "reverse", "dropout", "insufficient", "geometry_after_recovery", "spin_finish", "packet_jitter", "route_only_recovery", "teleport", "grace_start", "velocity_zero")) {
             probes.add(new Probe(helper, origin, scenario));
         }
+        Probe sectorProbe = new Probe(helper, origin, "geometric_control", 1.25);
         helper.onEachTick(() -> {
             if (helper.getTick() >= 1200) return;
             for (Probe probe : probes) probe.advance();
+            sectorProbe.advance();
+        });
+        helper.runAtTickTime(355, () -> {
+            var records = OWRLapRecords.get(level);
+            long session = records.getActiveSessionId();
+            UUID driver = sectorProbe.driver.getUUID();
+            var lap = records.getValidSessionLaps(session).stream()
+                .filter(row -> row.driverId().equals(driver) && row.sectors().isPresent())
+                .reduce((earlier, later) -> later).orElseThrow();
+            long expireAt = helper.getTick() + lap.completedGameTime() + 100 - level.getGameTime();
+            helper.runAtTickTime(expireAt - 1, () -> {
+                var sectors = sectorProbe.car.surveySectorPerformance(driver, routeId, session);
+                helper.assertTrue(sectors.size() == 3 && sectors.getLast().millis() > 0,
+                    "Keep the completed sector display through the first 99 ticks");
+            });
+            helper.runAtTickTime(expireAt, () -> {
+                var sectors = sectorProbe.car.surveySectorPerformance(driver, routeId, session);
+                helper.assertTrue(sectors.size() == 3 && sectors.getFirst().millis() > 0 && sectors.getLast().millis() == 0,
+                    "Show current lap sectors after 100 ticks, including any splits crossed during the hold");
+            });
         });
         helper.runAtTickTime(1201, () -> {
             List<String> report = new ArrayList<>();
@@ -71,6 +93,18 @@ public final class SurveyCompensationGameTests {
                 int maxError = rows.stream().filter(row -> row.car().recoveredTiming() && !row.car().estimatedTiming()).mapToInt(row -> Math.abs(row.lapMillis() - expectedMillis)).max().orElse(0);
                 report.add(probe.scenario + "," + probe.crossings + "," + expected + "," + credited + "," + valid + "," + recovered + "," + estimated + "," + records.getBestLap(probe.driver.getUUID()) + "," + maxError);
                 helper.assertTrue(credited == expected, "Race count mismatch for " + probe.scenario + ": expected " + expected + " got " + credited);
+                if (probe.scenario.equals("geometric_control")) {
+                    var layout = TrackSurveyData.get(level).timingLayout(level, track).orElseThrow();
+                    helper.assertTrue(layout.minisectorCount() == 3, "Short surveyed circuit needs three minisectors");
+                    var timedLaps = rows.stream().filter(row -> row.sectors().isPresent()).toList();
+                    helper.assertTrue(timedLaps.size() >= expected - 1, "Subsequent laps must record sectors after survey initialization");
+                    for (var lap : timedLaps) {
+                        var sectors = lap.sectors().orElseThrow();
+                        helper.assertTrue(sectors.layoutId().equals(layout.id()), "Sector records must use the saved layout");
+                        helper.assertTrue(sectors.millis().stream().mapToInt(Integer::intValue).sum() == lap.lapMillis(),
+                            "Three sector times must sum to the geometric lap time");
+                    }
+                }
                 if (probe.scenario.equals("geometric_control") || probe.scenario.equals("packet_jitter") || probe.scenario.equals("velocity_zero")) helper.assertTrue(recovered == 0 && valid == expected, "A real crossing must not also receive compensation");
                 else if (probe.scenario.equals("geometry_after_recovery")) helper.assertTrue(estimated == 2 && valid == expected - 2, "Estimated start uncertainty must end at the next geometric boundary");
                 else if (probe.scenario.equals("grace_start")) {
@@ -83,6 +117,8 @@ public final class SurveyCompensationGameTests {
                 helper.assertTrue(maxError <= 1, "Straight-line recovery timestamps must agree within 1 ms for " + probe.scenario + ": " + maxError);
                 probe.driver.stopRiding(); probe.car.discard();
             }
+            sectorProbe.driver.stopRiding();
+            sectorProbe.car.discard();
             try { Files.write(Path.of("survey-compensation-summary.csv"), report); }
             catch (java.io.IOException exception) { throw new IllegalStateException(exception); }
             TrackSurveyData.get(level).clear(track.trackId());
@@ -97,11 +133,16 @@ public final class SurveyCompensationGameTests {
         private final String scenario;
         private final ReplayCar car;
         private final Player driver;
+        private final double metersPerTick;
         private int step;
         private int crossings;
         private int creditBeforeTeleport;
         Probe(GameTestHelper helper, Vec3 origin, String scenario) {
+            this(helper, origin, scenario, 2.5);
+        }
+        Probe(GameTestHelper helper, Vec3 origin, String scenario, double metersPerTick) {
             this.helper = helper; this.origin = origin; this.scenario = scenario;
+            this.metersPerTick = metersPerTick;
             car = new ReplayCar(helper);
             car.setPos(location(0));
             driver = helper.makeMockPlayer(GameType.CREATIVE);
@@ -110,7 +151,7 @@ public final class SurveyCompensationGameTests {
         }
         double progress(int step) {
             if (scenario.equals("grace_start")) return 2 + step * 2.5;
-            if (!scenario.equals("reverse")) return 170 + step * 2.5;
+            if (!scenario.equals("reverse")) return 170 + step * metersPerTick;
             double travel = 210 + step * 2.5;
             double local = travel % 240;
             return Math.floor(travel / 240) * 200 + (local <= 100 ? local : local < 120 ? 200 - local : local - 40);

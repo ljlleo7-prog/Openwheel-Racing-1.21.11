@@ -6,6 +6,7 @@ import com.openwheelracing.client.hud.CarHudOverlay;
 import com.openwheelracing.client.hud.LapDeltaClient;
 import com.openwheelracing.client.hud.LiveLapDeltaClient;
 import com.openwheelracing.client.hud.SurveyRouteHud;
+import com.openwheelracing.client.hud.TrackRadarHud;
 import com.openwheelracing.client.input.OWRClientInputHandler;
 import com.openwheelracing.client.input.OWRKeyMappings;
 import com.openwheelracing.client.render.StewardLineOverlay;
@@ -63,6 +64,7 @@ public final class OpenwheelRacingClientEvents {
         boolean ridingCar = Minecraft.getInstance().player != null && Minecraft.getInstance().player.getVehicle() instanceof com.openwheelracing.content.entity.OpenwheelCarEntity;
         LapDeltaClient.tick(ridingCar);
         LiveLapDeltaClient.tick();
+        TrackRadarHud.tick();
         com.openwheelracing.client.map.LiveMapClient.tick();
         SurveyRouteOverlay.tick();
         if (Minecraft.getInstance().level == null) {

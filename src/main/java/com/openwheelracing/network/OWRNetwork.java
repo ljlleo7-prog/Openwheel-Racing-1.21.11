@@ -23,6 +23,8 @@ import com.openwheelracing.content.race.LapTimingPreferences;
 import com.openwheelracing.content.race.LapTimingScope;
 import com.openwheelracing.content.race.OWRLapProfiles;
 import com.openwheelracing.content.race.OWRLapRecords;
+import com.openwheelracing.content.race.SectorPerformance;
+import com.openwheelracing.content.track.survey.SurveySectorLayout;
 import com.openwheelracing.content.race.OWRRaceControlState;
 import com.openwheelracing.content.race.RaceDirectorLapRow;
 import com.openwheelracing.content.race.RaceDirectorSnapshot;
@@ -78,7 +80,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class OWRNetwork {
-    private static final String PROTOCOL = "47";
+    private static final String PROTOCOL = "49";
 
     public static final int TIMING_STATUS_UNREACHED = 0;
     public static final int TIMING_STATUS_SLOWER = 1;
@@ -91,6 +93,7 @@ public final class OWRNetwork {
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL);
         LiveMapNetwork.register(registrar);
+        TrackRadarNetwork.register(registrar);
         VehicleRollbackNetwork.register(registrar);
         CarKinematicsNetwork.register(registrar);
         TechnicalRulesNetwork.register(registrar);
@@ -1234,9 +1237,9 @@ public final class OWRNetwork {
     }
 
     public static void sendLiveLapDelta(ServerPlayer player, int carEntityId, LapProfileCollector.Latest latest, OWRLapProfiles.BestLapProfile best,
-            int referenceMillis, int deltaMillis, long serverGameTime) {
+            int referenceMillis, int deltaMillis, long serverGameTime, List<SectorPerformance> sectors) {
         PacketDistributor.sendToPlayer(player, new LiveLapDeltaHudMessage(carEntityId, latest.active(), best != null, latest.status().ordinal(), latest.elapsedMillis(),
-            (float) latest.routeDistance(), best == null ? 0 : best.lapMillis(), referenceMillis, deltaMillis, serverGameTime));
+            (float) latest.routeDistance(), best == null ? 0 : best.lapMillis(), referenceMillis, deltaMillis, serverGameTime, sectors));
     }
 
     public static void sendTimingDeltaReset(ServerPlayer player, int segmentCount) {
@@ -1379,6 +1382,7 @@ public final class OWRNetwork {
         encodeGap(buffer, row.gapToLeader());
         encodeGap(buffer, row.intervalAhead());
         buffer.writeInt(row.positionChange());
+        SectorPerformance.encode(row.sectors(), buffer);
     }
 
     private static RaceTimingRow decodeTimingRow(FriendlyByteBuf buffer) {
@@ -1392,7 +1396,7 @@ public final class OWRNetwork {
         RaceProgressConfidence confidence = enumValue(RaceProgressConfidence.values(), buffer.readUnsignedByte(), RaceProgressConfidence.STALE);
         RaceGap gap = decodeGap(buffer);
         RaceGap interval = decodeGap(buffer);
-        return new RaceTimingRow(position, participant, name, entityId, laps, routeDistance, absoluteProgress, confidence, gap, interval, buffer.readInt());
+        return new RaceTimingRow(position, participant, name, entityId, laps, routeDistance, absoluteProgress, confidence, gap, interval, buffer.readInt(), SectorPerformance.decode(buffer));
     }
 
     private static void encodePositionChange(FriendlyByteBuf buffer, RacePositionChange change) {
@@ -2449,7 +2453,7 @@ public final class OWRNetwork {
                             sendRaceDirectorSnapshot(player, menu.createSnapshot(level));
                         }
                     }
-                    var result = query.apply(records.allLaps().stream().map(RaceDirectorLapRow::fromRecord).toList());
+                    var result = query.apply(records.directorRows(records.allLaps()));
                     PacketDistributor.sendToPlayer(player, new LapRecordsResponse(m.requestId, result.rows(), result.total(), result.page(), "", menu.allowsRaceControl()));
                 } catch (IllegalArgumentException | java.time.DateTimeException error) {
                     PacketDistributor.sendToPlayer(player, new LapRecordsResponse(m.requestId, List.of(), 0, 0,
@@ -2650,8 +2654,8 @@ public final class OWRNetwork {
 
         private static TimingDeltaHudMessage decode(FriendlyByteBuf buffer) {
             boolean reset = buffer.readBoolean();
-            int segmentCount = buffer.readVarInt();
-            int statusCount = buffer.readVarInt();
+            int segmentCount = boundedCount(buffer.readVarInt(), SurveySectorLayout.MAX_MINISECTORS, "timing splits");
+            int statusCount = boundedCount(buffer.readVarInt(), SurveySectorLayout.MAX_MINISECTORS, "timing split statuses");
             java.util.ArrayList<Integer> statuses = new java.util.ArrayList<>(statusCount);
             for (int index = 0; index < statusCount; index++) {
                 statuses.add(buffer.readVarInt());
@@ -2665,7 +2669,7 @@ public final class OWRNetwork {
     }
 
     public record LiveLapDeltaHudMessage(int carEntityId, boolean lapActive, boolean hasReference, int localizationStatus, int elapsedMillis,
-            float routeDistance, int bestLapMillis, int referenceMillis, int deltaMillis, long serverGameTime) implements CustomPacketPayload {
+            float routeDistance, int bestLapMillis, int referenceMillis, int deltaMillis, long serverGameTime, List<SectorPerformance> sectors) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<LiveLapDeltaHudMessage> TYPE = payloadType("live_lap_delta_hud_message");
 
         @Override
@@ -2682,11 +2686,12 @@ public final class OWRNetwork {
             buffer.writeVarInt(message.referenceMillis);
             buffer.writeInt(message.deltaMillis);
             buffer.writeLong(message.serverGameTime);
+            SectorPerformance.encode(message.sectors, buffer);
         }
 
         private static LiveLapDeltaHudMessage decode(FriendlyByteBuf buffer) {
             return new LiveLapDeltaHudMessage(buffer.readVarInt(), buffer.readBoolean(), buffer.readBoolean(), buffer.readUnsignedByte(), buffer.readVarInt(),
-                buffer.readFloat(), buffer.readVarInt(), buffer.readVarInt(), buffer.readInt(), buffer.readLong());
+                buffer.readFloat(), buffer.readVarInt(), buffer.readVarInt(), buffer.readInt(), buffer.readLong(), SectorPerformance.decode(buffer));
         }
 
         private static void handle(LiveLapDeltaHudMessage message, IPayloadContext context) {

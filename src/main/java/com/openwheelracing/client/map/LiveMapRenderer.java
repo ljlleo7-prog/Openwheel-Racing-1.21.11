@@ -1,5 +1,6 @@
 package com.openwheelracing.client.map;
 
+import com.openwheelracing.client.hud.TrackRadarHud;
 import com.openwheelracing.content.race.map.LiveMapSnapshot.Car;
 import com.openwheelracing.content.race.map.LiveMapSnapshot.Point;
 import com.openwheelracing.content.track.TrackMapSnapshot;
@@ -19,7 +20,7 @@ public final class LiveMapRenderer {
 
     public static void renderHud(GuiGraphics graphics, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
-        if (!LiveMapClient.enabled() || mc.player == null || mc.options.hideGui || mc.screen != null) return;
+        if (!LiveMapClient.enabled() || mc.player == null || mc.options.hideGui || mc.screen != null || TrackRadarHud.showsFor(mc)) return;
         int width = Math.min(240, Math.max(130, graphics.guiWidth() / 3));
         int height = Math.min(190, (graphics.guiHeight() - 54) / 2);
         int x = graphics.guiWidth() - width - 6;

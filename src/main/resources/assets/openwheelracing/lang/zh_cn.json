@@ -18,6 +18,8 @@
   "screen.openwheelracing.team_vault.transfer_inventory_full": "请腾出一个物品栏槽位，然后刷新以恢复转移。",
   "screen.openwheelracing.team_vault.transfer_unsupported": "请手持支持的赛车或部件进行存入。",
   "screen.openwheelracing.team_vault.transfer_save_failed": "无法保存物品栏。请刷新以恢复待处理的转移。",
+  "hud.openwheelracing.radar.range": "%s 米",
+  "hud.openwheelracing.radar.waiting": "雷达…",
   "hud.openwheelracing.overtake_active": "超车模式已激活",
   "tooltip.openwheelracing.team_vault.registry_id": "底盘 ID %s",
   "screen.openwheelracing.team_vault.refresh": "刷新",

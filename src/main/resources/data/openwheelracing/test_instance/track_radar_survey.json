@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "openwheelracing:track_radar_survey",
+  "environment": "minecraft:default",
+  "structure": "openwheelracing:car_recovery",
+  "max_ticks": 25
+}

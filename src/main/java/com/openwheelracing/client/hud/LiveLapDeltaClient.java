@@ -1,10 +1,14 @@
 package com.openwheelracing.client.hud;
 
+import com.openwheelracing.content.race.SectorPerformance;
 import com.openwheelracing.content.track.survey.SurveyRouteLocalizer;
 import com.openwheelracing.network.OWRNetwork;
 import net.minecraft.client.Minecraft;
 
+import java.util.List;
+
 public final class LiveLapDeltaClient {
+    private static List<SectorPerformance> sectors = List.of();
     private static boolean active;
     private static boolean hasReference;
     private static SurveyRouteLocalizer.Status status = SurveyRouteLocalizer.Status.UNTRACKED;
@@ -22,6 +26,7 @@ public final class LiveLapDeltaClient {
             && message.elapsedMillis() >= anchorElapsedMillis && message.bestLapMillis() == bestLapMillis
             && status == SurveyRouteLocalizer.Status.TRACKED
             && message.localizationStatus() == SurveyRouteLocalizer.Status.TRACKED.ordinal();
+        sectors = message.sectors();
         active = message.lapActive();
         hasReference = message.hasReference();
         status = SurveyRouteLocalizer.Status.values()[Math.min(message.localizationStatus(), SurveyRouteLocalizer.Status.values().length - 1)];
@@ -51,6 +56,7 @@ public final class LiveLapDeltaClient {
         return anchorDeltaMillis + (int) Math.round(deltaMillisPerMillisecond * Math.min(250.0, since / 1_000_000.0));
     }
     public static int bestLapMillis() { return bestLapMillis; }
+    public static List<SectorPerformance> sectors() { return sectors; }
     public static boolean active() { return active; }
     public static boolean hasReference() { return hasReference; }
     public static SurveyRouteLocalizer.Status status() { return status; }
@@ -61,6 +67,7 @@ public final class LiveLapDeltaClient {
     }
 
     public static void clear() {
+        sectors = List.of();
         active = false;
         hasReference = false;
         status = SurveyRouteLocalizer.Status.UNTRACKED;

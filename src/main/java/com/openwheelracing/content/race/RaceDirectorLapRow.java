@@ -2,7 +2,9 @@ package com.openwheelracing.content.race;
 
 import net.minecraft.network.FriendlyByteBuf;
 
-public record RaceDirectorLapRow(long id, String driverName, int lapMillis, long completedWorldTime, int checkpointCount, boolean invalidated, String invalidationReason, long startFinishPos, int power, int grip, int aero, int gearing, int damagePercent, int tyreWearPercent, boolean absEnabled, long sessionId, String sessionName, String driverId, String tyre, int bopWeightPercent, int bopPowerPercent, double traveledMeters, boolean recoveredTiming, boolean estimatedTiming) {
+import java.util.List;
+
+public record RaceDirectorLapRow(long id, String driverName, int lapMillis, long completedWorldTime, int checkpointCount, boolean invalidated, String invalidationReason, long startFinishPos, int power, int grip, int aero, int gearing, int damagePercent, int tyreWearPercent, boolean absEnabled, long sessionId, String sessionName, String driverId, String tyre, int bopWeightPercent, int bopPowerPercent, double traveledMeters, boolean recoveredTiming, boolean estimatedTiming, List<SectorPerformance> sectors) {
     public RaceDirectorLapRow(long id, String driverName, int lapMillis, long completedWorldTime, int checkpointCount,
                               boolean invalidated, String invalidationReason, long startFinishPos, int power, int grip,
                               int aero, int gearing, int damagePercent, int tyreWearPercent, boolean absEnabled,
@@ -10,12 +12,16 @@ public record RaceDirectorLapRow(long id, String driverName, int lapMillis, long
                               int bopPowerPercent, double traveledMeters) {
         this(id, driverName, lapMillis, completedWorldTime, checkpointCount, invalidated, invalidationReason,
             startFinishPos, power, grip, aero, gearing, damagePercent, tyreWearPercent, absEnabled, sessionId,
-            sessionName, driverId, tyre, bopWeightPercent, bopPowerPercent, traveledMeters, false, false);
+            sessionName, driverId, tyre, bopWeightPercent, bopPowerPercent, traveledMeters, false, false, List.of());
     }
 
     public static RaceDirectorLapRow fromRecord(OWRLapRecords.LapRecord record) {
+        return fromRecord(record, List.of());
+    }
+
+    public static RaceDirectorLapRow fromRecord(OWRLapRecords.LapRecord record, List<SectorPerformance> sectors) {
         OWRLapRecords.CarSnapshot car = record.car();
-        return new RaceDirectorLapRow(record.id(), record.driverName(), record.lapMillis(), record.completedWorldTime(), record.checkpointCount(), record.invalidated(), record.invalidationReason(), record.startFinishPos(), car.power(), car.grip(), car.aero(), car.gearing(), car.damagePercent(), car.tyreWearPercent(), car.absEnabled(), record.sessionId(), record.sessionName(), record.driverId().toString(), car.tyre(), car.bopWeightPercent(), car.bopPowerPercent(), car.traveledMeters(), car.recoveredTiming(), car.estimatedTiming());
+        return new RaceDirectorLapRow(record.id(), record.driverName(), record.lapMillis(), record.completedWorldTime(), record.checkpointCount(), record.invalidated(), record.invalidationReason(), record.startFinishPos(), car.power(), car.grip(), car.aero(), car.gearing(), car.damagePercent(), car.tyreWearPercent(), car.absEnabled(), record.sessionId(), record.sessionName(), record.driverId().toString(), car.tyre(), car.bopWeightPercent(), car.bopPowerPercent(), car.traveledMeters(), car.recoveredTiming(), car.estimatedTiming(), sectors);
     }
 
     public static void encode(RaceDirectorLapRow row, FriendlyByteBuf buffer) {
@@ -43,9 +49,10 @@ public record RaceDirectorLapRow(long id, String driverName, int lapMillis, long
         buffer.writeDouble(row.traveledMeters);
         buffer.writeBoolean(row.recoveredTiming);
         buffer.writeBoolean(row.estimatedTiming);
+        SectorPerformance.encode(row.sectors, buffer);
     }
 
     public static RaceDirectorLapRow decode(FriendlyByteBuf buffer) {
-        return new RaceDirectorLapRow(buffer.readLong(), buffer.readUtf(), buffer.readInt(), buffer.readLong(), buffer.readInt(), buffer.readBoolean(), buffer.readUtf(), buffer.readLong(), buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readBoolean(), buffer.readLong(), buffer.readUtf(), buffer.readUtf(), buffer.readUtf(), buffer.readInt(), buffer.readInt(), buffer.readDouble(), buffer.readBoolean(), buffer.readBoolean());
+        return new RaceDirectorLapRow(buffer.readLong(), buffer.readUtf(), buffer.readInt(), buffer.readLong(), buffer.readInt(), buffer.readBoolean(), buffer.readUtf(), buffer.readLong(), buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readBoolean(), buffer.readLong(), buffer.readUtf(), buffer.readUtf(), buffer.readUtf(), buffer.readInt(), buffer.readInt(), buffer.readDouble(), buffer.readBoolean(), buffer.readBoolean(), SectorPerformance.decode(buffer));
     }
 }

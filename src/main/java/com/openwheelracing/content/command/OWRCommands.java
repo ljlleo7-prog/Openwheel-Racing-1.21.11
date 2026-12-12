@@ -34,6 +34,7 @@ import com.openwheelracing.content.track.TrackStewardingGeometryBuilder;
 import com.openwheelracing.content.track.survey.SurveyRoute;
 import com.openwheelracing.content.track.survey.SurveyRouteRuntime;
 import com.openwheelracing.content.track.survey.TrackSurveyData;
+import com.openwheelracing.content.track.survey.SurveySectorLayout;
 import com.openwheelracing.content.track.survey.PitLaneSurveyData;
 import com.openwheelracing.content.track.survey.PitLaneSurveyRuntime;
 import com.openwheelracing.content.entity.OpenwheelCarEntity;
@@ -204,6 +205,8 @@ public final class OWRCommands {
                     .then(Commands.literal("status").executes(OWRCommands::showAiFleetStatus))))
             .then(Commands.literal("steward")
                 .then(stewardFlags())
+                .then(surveyBreakCommands("sector", true))
+                .then(surveyBreakCommands("minisector", false))
                 .then(Commands.literal("list")
                     .executes(OWRCommands::listTracks))
                 .then(Commands.literal("active")
@@ -327,6 +330,63 @@ public final class OWRCommands {
     }
 
     private static String signed(int value) { return value >= 0 ? "+" + value : Integer.toString(value); }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> surveyBreakCommands(String name, boolean sector) {
+        int max = sector ? 3 : SurveySectorLayout.MAX_MINISECTORS;
+        return Commands.literal(name)
+            .then(Commands.literal("get")
+                .executes(context -> surveyBreak(context, sector, 0, null))
+                .then(Commands.argument("index", IntegerArgumentType.integer(1, max))
+                    .executes(context -> surveyBreak(context, sector, IntegerArgumentType.getInteger(context, "index"), null))))
+            .then(Commands.literal("set")
+                .then(Commands.argument("index", IntegerArgumentType.integer(1, max))
+                    .then(Commands.argument("distance", DoubleArgumentType.doubleArg(0))
+                        .executes(context -> surveyBreak(context, sector, IntegerArgumentType.getInteger(context, "index"),
+                            DoubleArgumentType.getDouble(context, "distance"))))));
+    }
+
+    private static int surveyBreak(CommandContext<CommandSourceStack> context, boolean sector, int index, Double distance) {
+        ServerLevel level = context.getSource().getLevel();
+        TrackDefinition track = trackData(context).activeTrack(dimensionId(context)).orElse(null);
+        if (track == null) {
+            send(context, "Select a stewarding track first.");
+            return 0;
+        }
+        TrackSurveyData surveys = TrackSurveyData.get(level);
+        SurveySectorLayout layout = surveys.timingLayout(level, track).orElse(null);
+        if (layout == null) {
+            send(context, "Sector layout pending. Configure a finish line and save a survey, then complete a survey-valid lap.");
+            return 0;
+        }
+        int count = sector ? 3 : layout.minisectorCount();
+        if (index > count) {
+            send(context, "End boundary must be in the range 1–" + count + ".");
+            return 0;
+        }
+        if (distance != null) {
+            try {
+                layout = sector ? layout.withSectorEnd(index, distance) : layout.withMinisectorEnd(index, distance);
+                surveys.setTimingLayout(track.trackId(), layout);
+            } catch (IllegalArgumentException exception) {
+                send(context, exception.getMessage());
+                return 0;
+            }
+        }
+        if (index == 0 && !sector) {
+            send(context, String.format(java.util.Locale.ROOT,
+                "%d minisectors over %.3f m. Use /owr steward minisector get <index> to inspect an end boundary.", count, layout.length()));
+            return count;
+        }
+        int first = index == 0 ? 1 : index;
+        int last = index == 0 ? count : index;
+        for (int current = first; current <= last; current++) {
+            int end = sector ? layout.sectorEnd(current) : current;
+            double endDistance = layout.minisectorEnd(end);
+            send(context, String.format(java.util.Locale.ROOT, "%s %d ends at %.3f m from start/finish (minisector %d)%s",
+                sector ? "Sector" : "Minisector", current, endDistance, end, end == layout.minisectorCount() ? " [finish]" : ""));
+        }
+        return last - first + 1;
+    }
 
     private static LiteralArgumentBuilder<CommandSourceStack> stewardFlags() {
         var flag = Commands.literal("flag");

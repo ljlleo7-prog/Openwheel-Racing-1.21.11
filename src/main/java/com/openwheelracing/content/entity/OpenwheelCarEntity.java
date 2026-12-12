@@ -30,6 +30,9 @@ import com.openwheelracing.content.race.LapTelemetryLapSplitter;
 import com.openwheelracing.content.race.LapTelemetryStore;
 import com.openwheelracing.content.race.LapTimingPreferences;
 import com.openwheelracing.content.race.LapTimingScope;
+import com.openwheelracing.content.race.SectorPerformance;
+import com.openwheelracing.content.race.SurveySectorTimes;
+import com.openwheelracing.content.race.SurveySplitTiming;
 import com.openwheelracing.content.race.OWRLapProfiles;
 import com.openwheelracing.content.race.OWRLapRecords;
 import com.openwheelracing.content.race.LapTimingDriver;
@@ -502,6 +505,12 @@ public class OpenwheelCarEntity extends Entity {
     private com.openwheelracing.content.race.ContinuousLapCoverage.Crossing pendingSurveyCrossing;
     private long pendingSurveyCrossingAt;
     private Vec3 lastRaceTimingPosition;
+    private SurveySplitTiming surveySplits;
+    private final List<Integer> surveyMiniStatuses = new ArrayList<>();
+    private final List<SectorPerformance> liveSectors = new ArrayList<>();
+    private List<SectorPerformance> completedSectors = List.of();
+    private UUID completedSectorLayoutId;
+    private long completedSectorsUntil;
     private final LapProfileCollector lapProfileCollector = new LapProfileCollector();
     private final com.openwheelracing.content.race.DrivingTelemetryRecorder drivingTelemetryRecorder = new com.openwheelracing.content.race.DrivingTelemetryRecorder();
     private final LapTelemetryRecorder lapTelemetryRecorder = new LapTelemetryRecorder(this::sampleLapTyres);
@@ -1304,6 +1313,8 @@ public class OpenwheelCarEntity extends Entity {
         pendingSurveyCrossing = null;
         if (surveyCompensator != null) surveyCompensator.reset();
         lapProfileCollector.reset();
+        surveySplits = null;
+        sendTimingDeltaReset();
     }
 
     public boolean applyRollbackUpdate(VehicleRollbackNetwork.Update update) {
@@ -3014,6 +3025,8 @@ public class OpenwheelCarEntity extends Entity {
 
     /** Clears preparation/formation intervals without creating an invalid lap record. */
     public void resetSessionLapTiming() {
+        completedSectors = List.of();
+        completedSectorLayoutId = null;
         configuredFinishLocked = false;
         lapStartedAt = -1.0;
         lapStartEligible = false;
@@ -3061,13 +3074,25 @@ public class OpenwheelCarEntity extends Entity {
         lapStartEligible = fromStartLine;
         lapTimerArmed = fromStartLine;
         lapMovementMeters = 0.0;
+        if (!driver.id().equals(lapDriverId)) {
+            completedSectors = List.of();
+            completedSectorLayoutId = null;
+        }
         lapDriverId = driver.id();
         resetLapProgress();
         if (fromStartLine && surveyCompensator != null) surveyCompensator.restartAtFinish(position(), gameTime, Math.toRadians(getYRot() + 90.0F));
         if (fromStartLine && getControllingPassenger() instanceof ServerPlayer player) SurveyRouteRuntime.onLapStart(this, player);
         if (level() instanceof ServerLevel serverLevel) {
+            TrackSurveyData surveys = TrackSurveyData.get(serverLevel);
             TrackDefinitionsData.get(serverLevel).activeTrack(serverLevel.dimension().identifier().toString())
-                .flatMap(track -> TrackSurveyData.get(serverLevel).get(track.trackId()))
+                .flatMap(track -> {
+                    if (fromStartLine && !isSafetyCar()) surveys.timingLayout(serverLevel, track).ifPresent(layout -> {
+                        surveySplits = new SurveySplitTiming(layout, OWRLapRecords.get(serverLevel).getActiveSessionId());
+                        surveyMiniStatuses.addAll(java.util.Collections.nCopies(layout.minisectorCount(), OWRNetwork.TIMING_STATUS_UNREACHED));
+                        liveSectors.addAll(java.util.Collections.nCopies(3, SectorPerformance.PENDING));
+                    });
+                    return surveys.get(track.trackId());
+                })
                 .ifPresentOrElse(route -> {
                     lapProfileCollector.start(route, driver.id(), gameTime);
                     lapTelemetryRecorder.start(route, driver.id(), driver.name(),
@@ -3085,10 +3110,10 @@ public class OpenwheelCarEntity extends Entity {
         if (!(level() instanceof ServerLevel serverLevel) || !(getControllingPassenger() instanceof ServerPlayer player)) {
             return;
         }
-        int segmentCount = TrackDefinitionsData.get(serverLevel)
-            .activeTrack(serverLevel.dimension().identifier().toString())
-            .map(track -> timingSegments(track).size())
-            .orElse(0);
+        int segmentCount = surveySplits != null ? surveySplits.layout().minisectorCount()
+            : TrackDefinitionsData.get(serverLevel).activeTrack(serverLevel.dimension().identifier().toString())
+                .filter(track -> TrackSurveyData.get(serverLevel).get(track.trackId()).isEmpty())
+                .map(track -> timingSegments(track).size()).orElse(0);
         OWRNetwork.sendTimingDeltaReset(player, segmentCount);
     }
 
@@ -3114,7 +3139,7 @@ public class OpenwheelCarEntity extends Entity {
             return false;
         }
         Optional<TrackDefinition> activeTrack = TrackDefinitionsData.get(serverLevel).activeTrack(serverLevel.dimension().identifier().toString());
-        List<TrackDefinition.StewardLine> timingSegments = activeTrack.map(this::timingSegments).orElse(List.of());
+        List<TrackDefinition.StewardLine> timingSegments = activeTrack.map(track -> timingSegments(serverLevel, track)).orElse(List.of());
         if (isCheckpointCheckEnabled() && !allTimingSegmentsHit(timingSegments)) {
             invalidateLap("missed checkpoints");
             return false;
@@ -3144,6 +3169,8 @@ public class OpenwheelCarEntity extends Entity {
         if (surveyRecoveryBoundary) carSnapshot = carSnapshot.withRecoveredTiming();
         long completedAtMillis = System.currentTimeMillis();
         List<OWRLapRecords.LapRecord> completedRecords = new ArrayList<>();
+        completedSectors = List.of();
+        completedSectorLayoutId = null;
         if (reconstructed) {
             LapTelemetryRecorder.Snapshot telemetry = capturedTelemetry.orElseThrow();
             for (int index = 0; index < reconstructedSplits.size(); index++) {
@@ -3164,8 +3191,9 @@ public class OpenwheelCarEntity extends Entity {
             messageDriver(Component.literal("Telemetry recovered " + reconstructedSplits.size() + " laps; each inferred lap includes a "
                 + LapTelemetryLapSplitter.SAMPLE_INTERVAL_PENALTY_MILLIS + " ms timing margin"));
         } else {
+            SurveySectorTimes sectors = activeTrack.map(track -> finishSurveySplits(serverLevel, records, track, driver.id(), lapMillis)).orElse(null);
             OWRLapRecords.LapRecord lapRecord = records.recordLap(driver.id(), driver.name(), lapMillis,
-                gameTime, completedAtMillis, serverLevel.dimension().identifier().toString(), startFinishPos.asLong(), checkpointCount, carSnapshot);
+                gameTime, completedAtMillis, serverLevel.dimension().identifier().toString(), startFinishPos.asLong(), checkpointCount, carSnapshot, sectors);
             completedRecords.add(lapRecord);
             capturedTelemetry.ifPresent(snapshot -> LapTelemetryStore.save(serverLevel.getServer(), snapshot.withLapId(lapRecord.id(), lapMillis)));
             activeTrack.ifPresent(track -> commitValidTimingSegments(records, driver.id(),
@@ -3180,7 +3208,8 @@ public class OpenwheelCarEntity extends Entity {
                 activeTrack.get().trackId(), driver.name(), isSafetyCar() ? OWRLapProfiles.Origin.SAFETY_CAR
                     : driver.kind() == RaceParticipantKind.AI ? OWRLapProfiles.Origin.AI : OWRLapProfiles.Origin.PLAYER, lapRecord.id(),
                 records.getActiveSessionId(), completedLapMillis, gameTime);
-            if (profile != null) {
+            if (profile != null && lapProfileCollector.route() != null
+                && profile.trackId().equals(lapProfileCollector.route().trackId())) {
                 if (OWRLapProfiles.get(serverLevel).putIfFaster(profile)) messageDriver(Component.literal(
                     profile.hasRecordedLine() ? "Best delta reference and racing line saved" : "Best delta reference saved (impacted line excluded from AI learning)"));
             } else {
@@ -3236,6 +3265,9 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     private void resetLapProgress() {
+        surveySplits = null;
+        surveyMiniStatuses.clear();
+        liveSectors.clear();
         pendingSurveyCrossing = null;
         if (surveyCompensator != null) surveyCompensator.reset();
         visitedCheckpoints.clear();
@@ -4038,10 +4070,14 @@ public class OpenwheelCarEntity extends Entity {
     private void tickLiveLapDelta() {
         if (!(getControllingPassenger() instanceof ServerPlayer player) || level().getGameTime() % 2L != 0L) return;
         LapProfileCollector.Latest latest = lapProfileCollector.latest();
+        if (surveySplits != null) {
+            // The sector clock keeps running while the car is stationary between position samples.
+            latest = new LapProfileCollector.Latest(latest.active(), latest.status(), elapsedMillisNow(), latest.routeDistance());
+        }
         OWRLapProfiles.BestLapProfile best = getCurrentBestLapProfile();
         int referenceMillis = best == null || !latest.active() ? 0 : best.referenceMillis(latest.routeDistance());
         int deltaMillis = best == null || !latest.active() ? 0 : latest.elapsedMillis() - referenceMillis;
-        OWRNetwork.sendLiveLapDelta(player, getId(), latest, best, referenceMillis, deltaMillis, level().getGameTime());
+        OWRNetwork.sendLiveLapDelta(player, getId(), latest, best, referenceMillis, deltaMillis, level().getGameTime(), surveySectorPerformance());
     }
 
     private void tickCompletedLapLinger() {
@@ -4685,7 +4721,7 @@ public class OpenwheelCarEntity extends Entity {
             return;
         }
         TrackDefinition track = active.get();
-        List<TrackDefinition.StewardLine> segments = timingSegments(track);
+        List<TrackDefinition.StewardLine> segments = timingSegments(serverLevel, track);
         if (segments.isEmpty()) {
             return;
         }
@@ -4853,6 +4889,12 @@ public class OpenwheelCarEntity extends Entity {
             .toList();
     }
 
+    private List<TrackDefinition.StewardLine> timingSegments(ServerLevel level, TrackDefinition track) {
+        List<TrackDefinition.StewardLine> segments = timingSegments(track);
+        if (TrackSurveyData.get(level).get(track.trackId()).isEmpty()) return segments;
+        return segments.stream().filter(line -> line.type() == TrackDefinition.StewardLineType.CHECKPOINT).toList();
+    }
+
     private boolean allTimingSegmentsHit(List<TrackDefinition.StewardLine> segments) {
         if (segments.isEmpty()) {
             return !visitedCheckpoints.isEmpty();
@@ -4883,6 +4925,11 @@ public class OpenwheelCarEntity extends Entity {
         if (!visitedTimingSegments.add(key)) {
             return;
         }
+        if (line.type() == TrackDefinition.StewardLineType.CHECKPOINT) {
+            visitedStewardCheckpoints++;
+            entityData.set(CHECKPOINT_ARMED, true);
+        }
+        if (TrackSurveyData.get(serverLevel).get(track.trackId()).isPresent()) return;
         int elapsedMillis = elapsedMillisAt(preciseGameTime(movementT));
         int miniMillis = Math.max(1, elapsedMillis - lastTimingSegmentElapsedMillis);
         lastTimingSegmentElapsedMillis = elapsedMillis;
@@ -4897,10 +4944,69 @@ public class OpenwheelCarEntity extends Entity {
         List<Integer> statuses = segmentStatuses(segments, key, status);
         String label = line.type() == TrackDefinition.StewardLineType.SECTOR_SPLIT ? "S " + line.index() : "CP " + line.index();
         if (getControllingPassenger() instanceof ServerPlayer player) OWRNetwork.sendTimingDeltaUpdate(player, segments.size(), statuses, label, segmentIndex, comparison.cumulativeDeltaMillis(), comparison.miniDeltaMillis());
-        if (line.type() == TrackDefinition.StewardLineType.CHECKPOINT) {
-            visitedStewardCheckpoints++;
-            entityData.set(CHECKPOINT_ARMED, true);
+    }
+
+    private void sampleSurveySplits(ServerLevel level, double movedMeters) {
+        if (surveySplits == null || !lapTimerArmed || estimatedLapStart) return;
+        List<Integer> crossed = surveySplits.sample(lapProfileCollector.latest(), movedMeters);
+        if (crossed.isEmpty()) return;
+        LapTimingDriver driver = lapTimingDriver();
+        if (driver == null || !driver.id().equals(lapDriverId)) return;
+        OWRLapRecords records = OWRLapRecords.get(level);
+        if (surveySplits.sessionId() != records.getActiveSessionId()) return;
+        UUID trackId = lapProfileCollector.route().trackId();
+        OWRLapRecords.SplitComparison comparison = null;
+        for (int minisector : crossed) {
+            comparison = records.compareSplit(timingScope(), driver.id(), trackId, surveySplits.minisectorKey(minisector),
+                surveySplits.cumulativeMillis(minisector), surveySplits.minisectorMillis(minisector));
+            surveyMiniStatuses.set(minisector - 1, splitStatus(comparison));
+            recordLiveSector(records, driver.id(), minisector);
         }
+        if (getControllingPassenger() instanceof ServerPlayer player && comparison != null) {
+            int minisector = crossed.getLast();
+            OWRNetwork.sendTimingDeltaUpdate(player, surveyMiniStatuses.size(), surveyMiniStatuses, "M " + minisector, minisector - 1,
+                comparison.cumulativeDeltaMillis(), comparison.miniDeltaMillis());
+        }
+    }
+
+    private void recordLiveSector(OWRLapRecords records, UUID driverId, int minisector) {
+        for (int sector = 1; sector <= 3; sector++) {
+            if (surveySplits.layout().sectorEnd(sector) != minisector) continue;
+            liveSectors.set(sector - 1, records.compareSector(timingScope(), surveySplits.layout().id(), driverId,
+                sector, surveySplits.sectorMillis(sector)));
+            break;
+        }
+    }
+
+    private SurveySectorTimes finishSurveySplits(ServerLevel level, OWRLapRecords records, TrackDefinition track, UUID driver, int lapMillis) {
+        if (surveySplits == null || surveySplits.sessionId() != records.getActiveSessionId()
+            || !track.startFinish().filter(surveySplits.layout().finish()::equals).isPresent()
+            || TrackSurveyData.get(level).get(track.trackId())
+                .filter(route -> route.routeId().equals(surveySplits.layout().routeId())).isEmpty()) return null;
+        SurveySectorTimes sectors = surveySplits.finish(lapMillis);
+        if (sectors == null) return null;
+        recordLiveSector(records, driver, surveySplits.layout().minisectorCount());
+        completedSectors = List.copyOf(liveSectors);
+        completedSectorLayoutId = sectors.layoutId();
+        completedSectorsUntil = level.getGameTime() + COMPLETED_LAP_LINGER_DURATION;
+        for (int minisector = 1; minisector <= surveySplits.layout().minisectorCount(); minisector++) {
+            records.commitValidSplit(driver, track.dimensionId(), track.trackId(), surveySplits.minisectorKey(minisector),
+                minisector - 1, surveySplits.cumulativeMillis(minisector), surveySplits.minisectorMillis(minisector));
+        }
+        return sectors;
+    }
+
+    public List<SectorPerformance> surveySectorPerformance(UUID driverId, UUID routeId, long sessionId) {
+        if (surveySplits == null || surveySplits.sessionId() != sessionId
+            || !surveySplits.layout().routeId().equals(routeId) || !driverId.equals(lapDriverId)) return List.of();
+        return surveySectorPerformance();
+    }
+
+    private List<SectorPerformance> surveySectorPerformance() {
+        if (surveySplits == null) return List.of();
+        if (level().getGameTime() < completedSectorsUntil
+            && surveySplits.layout().id().equals(completedSectorLayoutId)) return completedSectors;
+        return List.copyOf(liveSectors);
     }
 
     private List<Integer> segmentStatuses(List<TrackDefinition.StewardLine> segments, String reachedKey, int reachedStatus) {
@@ -6486,6 +6592,9 @@ public class OpenwheelCarEntity extends Entity {
             startDrivingLapAttempt(beforeMove, actualMovement);
             if (lapStartedAt >= 0.0) lapMovementMeters += actualMovement.horizontalDistance();
             lapProfileCollector.sample(new com.openwheelracing.content.track.survey.SurveyRouteModel.Point(getX(), getY(), getZ()), Math.toRadians(getYRot() + 90.0F), preciseGameTime(1.0), actualMovement.horizontalDistance() * 72.0);
+            if (surveySplits != null && level() instanceof ServerLevel serverLevel) {
+                sampleSurveySplits(serverLevel, actualMovement.horizontalDistance());
+            }
             if (lapTelemetryRecorder.active()) {
                 if (lapProfileCollector.latest().active()) {
                     lapTelemetryRecorder.sample(acceptedClientMotion.active() ? (long) Math.floor(preciseGameTime(1.0)) : level().getGameTime(),

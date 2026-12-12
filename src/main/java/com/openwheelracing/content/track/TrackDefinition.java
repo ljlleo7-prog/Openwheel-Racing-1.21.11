@@ -24,7 +24,8 @@ public record TrackDefinition(
     List<StewardLine> stewardLines,
     int schemaVersion
 ) {
-    public static final int CURRENT_SCHEMA = 1;
+    public static final int SURVEY_TIMING_SCHEMA = 2;
+    public static final int CURRENT_SCHEMA = SURVEY_TIMING_SCHEMA;
     public static final Codec<UUID> UUID_CODEC = Codec.STRING.xmap(UUID::fromString, UUID::toString);
 
     public static final Codec<TrackDefinition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -39,7 +40,7 @@ public record TrackDefinition(
         GridSlot.CODEC.listOf().optionalFieldOf("grid_slots", List.of()).forGetter(TrackDefinition::gridSlots),
         AiWaypoint.CODEC.listOf().optionalFieldOf("ai_line", List.of()).forGetter(TrackDefinition::aiLine),
         StewardLine.CODEC.listOf().optionalFieldOf("steward_lines", List.of()).forGetter(TrackDefinition::stewardLines),
-        Codec.INT.optionalFieldOf("schema", CURRENT_SCHEMA).forGetter(TrackDefinition::schemaVersion)
+        Codec.INT.optionalFieldOf("schema", 1).forGetter(TrackDefinition::schemaVersion)
     ).apply(instance, TrackDefinition::new));
 
     public TrackDefinition {

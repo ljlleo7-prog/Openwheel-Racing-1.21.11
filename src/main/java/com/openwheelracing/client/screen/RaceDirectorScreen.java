@@ -4,6 +4,7 @@ import com.openwheelracing.client.map.CircuitMapRenderer;
 import com.openwheelracing.client.telemetry.MonitorTelemetryClient;
 import com.openwheelracing.client.telemetry.SpeedTraceGraphRenderer;
 import com.openwheelracing.content.menu.RaceDirectorMenu;
+import com.openwheelracing.client.hud.SectorTimingDisplay;
 import com.openwheelracing.content.race.RaceDirectorLapRow;
 import com.openwheelracing.content.race.RaceDirectorSnapshot;
 import com.openwheelracing.content.race.LapTelemetryData;
@@ -580,7 +581,9 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
             String rowText = snapshot.archiveMode()
                 ? formatLapTime(row.lapMillis()) + " " + row.driverName() + " #" + row.sessionId() + " " + worldTime
                 : formatLapTime(row.lapMillis()) + " " + row.driverName() + " " + worldTime;
-            graphics.drawString(font, fit(rowText, ROW_WIDTH), ROW_X, y, color, false);
+            int textWidth = row.sectors().isEmpty() ? ROW_WIDTH : ROW_WIDTH - 21;
+            graphics.drawString(font, fit(rowText, textWidth), ROW_X, y, color, false);
+            SectorTimingDisplay.drawMarkers(graphics, row.sectors(), ROW_X + ROW_WIDTH - 18, y + 2);
         }
     }
 

@@ -111,7 +111,7 @@ public final class LiveRaceTimingService {
 
     public static Optional<LiveRaceTimingSnapshot> latestSnapshot(ServerLevel level) {
         RuntimeState runtime = RUNTIMES.get(level);
-        return runtime == null ? Optional.empty() : Optional.of(runtime.decoratedSnapshot(level.getGameTime()));
+        return runtime == null ? Optional.empty() : Optional.of(runtime.decoratedSnapshot(level));
     }
 
     public static void updateWeekendContext(ServerLevel level, long sessionId, String weekendName, String sessionType,
@@ -219,7 +219,7 @@ public final class LiveRaceTimingService {
         RuntimeState runtime = RUNTIMES.get(level);
         OWRNetwork.sendLiveRaceTiming(player, runtime == null
             ? LiveRaceTimingSnapshot.inactive(0L, level.getGameTime(), "INACTIVE")
-            : runtime.decoratedSnapshot(level.getGameTime()));
+            : runtime.decoratedSnapshot(level));
     }
 
     public static void onServerTick(ServerTickEvent.Post event) {
@@ -488,7 +488,7 @@ public final class LiveRaceTimingService {
         }
 
         private void broadcast(ServerLevel level) {
-            LiveRaceTimingSnapshot snapshot = decoratedSnapshot(level.getGameTime());
+            LiveRaceTimingSnapshot snapshot = decoratedSnapshot(level);
             OWRNetwork.broadcastLiveRaceTiming(level, snapshot);
             saveCheckpoint(level, snapshot);
             lastBroadcastTick = level.getGameTime();
@@ -504,13 +504,16 @@ public final class LiveRaceTimingService {
                 sessionId, sessionName, trackId, routeId, surveyRevision, lapLimit, List.copyOf(eligibleParticipants), snapshot.revision(), saved));
         }
 
-        private LiveRaceTimingSnapshot decoratedSnapshot(long serverTick) {
-            List<RaceTimingRow> rows = engineSnapshot == null ? List.of() : engineSnapshot.rows();
+        private LiveRaceTimingSnapshot decoratedSnapshot(ServerLevel level) {
+            List<RaceTimingRow> rows = engineSnapshot == null ? List.of() : engineSnapshot.rows().stream()
+                .map(row -> level.getEntity(row.entityId()) instanceof OpenwheelCarEntity car
+                    ? row.withSectors(car.surveySectorPerformance(row.participant().id(), routeId, sessionId)) : row)
+                .toList();
             List<RacePositionChange> changes = engineSnapshot == null ? List.of() : engineSnapshot.recentPositionChanges();
             long revision = engineSnapshot == null ? engine.revision() : engineSnapshot.revision();
             return new LiveRaceTimingSnapshot(active, suspensionReason, sessionId, sessionName, weekendName, sessionType,
                 trackId, routeId, revision,
-                serverTick, route.length(), rows, changes, lapLimit, remainingRaceTicks);
+                level.getGameTime(), route.length(), rows, changes, lapLimit, remainingRaceTicks);
         }
     }
 

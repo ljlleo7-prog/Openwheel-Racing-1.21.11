@@ -18,6 +18,8 @@
   "screen.openwheelracing.team_vault.transfer_inventory_full": "Free one inventory slot, then use Refresh to recover the transfer.",
   "screen.openwheelracing.team_vault.transfer_unsupported": "Hold a supported car or component to deposit it.",
   "screen.openwheelracing.team_vault.transfer_save_failed": "Could not save your inventory. Use Refresh to recover any pending transfer.",
+  "hud.openwheelracing.radar.range": "%s m",
+  "hud.openwheelracing.radar.waiting": "Radar…",
   "hud.openwheelracing.overtake_active": "Overtake Active",
   "tooltip.openwheelracing.team_vault.registry_id": "Chassis ID %s",
   "screen.openwheelracing.team_vault.refresh": "Refresh",
