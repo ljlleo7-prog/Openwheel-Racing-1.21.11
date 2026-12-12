@@ -5,6 +5,7 @@ import com.openwheelracing.OpenwheelRacing;
 import com.openwheelracing.content.car.CarHardware;
 import com.openwheelracing.content.item.PrototypeCarItem;
 import com.openwheelracing.registry.OWRDataComponents;
+import com.openwheelracing.registry.OWRItems;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -152,10 +153,18 @@ public final class TeamVaultTransfers {
                 result = Result.DEPOSITED;
             } else if (action.equals("checkout") && outcome.equals("checked_out")) {
                 result = Result.CHECKED_OUT;
-                delivered = decode(player, reply.get("item").getAsString());
+                UUID itemId = UUID.fromString(reply.get("id").getAsString());
+                if (reply.has("item")) {
+                    delivered = decode(player, reply.get("item").getAsString());
+                } else if (reply.has("manufactured") && reply.get("manufactured").getAsBoolean()) {
+                    delivered = mintManufacturedPart(family, itemId);
+                    if (delivered.isEmpty()) return Result.PENDING;
+                } else {
+                    return Result.PENDING;
+                }
                 if (family.equals("car") && !operation.getStringOr("id", "").equals(reply.get("id").getAsString()))
                     return Result.PENDING;
-                if (!family.equals(family(delivered)) || !UUID.fromString(reply.get("id").getAsString()).equals(identity(delivered, family)))
+                if (!family.equals(family(delivered)) || !itemId.equals(identity(delivered, family)))
                     return Result.PENDING;
                 if (reply.has("rating") && (family.equals("car") || family.equals("chassis") || family.equals("steering_controls"))) {
                     int rating = reply.get("rating").getAsInt();
@@ -209,6 +218,28 @@ public final class TeamVaultTransfers {
         return storage.load(new NameAndId(player.getGameProfile()))
             .flatMap(tag -> tag.getCompound("NeoForgeData"))
             .flatMap(tag -> tag.getString(SAVE_MARKER)).filter(marker::equals).isPresent();
+    }
+
+    private static ItemStack mintManufacturedPart(String family, UUID itemId) {
+        var holder = switch (family) {
+            case "chassis" -> OWRItems.CHASSIS;
+            case "engine" -> OWRItems.ENGINE;
+            case "gearbox" -> OWRItems.GEARBOX;
+            case "front_wing" -> OWRItems.FRONT_WING;
+            case "rear_wing" -> OWRItems.REAR_WING;
+            case "steering_controls" -> OWRItems.STEERING_CONTROLS;
+            case "racing_electronics" -> OWRItems.RACING_ELECTRONICS;
+            default -> null;
+        };
+        if (holder == null) return ItemStack.EMPTY;
+        ItemStack stack = new ItemStack(holder.get());
+        if (family.equals("chassis")) {
+            PrototypeCarItem.assignRegistryId(stack, itemId);
+        } else {
+            stack.set(OWRDataComponents.PART_REGISTRY_ID.get(), itemId);
+            stack.set(DataComponents.MAX_STACK_SIZE, 1);
+        }
+        return stack;
     }
 
     private static String family(ItemStack stack) {

@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Openwheel Racing · Team Vault UI Preview (Minecraft Style)</title>
+<style>
+  :root {
+    --page-bg: #0a0d12;
+    --card-bg: #141923;
+    --border: #2a3444;
+    --text: #eef3f8;
+    --muted: #93a4ba;
+    --cyan: #5bbce8;
+    --amber: #ffc779;
+    --green: #55ff55;
+    --red: #ff5555;
+
+    /* Minecraft Dark Deepslate / Technical GUI palette */
+    --mc-panel: #2b303a;
+    --mc-panel-dark: #1d2129;
+    --mc-panel-hi: #4a5263;
+    --mc-panel-lo: #11141a;
+    --mc-slot-bg: #181c23;
+    --mc-slot-lo: #0d1015;
+    --mc-slot-hi: #3b4252;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: radial-gradient(circle at 50% 0%, #161d29 0%, var(--page-bg) 68%);
+    color: var(--text); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    padding: 24px 20px 40px;
+  }
+  img.px { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+  header { max-width: 1340px; margin: 0 auto 22px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
+  header h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.02em; }
+  header p { margin: 0; color: var(--muted); max-width: 780px; }
+  .pill-row { display: flex; gap: 8px; }
+  .pill { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 4px; border: 1px solid var(--border); background: var(--card-bg); color: var(--muted); }
+  .pill.cyan { color: var(--cyan); border-color: rgba(91,188,232,0.5); background: rgba(91,188,232,0.12); }
+
+  .compare {
+    max-width: 1340px; margin: 0 auto;
+    display: grid; grid-template-columns: minmax(360px, 430px) minmax(540px, 1fr); gap: 24px; align-items: start;
+  }
+  @media (max-width: 1040px) { .compare { grid-template-columns: 1fr; } }
+
+  .stage {
+    background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px;
+    display: flex; flex-direction: column; gap: 12px; box-shadow: 0 18px 40px rgba(0,0,0,0.5);
+  }
+  .stage-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .stage-head h2 { margin: 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .stage-head small { color: var(--muted); font-size: 11.5px; }
+
+  .mc-backdrop {
+    background:
+      linear-gradient(rgba(12,16,22,0.72), rgba(12,16,22,0.82)),
+      repeating-conic-gradient(#1f2630 0% 25%, #192029 0% 50%) 50% / 24px 24px;
+    padding: 20px 14px; display: flex; justify-content: center; align-items: center;
+    border: 2px solid #0e1117; min-height: 440px; position: relative; overflow: hidden;
+  }
+
+  /* Classic Minecraft pixel bevels & font */
+  .mc-font { font-family: "Courier New", "Lucida Console", ui-monospace, monospace; letter-spacing: -0.02em; }
+  .mc-text-shadow { text-shadow: 2px 2px 0 #0b0d11; }
+  .mc-bevel {
+    background: var(--mc-panel);
+    border: 2px solid #090b0f;
+    box-shadow: inset 2px 2px 0 var(--mc-panel-hi), inset -2px -2px 0 var(--mc-panel-lo);
+  }
+  .mc-inset {
+    background: var(--mc-slot-bg);
+    box-shadow: inset 2px 2px 0 var(--mc-slot-lo), inset -2px -2px 0 var(--mc-slot-hi);
+  }
+  .mc-btn {
+    background: #5b6270;
+    color: #f3f6fa;
+    border: 2px solid #0c0e12;
+    box-shadow: inset 2px 2px 0 #7b8496, inset -2px -2px 0 #3a3f4a;
+    font-family: "Courier New", ui-monospace, monospace;
+    font-size: 11px; font-weight: 700; height: 22px; cursor: pointer; padding: 0 7px;
+    text-shadow: 1px 1px 0 #1e2229;
+  }
+  .mc-btn:hover:not(:disabled) {
+    background: #4e6d9c; color: #ffffa0;
+    box-shadow: inset 2px 2px 0 #7498cc, inset -2px -2px 0 #2e4366;
+  }
+  .mc-btn:active:not(:disabled) {
+    box-shadow: inset 2px 2px 0 #2e4366, inset -2px -2px 0 #7498cc;
+  }
+  .mc-btn.cyan {
+    background: #226b8c; color: #e8f8ff;
+    box-shadow: inset 2px 2px 0 #4ba6cf, inset -2px -2px 0 #134054;
+  }
+  .mc-btn.cyan:hover:not(:disabled) {
+    background: #2b83ab; color: #ffffa0;
+    box-shadow: inset 2px 2px 0 #66c2eb, inset -2px -2px 0 #18516b;
+  }
+  .mc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* ===== CURRENT VERSION (faithful TeamVaultScreen.java 304x204) ===== */
+  .cur-screen {
+    width: 389px; min-height: 262px; background: #101820; position: relative;
+    border-top: 3px solid #5bbce8; padding: 11px 14px 12px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.65);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .cur-title { color: #f3f8fc; font-weight: 700; font-size: 13px; }
+  .cur-sub { color: #8ccbe4; font-size: 11.5px; margin-bottom: 4px; }
+  .cur-cols { display: grid; grid-template-columns: 1fr 62px 54px 82px; font-size: 11px; color: #cbd9e2; padding: 0 6px; }
+  .cur-cols span:nth-child(2), .cur-cols span:nth-child(3) { text-align: center; }
+  .cur-rows { display: flex; flex-direction: column; gap: 2px; }
+  .cur-row {
+    display: grid; grid-template-columns: 24px 1fr 62px 54px 82px; align-items: center;
+    height: 25px; padding: 0 4px; background: #1d2a35; font-size: 11.5px;
+  }
+  .cur-row:nth-child(even) { background: #17232d; }
+  .cur-row .avail { text-align: center; color: #b9e8ff; font-weight: 700; }
+  .cur-row .held { text-align: center; color: #cbd9e2; }
+  .cur-row .held.nz { color: #ffc779; font-weight: 700; }
+  .cur-hint { font-size: 10.5px; color: #cbd9e2; margin-top: 6px; min-height: 24px; }
+  .cur-footer { display: flex; gap: 6px; align-items: center; margin-top: auto; }
+  .cur-footer .spacer { flex: 1; }
+
+  /* ===== REVISED MINECRAFT-STYLE GRAPHICAL VAULT (Preserved Layout) ===== */
+  .rev-screen {
+    width: 100%; max-width: 740px;
+    display: flex; flex-direction: column;
+    box-shadow: 0 18px 42px rgba(0,0,0,0.75);
+  }
+  .rev-accent-strip { height: 4px; background: repeating-linear-gradient(90deg, #5bbce8 0 16px, #358eb8 16px 32px); border-bottom: 2px solid #090b0f; }
+
+  .rev-topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 8px 12px; background: #232730; border-bottom: 2px solid #12151b;
+  }
+  .rev-brand { display: flex; align-items: center; gap: 8px; }
+  .rev-team-chip {
+    background: #1d5c7a; color: #d8f4ff; font-weight: 800; font-size: 11px;
+    padding: 2px 6px; border: 2px solid #0c0e12;
+    box-shadow: inset 1px 1px 0 #5bbce8, inset -1px -1px 0 #0f3649;
+  }
+  .rev-brand h3 { margin: 0; font-size: 13.5px; font-weight: 700; color: #f3f8fc; }
+
+  .rev-mode-tabs { display: flex; gap: 4px; }
+  .rev-tab {
+    background: #363c47; color: #b7c2d1; border: 2px solid #0c0e12;
+    box-shadow: inset 2px 2px 0 #525b6b, inset -2px -2px 0 #20242c;
+    font-family: inherit; font-size: 11px; font-weight: 700; padding: 3px 9px; cursor: pointer;
+    text-shadow: 1px 1px 0 #15181e;
+  }
+  .rev-tab.active {
+    background: #226b8c; color: #ffffa0;
+    box-shadow: inset 2px 2px 0 #5bbce8, inset -2px -2px 0 #134054;
+  }
+
+  .rev-status-pill {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700;
+    color: #55ff55; background: #142416; border: 2px solid #0b140c;
+    box-shadow: inset 1px 1px 0 #2b5430; padding: 2px 8px;
+  }
+  .rev-status-pill i { width: 6px; height: 6px; background: #55ff55; display: inline-block; }
+
+  .rev-body { display: grid; grid-template-columns: 226px 1fr; gap: 10px; padding: 10px 12px; background: var(--mc-panel); }
+  @media (max-width: 700px) { .rev-body { grid-template-columns: 1fr; } }
+
+  /* Left: Pixel-Art Generated Car Schematic in Minecraft Recessed Frame */
+  .blueprint-box {
+    padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .bp-label {
+    font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #8ccbe4;
+    width: 100%; display: flex; justify-content: space-between;
+  }
+  .bp-stage {
+    position: relative; width: 204px; aspect-ratio: 3 / 4; overflow: hidden;
+    border: 2px solid #090b0f; background: #161b22;
+  }
+  .bp-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .bp-zone {
+    position: absolute; cursor: pointer; border: 2px solid transparent;
+    transition: background .12s, border-color .12s;
+  }
+  .bp-zone:hover, .bp-zone.active {
+    border-color: #5bbce8;
+    background: rgba(91, 188, 232, 0.22);
+    box-shadow: inset 0 0 8px rgba(91, 188, 232, 0.55);
+  }
+  .bp-dot {
+    position: absolute; width: 8px; height: 8px; border: 1.5px solid #090b0f;
+    pointer-events: none; transform: translate(-50%, -50%);
+  }
+  .bp-dot.ready { background: #55ffff; }
+  .bp-dot.held { background: #ffaa00; }
+  .bp-dot.zero { background: #ff5555; }
+  .bp-caption {
+    font-size: 10.5px; color: #d4e0ed; text-align: center; min-height: 26px; width: 100%;
+    padding: 3px 5px; background: #141820; border: 1px solid #0b0e13;
+  }
+
+  /* Right: 3x3 Minecraft Parts Rack */
+  .rack-wrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .rack-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .part-tile {
+    background: #232832;
+    border: 2px solid #0c0e12;
+    box-shadow: inset 2px 2px 0 #3c4352, inset -2px -2px 0 #15181f;
+    padding: 7px; display: flex; flex-direction: column; gap: 5px; cursor: pointer;
+  }
+  .part-tile:hover, .part-tile.highlighted {
+    background: #283444;
+    border-color: #5bbce8;
+    box-shadow: inset 2px 2px 0 #4d7b9c, inset -2px -2px 0 #15212d;
+  }
+  .part-tile.empty { opacity: 0.6; }
+  .tile-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; }
+  .mc-slot {
+    width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
+    background: #171b22;
+    box-shadow: inset 2px 2px 0 #0a0c10, inset -2px -2px 0 #475061;
+  }
+  .mc-slot img { width: 24px; height: 24px; }
+  .tile-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .rd-tag {
+    font-size: 9px; font-weight: 800; padding: 1px 4px;
+    background: #144d61; border: 1px solid #5bbce8; color: #7ce8ff;
+  }
+  .cnt-tag { font-size: 11px; font-weight: 800; color: #55ffff; text-shadow: 1px 1px 0 #0c0e12; }
+  .cnt-tag.zero { color: #ff5555; }
+  .tile-name { font-size: 11.5px; font-weight: 700; color: #f3f8fc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pip-row { display: flex; gap: 2px; height: 6px; padding: 1px; background: #101318; border: 1px solid #090b0f; }
+  .pip { flex: 1; background: #262c36; }
+  .pip.ready { background: #55ffff; }
+  .pip.held { background: #ffaa00; }
+  .tile-sub { display: flex; justify-content: space-between; font-size: 9.5px; color: #a9b8cc; }
+
+  /* Complete Cars Grid */
+  .cars-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .car-bay-card {
+    background: #232832; border: 2px solid #0c0e12;
+    box-shadow: inset 2px 2px 0 #3c4352, inset -2px -2px 0 #15181f;
+    padding: 9px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .car-bay-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .car-code { font-weight: 800; font-size: 12.5px; color: #f3f8fc; display: flex; align-items: center; gap: 6px; }
+  .car-spec-line { font-size: 10.5px; color: #b5c3d4; }
+
+  /* Footer Deposit Dock + 9-Slot Minecraft Hotbar */
+  .rev-dock {
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 8px 12px 10px; background: #20242c; border-top: 2px solid #12151b;
+  }
+  .dock-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .deposit-bay {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 6px 8px; background: #1a1e26; border: 2px solid #0c0e12;
+    box-shadow: inset 2px 2px 0 #0f1217, inset -2px -2px 0 #38404f;
+  }
+  .hotbar-wrap { display: flex; flex-direction: column; gap: 4px; }
+  .hotbar-label { font-size: 10px; color: #93a4ba; text-transform: uppercase; display: flex; justify-content: space-between; gap: 8px; }
+  .hotbar { display: flex; gap: 3px; }
+  .hb-slot {
+    width: 34px; height: 34px; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    background: #171b22; border: 2px solid transparent; padding: 0;
+    box-shadow: inset 2px 2px 0 #0a0c10, inset -2px -2px 0 #475061;
+    cursor: pointer;
+  }
+  .hb-slot img { width: 22px; height: 22px; pointer-events: none; }
+  .hb-slot .hb-num {
+    position: absolute; left: 2px; top: 1px; font-size: 8.5px; color: #758499; pointer-events: none;
+  }
+  .hb-slot.eligible::after {
+    content: ""; position: absolute; right: 2px; bottom: 2px; width: 5px; height: 5px;
+    background: #55ffff; border: 1px solid #090b0f;
+  }
+  .hb-slot.selected {
+    border-color: #ffffa0; background: #223447;
+    box-shadow: inset 2px 2px 0 #5bbce8, inset -2px -2px 0 #152536;
+  }
+  .hb-slot.ineligible { opacity: 0.45; cursor: not-allowed; }
+  .deposit-action { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 158px; }
+  .deposit-selected-name { font-size: 11px; font-weight: 700; color: #eef5fc; text-align: right; }
+  .dock-msg { font-size: 11px; color: #8ccbe4; flex: 1; min-width: 140px; }
+
+  .notes { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 16px; }
+  .notes strong { color: var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>In-Game Team Vault UI — Current vs. Revised (Minecraft Style)</h1>
+    <p>Preserves the two-zone <strong>F1 Garage &amp; Parts Bay</strong> layout in authentic <strong>Minecraft beveled GUI style</strong> using real mod item sprites and a generated Minecraft pixel-art top-down F1 car schematic.</p>
+  </div>
+  <div class="pill-row">
+    <span class="pill">Minecraft Bevel &amp; Slot Style</span>
+    <span class="pill cyan">Generated Pixel-Art Schematic</span>
+  </div>
+</header>
+
+<main class="compare">
+  <!-- LEFT: CURRENT VERSION -->
+  <section class="stage">
+    <div class="stage-head">
+      <h2>Current Version</h2>
+      <small>TeamVaultScreen.java · 304×204 · 5 rows/page</small>
+    </div>
+    <div class="mc-backdrop">
+      <div class="cur-screen mc-font">
+        <div class="cur-title">Team Vault</div>
+        <div class="cur-sub">Connected to Team Vault</div>
+        <div class="cur-cols">
+          <span></span><span>Available</span><span>Held</span><span></span>
+        </div>
+        <div class="cur-rows" id="curRows"></div>
+        <div class="cur-hint" id="curHint">Hold a registered part in your main hand to deposit, or check out available stock.</div>
+        <div class="cur-footer">
+          <button class="mc-btn" style="width:128px" id="curDeposit">Deposit</button>
+          <button class="mc-btn" style="width:78px">Refresh</button>
+          <span class="spacer"></span>
+          <button class="mc-btn" style="width:24px" id="curPrev">&lt;</button>
+          <button class="mc-btn" style="width:24px" id="curNext">&gt;</button>
+        </div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><strong>Paginated text table:</strong> Only 5 of 11 families visible per page; requires clicking <code>&lt;</code>/<code>&gt;</code>.</li>
+      <li><strong>Flat rows:</strong> Plain numbers only; no car schematic or R&amp;D spec visibility.</li>
+    </ul>
+  </section>
+
+  <!-- RIGHT: REVISED MINECRAFT-STYLE GRAPHICAL VERSION -->
+  <section class="stage">
+    <div class="stage-head">
+      <h2 style="color:var(--cyan)">Revised Version (Minecraft Style)</h2>
+      <small>Dark Deepslate Bevel GUI · Pixel-Art Schematic + 3×3 Slot Rack</small>
+    </div>
+    <div class="mc-backdrop">
+      <div class="rev-screen mc-bevel mc-font">
+        <div class="rev-accent-strip"></div>
+        <div class="rev-topbar">
+          <div class="rev-brand">
+            <span class="rev-team-chip">T01</span>
+            <h3 class="mc-text-shadow">Team Vault · Scuderia Alpha</h3>
+          </div>
+          <div class="rev-mode-tabs">
+            <button class="rev-tab active" id="tabParts">Parts Rack</button>
+            <button class="rev-tab" id="tabCars">Cars (2)</button>
+          </div>
+          <span class="rev-status-pill"><i></i> CONNECTED</span>
+        </div>
+
+        <div class="rev-body">
+          <!-- Left: Generated Minecraft Pixel-Art Top-Down Car Schematic -->
+          <div class="blueprint-box mc-inset">
+            <div class="bp-label"><span>Car Schematic</span><span>Hover/Click</span></div>
+            <div class="bp-stage" id="bpStage">
+              <img class="bp-img px" src="./vault-car-schematic.jpg" alt="Minecraft pixel-art top-down F1 car schematic">
+              <!-- Clickable hotspots aligned to generated pixel-art car (nose UP) -->
+              <div class="bp-zone" data-part="front_wing" style="left:23%;top:5%;width:54%;height:14%"></div>
+              <div class="bp-zone" data-part="tires" style="left:22%;top:20%;width:15%;height:14%"></div>
+              <div class="bp-zone" data-part="tires" style="left:63%;top:20%;width:15%;height:14%"></div>
+              <div class="bp-zone" data-part="steering_controls" style="left:41%;top:39%;width:18%;height:14%"></div>
+              <div class="bp-zone" data-part="racing_electronics" style="left:44%;top:53%;width:12%;height:8%"></div>
+              <div class="bp-zone" data-part="chassis" style="left:29%;top:43%;width:13%;height:31%"></div>
+              <div class="bp-zone" data-part="chassis" style="left:58%;top:43%;width:13%;height:31%"></div>
+              <div class="bp-zone" data-part="engine" style="left:43%;top:61%;width:14%;height:15%"></div>
+              <div class="bp-zone" data-part="gearbox" style="left:41%;top:76%;width:18%;height:9%"></div>
+              <div class="bp-zone" data-part="tires" style="left:22%;top:75%;width:15%;height:14%"></div>
+              <div class="bp-zone" data-part="tires" style="left:63%;top:75%;width:15%;height:14%"></div>
+              <div class="bp-zone" data-part="rear_wing" style="left:34%;top:86%;width:32%;height:10%"></div>
+              <!-- Status indicator dots rendered by JS -->
+              <div id="bpDots"></div>
+            </div>
+            <div class="bp-caption" id="bpCaption">Hover a schematic zone or slot</div>
+          </div>
+
+          <!-- Right: 3x3 Minecraft Parts Rack OR Complete Cars -->
+          <div class="rack-wrap" id="rackWrap"></div>
+        </div>
+
+        <div class="rev-dock">
+          <div class="deposit-bay">
+            <div class="hotbar-wrap">
+              <div class="hotbar-label">
+                <span>Hotbar Deposit Selector (Click Slot 1–9)</span>
+                <span style="color:#55ffff">■ Depositable Part</span>
+              </div>
+              <div class="hotbar" id="revHotbar"></div>
+            </div>
+            <div class="deposit-action">
+              <div class="deposit-selected-name" id="revSelectedName">Slot 1: Front Wing</div>
+              <button class="mc-btn cyan" id="revDeposit" style="width:100%">Deposit Selected</button>
+            </div>
+          </div>
+          <div class="dock-top">
+            <div class="dock-msg" id="revMsg">Select any highlighted hotbar slot to deposit, or click a part card to check out.</div>
+            <button class="mc-btn" id="revRefresh">Refresh</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><strong>Authentic Minecraft GUI craft:</strong> Dark deepslate beveled frames, recessed item slots using the mod's real 16×16 item textures, pixelated font/buttons, and crisp 6-pip stock bars.</li>
+      <li><strong>Generated pixel-art schematic:</strong> Ready to drop straight into <code>assets/openwheelracing/textures/gui/</code> as a textured quad with clickable zones overlaid in <code>TeamVaultScreen.java</code>.</li>
+      <li><strong>Hotbar deposit selector:</strong> All 9 hotbar slots are visible in the bottom deposit bay; depositable parts show a cyan corner pip so players can click any slot to deposit instead of swapping to main hand first.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+(() => {
+  const TEX = '../src/main/resources/assets/openwheelracing/textures/item/';
+  const parts = [
+    { id: 'front_wing', name: 'Front Wing', tex: 'front_wing.png', avail: 4, held: 1, designId: 'T01-FW-V02', nextPart: 'T01-FW-V02-004', rd: true, quota: '5/6', dot: [50, 12] },
+    { id: 'rear_wing', name: 'Rear Wing', tex: 'rear_wing.png', avail: 2, held: 1, designId: 'T01-RW-V01', nextPart: 'T01-RW-V01-002', rd: true, quota: '3/4', dot: [50, 91] },
+    { id: 'chassis', name: 'Chassis / Floor', tex: 'chassis.png', avail: 2, held: 0, designId: 'T01-FL-V03', nextPart: 'T01-FL-V03-002', rd: true, quota: '2/3', dot: [35, 58] },
+    { id: 'engine', name: 'Power Unit', tex: 'engine.png', avail: 2, held: 1, designId: 'T01-PU-V00', nextPart: 'T01-PU-V00-002', rd: false, quota: '3/4', dot: [50, 68] },
+    { id: 'gearbox', name: 'Gearbox', tex: 'gearbox.png', avail: 3, held: 0, designId: 'T01-GB-V00', nextPart: 'T01-GB-V00-003', rd: false, quota: '3/4', dot: [50, 80] },
+    { id: 'tires', name: 'Tyre Sets', tex: 'tires.png', avail: 6, held: 0, designId: 'T01-TY-V00', nextPart: 'T01-TY-V00-006', rd: false, quota: '6/10', dot: [29, 27] },
+    { id: 'steering_controls', name: 'Steering', tex: 'steering_controls.png', avail: 0, held: 1, designId: 'T01-ST-V00', nextPart: null, rd: false, quota: '1/3', dot: [50, 46] },
+    { id: 'racing_electronics', name: 'Electronics', tex: 'racing_electronics.png', avail: 2, held: 0, designId: 'T01-EL-V01', nextPart: 'T01-EL-V01-002', rd: true, quota: '2/3', dot: [50, 57] },
+    { id: 'aero_kit', name: 'Legacy Aero', tex: 'aero_kit.png', avail: 1, held: 0, designId: 'T01-AK-V00', nextPart: 'T01-AK-V00-001', rd: false, quota: '1/2', dot: null }
+  ];
+  const cars = [
+    { code: 'T01-CH-V03-001', spec: 'Design T01-FL-V03 · Fitted T01-FW-V02-001' },
+    { code: 'T01-CH-V00-002', spec: 'Design T01-CH-V00 · Stock Backup' }
+  ];
+
+  // Current version table
+  const curList = [{ id: 'car', name: 'Complete Car', tex: 'prototype_car_spawn.png', avail: 2, held: 0 }, ...parts];
+  let curPage = 0;
+  function renderCur() {
+    const start = curPage * 5;
+    const slice = curList.slice(start, start + 5);
+    document.getElementById('curRows').innerHTML = slice.map(r => `
+      <div class="cur-row">
+        <img class="px" src="${TEX}${r.tex}" width="16" height="16" alt="">
+        <span>${r.name}</span>
+        <span class="avail">${r.avail}</span>
+        <span class="held ${r.held ? 'nz' : ''}">${r.held}</span>
+        <button class="mc-btn" ${r.avail === 0 ? 'disabled' : ''}>${r.id === 'car' ? 'Choose Car' : 'Checkout'}</button>
+      </div>
+    `).join('');
+    document.getElementById('curPrev').disabled = curPage === 0;
+    document.getElementById('curNext').disabled = (curPage + 1) * 5 >= curList.length;
+  }
+  document.getElementById('curPrev').onclick = () => { curPage--; renderCur(); };
+  document.getElementById('curNext').onclick = () => { curPage++; renderCur(); };
+  renderCur();
+
+  // Revised Minecraft version
+  let mode = 'parts';
+  let activePart = null;
+
+  function renderDots() {
+    document.getElementById('bpDots').innerHTML = parts
+      .filter(p => p.dot)
+      .map(p => {
+        const cls = p.avail > 0 ? 'ready' : p.held > 0 ? 'held' : 'zero';
+        return `<span class="bp-dot ${cls}" style="left:${p.dot[0]}%;top:${p.dot[1]}%"></span>`;
+      }).join('');
+  }
+
+  function highlight(partId) {
+    activePart = partId;
+    document.querySelectorAll('.bp-zone').forEach(el => el.classList.toggle('active', el.dataset.part === partId));
+    document.querySelectorAll('.part-tile').forEach(el => el.classList.toggle('highlighted', el.dataset.part === partId));
+    const p = parts.find(x => x.id === partId);
+    document.getElementById('bpCaption').textContent = p
+      ? `${p.name} [${p.designId}]: ${p.avail} ready · ${p.held} held`
+      : 'Hover a schematic zone or slot';
+  }
+
+  // Hotbar inventory (9 slots) for Deposit Selector (each physical part has TEAM-TYPE-VERSION-NUMBER)
+  const hotbar = [
+    { partId: 'front_wing', partCode: 'T01-FW-V02-005', designId: 'T01-FW-V02', name: 'Front Wing', tex: 'front_wing.png', eligible: true },
+    { partId: 'rear_wing', partCode: 'T01-RW-V01-003', designId: 'T01-RW-V01', name: 'Rear Wing', tex: 'rear_wing.png', eligible: true },
+    null,
+    { partId: 'engine', partCode: 'T01-PU-V00-004', designId: 'T01-PU-V00', name: 'Power Unit', tex: 'engine.png', eligible: true },
+    { partId: 'tires', partCode: 'T01-TY-V00-007', designId: 'T01-TY-V00', name: 'Tyre Set', tex: 'tires.png', eligible: true },
+    null,
+    { partId: 'other', partCode: null, designId: null, name: 'Carbon Fiber (Not a Part)', tex: 'carbon_fiber.png', eligible: false },
+    null,
+    null
+  ];
+  let selectedHotbar = 0;
+
+  function renderHotbar() {
+    const el = document.getElementById('revHotbar');
+    el.innerHTML = hotbar.map((item, i) => {
+      const sel = selectedHotbar === i;
+      const cls = !item ? 'ineligible' : item.eligible ? `eligible${sel ? ' selected' : ''}` : 'ineligible';
+      const title = item ? (item.partCode ? `Slot ${i + 1}: ${item.partCode} (${item.name})` : `Slot ${i + 1}: ${item.name}`) : `Slot ${i + 1}: Empty`;
+      return `<button type="button" class="hb-slot ${cls}" data-hb="${i}" title="${title}">
+        <span class="hb-num">${i + 1}</span>
+        ${item ? `<img class="px" src="${TEX}${item.tex}" alt="${item.name}">` : ''}
+      </button>`;
+    }).join('');
+    el.querySelectorAll('[data-hb]').forEach(btn => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.hb);
+        if (!hotbar[idx] || !hotbar[idx].eligible) return;
+        selectedHotbar = idx;
+        renderHotbar();
+      };
+    });
+    const cur = selectedHotbar !== null ? hotbar[selectedHotbar] : null;
+    document.getElementById('revSelectedName').textContent = cur && cur.eligible
+      ? `${cur.partCode}`
+      : 'Select a highlighted slot';
+    document.getElementById('revDeposit').disabled = !(cur && cur.eligible);
+  }
+
+  function renderRev() {
+    renderDots();
+    renderHotbar();
+    const wrap = document.getElementById('rackWrap');
+    document.getElementById('tabParts').classList.toggle('active', mode === 'parts');
+    document.getElementById('tabCars').classList.toggle('active', mode === 'cars');
+    if (mode === 'cars') {
+      wrap.innerHTML = `<div class="cars-grid">${cars.map(c => `
+        <div class="car-bay-card">
+          <div class="car-bay-head">
+            <span class="car-code"><span class="mc-slot" style="width:26px;height:26px"><img class="px" src="${TEX}prototype_car_spawn.png" style="width:20px;height:20px" alt=""></span>${c.code}</span>
+            <span class="rd-tag">READY</span>
+          </div>
+          <div class="car-spec-line">${c.spec}</div>
+          <button class="mc-btn cyan" data-car="${c.code}">Checkout Chassis</button>
+        </div>
+      `).join('')}</div>`;
+      wrap.querySelectorAll('[data-car]').forEach(b => {
+        b.onclick = () => { document.getElementById('revMsg').textContent = `Checked out ${b.dataset.car} to inventory!`; };
+      });
+      return;
+    }
+
+    wrap.innerHTML = `<div class="rack-grid">${parts.map(p => {
+      const pips = [];
+      for (let i = 0; i < Math.min(6, p.avail); i++) pips.push('<span class="pip ready"></span>');
+      for (let i = 0; i < Math.min(6 - pips.length, p.held); i++) pips.push('<span class="pip held"></span>');
+      while (pips.length < 6) pips.push('<span class="pip"></span>');
+      return `
+        <div class="part-tile ${p.avail === 0 ? 'empty' : ''} ${activePart === p.id ? 'highlighted' : ''}" data-part="${p.id}" title="Design ${p.designId}${p.nextPart ? ' · Next checkout: ' + p.nextPart : ''}">
+          <div class="tile-top">
+            <div class="mc-slot"><img class="px" src="${TEX}${p.tex}" alt="${p.name}"></div>
+            <div class="tile-badges">
+              <span class="rd-tag">${p.designId}</span>
+              <span class="cnt-tag ${p.avail === 0 ? 'zero' : ''}">${p.avail} rdy</span>
+            </div>
+          </div>
+          <div class="tile-name mc-text-shadow">${p.name}</div>
+          <div class="pip-row">${pips.join('')}</div>
+          <div class="tile-sub"><span>Held:${p.held}</span><span>Q:${p.quota}</span></div>
+          <button class="mc-btn cyan" data-checkout="${p.id}" ${p.avail === 0 ? 'disabled' : ''}>Checkout</button>
+        </div>
+      `;
+    }).join('')}</div>`;
+
+    wrap.querySelectorAll('.part-tile').forEach(tile => {
+      tile.onmouseenter = () => highlight(tile.dataset.part);
+      tile.onmouseleave = () => highlight(null);
+    });
+    wrap.querySelectorAll('[data-checkout]').forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        const p = parts.find(x => x.id === btn.dataset.checkout);
+        if (p && p.avail > 0) {
+          const outCode = `${p.designId}-${String(p.avail).padStart(3, '0')}`;
+          p.avail--;
+          document.getElementById('revMsg').textContent = `Checked out ${outCode} (${p.name})!`;
+          renderRev();
+          renderCur();
+        }
+      };
+    });
+  }
+
+  document.querySelectorAll('.bp-zone').forEach(z => {
+    z.addEventListener('mouseenter', () => highlight(z.dataset.part));
+    z.addEventListener('mouseleave', () => highlight(null));
+    z.addEventListener('click', () => { mode = 'parts'; renderRev(); highlight(z.dataset.part); });
+  });
+  document.getElementById('tabParts').onclick = () => { mode = 'parts'; renderRev(); };
+  document.getElementById('tabCars').onclick = () => { mode = 'cars'; renderRev(); };
+  document.getElementById('revDeposit').onclick = () => {
+    const item = selectedHotbar !== null ? hotbar[selectedHotbar] : null;
+    if (!item || !item.eligible) return;
+    const p = parts.find(x => x.id === item.partId);
+    if (p) p.avail++;
+    hotbar[selectedHotbar] = null;
+    document.getElementById('revMsg').textContent = `Deposited ${item.partCode} from Hotbar Slot ${selectedHotbar + 1} into T01 Vault!`;
+    selectedHotbar = hotbar.findIndex(x => x && x.eligible);
+    if (selectedHotbar < 0) selectedHotbar = null;
+    renderRev();
+    renderCur();
+  };
+  renderRev();
+})();
+</script>
+</body>
+</html>

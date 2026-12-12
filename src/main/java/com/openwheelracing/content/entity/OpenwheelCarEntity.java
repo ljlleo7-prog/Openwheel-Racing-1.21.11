@@ -400,7 +400,7 @@ public class OpenwheelCarEntity extends Entity {
     private static final double TYRE_INITIAL_TEMPERATURE_C = 75.0;
     private static final double ERA_SLICK_BLANKET_TEMPERATURE_C = 70.0;
     private static final double TYRE_AMBIENT_TEMPERATURE_C = VehiclePhysics.TYRE_AMBIENT_TEMPERATURE_C;
-    private static final double REAR_TYRE_WEAR_RATE_MULTIPLIER = 0.70;
+    private static final double REAR_TYRE_WEAR_RATE_MULTIPLIER = 0.75;
     private static final double TYRE_WEAR_BASE_RATE = 0.000030;
     private static final double TYRE_WEAR_SLIP_RATE = 0.000185;
     private static final double TYRE_WEAR_EXCESS_RATE = 0.000620;

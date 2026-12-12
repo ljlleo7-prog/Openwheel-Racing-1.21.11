@@ -148,7 +148,7 @@ range of 95–118°C. For example, the C2 tread works across 105–128°C with i
 peak at 112°C. C4 works across 99–124°C with its peak at 106°C and has a
 steeper grip drop above its range. These temperatures are game calibrations.
 Cold scrub builds graining. Sustained hot scrub builds permanent blistering.
-Rear tread wear, graining buildup, and blister formation accumulate at 70% of
+Rear tread wear, graining buildup, and blister formation accumulate at 75% of
 their otherwise-calculated rates.
 Its threshold uses an estimated temperature below the tread surface, the
 midpoint of tread and carcass capped at the tread temperature. A cooler
