@@ -3,15 +3,21 @@ package com.openwheelracing.content.vault;
 import com.openwheelracing.content.entity.TyrePressure;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import net.neoforged.fml.loading.FMLPaths;
 
 /** Server-side bridge to the independent monitor stock service. */
 public final class TeamVaultClient {
@@ -68,9 +74,33 @@ public final class TeamVaultClient {
         }).exceptionally(error -> null);
     }
 
+    private static final String SHARED_VAULT_FILE = "openwheelracing-vault.properties";
+
+    private static Properties readSharedConfig() {
+        Properties props = new Properties();
+        try {
+            Path file = FMLPaths.CONFIGDIR.get().resolve(SHARED_VAULT_FILE);
+            if (Files.isRegularFile(file)) {
+                try (InputStream in = Files.newInputStream(file)) {
+                    props.load(in);
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // Fall back cleanly if config directory is unavailable in unit tests or offline runs.
+        }
+        return props;
+    }
+
     private static CompletableFuture<HttpResponse<String>> request(String path, JsonObject operation) {
         String origin = System.getenv("OWR_VAULT_ORIGIN");
         String token = System.getenv("OWR_VAULT_TOKEN");
+        if (origin == null || origin.isBlank() || token == null || token.isBlank()) {
+            Properties shared = readSharedConfig();
+            if (origin == null || origin.isBlank()) origin = shared.getProperty("origin");
+            if (token == null || token.isBlank()) token = shared.getProperty("token");
+        }
+        if (origin != null) origin = origin.trim();
+        if (token != null) token = token.trim();
         if (origin == null || token == null || !token.matches("[A-Za-z0-9_-]{32,128}")) {
             return CompletableFuture.completedFuture(null);
         }

@@ -50,7 +50,7 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
     );
     private final ItemStack carIcon = new ItemStack(OWRItems.PROTOTYPE_CAR_SPAWN.get());
 
-    private boolean demoVisible;
+    private boolean demoVisible = true;
     private boolean choosingCar;
     private int carPage;
     private int selectedHotbarSlot = -1;
@@ -161,7 +161,7 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
     private void updateButtons() {
         boolean connected = menu.status() == State.CONNECTED;
         if (connected) demoVisible = false;
-        boolean showGarage = connected || demoVisible;
+        boolean showGarage = connected || (demoVisible && menu.status() == State.DISCONNECTED);
 
         partsTabButton.visible = showGarage;
         carsTabButton.visible = showGarage;
@@ -169,7 +169,8 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
         carsTabButton.active = !choosingCar;
         carsTabButton.setMessage(carsTabLabel());
 
-        demoButton.visible = !connected && menu.status() != State.LOADING;
+        demoButton.visible = menu.status() == State.DISCONNECTED;
+        demoButton.setMessage(demoButtonText());
         refreshButton.active = menu.status() != State.LOADING;
 
         depositButton.visible = connected;
@@ -346,6 +347,7 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
 
         State state = menu.status();
         boolean connected = state == State.CONNECTED;
+        boolean showDemo = demoVisible && state == State.DISCONNECTED;
         String statusKey = switch (state) {
             case LOADING -> "loading";
             case CONNECTED -> "connected";
@@ -354,7 +356,7 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
             case DISCONNECTED -> "disconnected";
         };
         int statusColor = connected ? 0xFF55FF55 : state == State.LOADING ? 0xFFFFC779 : 0xFF8CCBE4;
-        Component statusText = text(demoVisible ? "demo_stock" : statusKey);
+        Component statusText = text(showDemo ? "demo_stock" : statusKey);
         int statusW = font.width(statusText);
         graphics.drawString(font, statusText, right - statusW - 10, top + 11, statusColor, true);
 
@@ -377,7 +379,7 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
 
         renderHotbarDepositBay(graphics, mouseX, mouseY);
 
-        if (!demoVisible && !connected) {
+        if (!showDemo && !connected) {
             drawInsetBox(graphics, left + 12, top + 36, imageWidth - 24, dockTop - top - 44);
             graphics.drawWordWrap(font, text(statusKey + "_detail"), left + 22, top + 50, imageWidth - 44, 0xFFCBD9E2);
             return;
