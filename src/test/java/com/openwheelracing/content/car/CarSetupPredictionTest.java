@@ -57,4 +57,16 @@ class CarSetupPredictionTest {
 
         assertEquals(lowArgument.acceleration(), highArgument.acceleration(), 1.0e-9);
     }
+
+    @Test
+    void hardwareAwarePredictionWorksBeforeAndAfterDevelopment() {
+        CarSetupPrediction.Summary base = CarSetupPrediction.combined(0.33, 0.5, 0.5, 0.5, 0.5, 0.47);
+        CarSetupPrediction.Summary stock = CarSetupPrediction.combinedWithHardwareFactors(0.33, 0.5, 0.5, 0.5, 0.5, 0.47, 1.0, 1.0, 1.0);
+        assertEquals(base, stock);
+
+        CarSetupPrediction.Summary afterDev = CarSetupPrediction.combinedWithHardwareFactors(0.33, 0.5, 0.5, 0.5, 0.5, 0.47, 1.12, 1.06, 0.94);
+        org.junit.jupiter.api.Assertions.assertTrue(afterDev.topSpeed() > stock.topSpeed());
+        org.junit.jupiter.api.Assertions.assertTrue(afterDev.acceleration() > stock.acceleration());
+        org.junit.jupiter.api.Assertions.assertTrue(afterDev.balance() < stock.balance());
+    }
 }

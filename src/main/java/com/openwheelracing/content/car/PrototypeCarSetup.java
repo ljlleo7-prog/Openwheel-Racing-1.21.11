@@ -70,9 +70,9 @@ public record PrototypeCarSetup(int power, int grip, int aero, int gearing,
     public double brakeFrontBias() { return CarSetupPhysics.brakeFrontBias(brakeBias); }
     public double dragMultiplier() { return cdACoefficient(); }
     public double gearingMultiplier() { return topSpeedCoefficient(); }
-    public double topSpeedCoefficient() { return 1.0 / gearRatioCoefficient(); }
+    public double topSpeedCoefficient() { return CarSetupPhysics.topSpeedCoefficient(gearing); }
     public double accelerationMultiplier() { return gearRatioCoefficient(); }
-    public double gearRatioCoefficient() { return 1.0 + (DEFAULT.gearing() - gearing) * 0.10; }
+    public double gearRatioCoefficient() { return CarSetupPhysics.gearRatioCoefficient(gearing); }
     public double fuelUseMultiplier() { return 0.75 + power * 0.25; }
     public double tyreWearMultiplier() { return 0.93 + (grip - DEFAULT.grip()) * 0.18; }
 

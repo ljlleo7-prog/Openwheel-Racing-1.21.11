@@ -148,3 +148,11 @@ correction mostly reduces the steering target during light braking, so it
 does not pull the rack back every tick. At 0% the previous steering reduction
 applies. The effect is smaller at full braking, including digital brake input. ABS and the rear-brake
 stability controls continue to act on the available tyre grip.
+
+## Renewed Balance & Hardware/Curve Coherence
+
+- **No Dominant Setup Combination:**
+  - **Wings (`3–7°` FW / `9–15°` RW):** Neutral (`5° / 12°`) retains exact `1.00 / 1.00` parity. High wing angles incur diminishing downforce returns and quadratic induced drag (`+19%` Cl vs `+24%` Cd at max wing), while low wing cuts drag (`−17%`) at a downforce cost (`−22%`).
+  - **Final Drive (`0–2`):** Rebalanced to `±4.5%` acceleration punch vs `±5.5%` top-speed ceiling (removing the previous `+10%` short-gear power exploit) so short gearing wins tight circuits and long gearing wins long straights.
+  - **Anti-roll (`0–10`) & Brake Bias (`50–65%`):** Trade front/rear lateral and longitudinal load share (understeer/stability vs rotation/oversteer) with no universal optimum.
+- **Pre- and Post-Development Compatibility:** `CarSetupPrediction.combinedWithHardware` and the renewed dark-deepslate Car Setup Station (`CarAssemblyScreen`) work identically on legacy/stock cars (`CarHardware.LEGACY`) and cars fitted with R&D-developed hardware parts, displaying fitted part models alongside live **ERA Curves** (`PedalProfileScreen` previewing the current draft setup) and **Controls & Hotkeys** (`OpenwheelSetupScreen`).

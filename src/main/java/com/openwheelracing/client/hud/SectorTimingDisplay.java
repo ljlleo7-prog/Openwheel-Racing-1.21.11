@@ -61,7 +61,7 @@ public final class SectorTimingDisplay {
         graphics.pose().scale(scale, scale);
         int x = -textWidth / 2;
         int top = -font.lineHeight / 2;
-        graphics.drawString(font, text, x, top, 0xFFFFFFFF, false);
+        graphics.drawString(font, text, x, top, 0xFFFFFFFF, true);
         graphics.pose().popMatrix();
     }
 

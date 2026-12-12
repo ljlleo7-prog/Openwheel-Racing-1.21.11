@@ -1,13 +1,19 @@
 package com.openwheelracing.client.screen;
 
+import com.openwheelracing.client.input.WheelInputSettings;
+import com.openwheelracing.content.car.CarHardware;
 import com.openwheelracing.content.car.CarLivery;
 import com.openwheelracing.content.car.CarLiveryColors;
+import com.openwheelracing.content.car.PedalProfile;
 import com.openwheelracing.content.car.PrototypeCarSetup;
 import com.openwheelracing.content.car.CarSetupPrediction;
+import com.openwheelracing.content.car.SteeringProfile;
 import com.openwheelracing.content.item.PrototypeCarItem;
 import com.openwheelracing.content.menu.CarAssemblyMenu;
 import com.openwheelracing.content.block.entity.CarWorkstationType;
 import com.openwheelracing.network.OWRNetwork;
+import com.openwheelracing.registry.OWRDataComponents;
+import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -48,11 +54,20 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
         }
         if (visibleWorkstationType == CarWorkstationType.SETUP) {
             addSetupSliders();
-            addRenderableWidget(Button.builder(Component.literal("Apply setup"), button -> applyDraftSetup())
-                .bounds(leftPos + 400, topPos + 154, 88, 16)
+            addRenderableWidget(Button.builder(Component.literal("ERA Curves"), button -> openPedalCurves())
+                .bounds(leftPos + 12, topPos + 112, 74, 16)
+                .build());
+            addRenderableWidget(Button.builder(Component.literal("Controls"), button -> openDriverControls())
+                .bounds(leftPos + 89, topPos + 112, 74, 16)
+                .build());
+            addRenderableWidget(Button.builder(Component.literal("Reset"), button -> resetDraftSetup())
+                .bounds(leftPos + 398, topPos + 154, 42, 16)
+                .build());
+            addRenderableWidget(Button.builder(Component.literal("Apply"), button -> applyDraftSetup())
+                .bounds(leftPos + 443, topPos + 154, 48, 16)
                 .build());
             addRenderableWidget(Button.builder(Component.literal("Repair"), button -> OWRNetwork.sendToServer(new OWRNetwork.RepairCarMessage()))
-                .bounds(leftPos + 492, topPos + 154, 48, 16)
+                .bounds(leftPos + 494, topPos + 154, 46, 16)
                 .build());
         } else if (menu.allowsSetup()) {
             addTuneButtons(0, 28);
@@ -194,41 +209,130 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
     }
 
     private void renderDedicatedSetup(GuiGraphics graphics, int x, int y) {
-        graphics.fill(x + 6, y + 6, x + 168, y + 130, 0xFF252B33);
-        graphics.fill(x + 170, y + 6, x + 390, y + 144, 0xFF303841);
-        graphics.fill(x + 392, y + 6, x + imageWidth - 6, y + 144, 0xFF272F38);
-        graphics.fill(x + 6, y + 132, x + imageWidth - 6, y + 210, 0xFFD0D0D0);
-        graphics.drawString(font, title, x + 12, y + 10, 0xFFE8EDF2, false);
-        graphics.drawString(font, "Power mode: 1 (locked)", x + 174, y + 17, 0xFF8B949E, false);
-        graphics.drawString(font, "Place car here", x + 45, y + 38, 0xFFADB7C2, false);
+        // Minecraft dark-deepslate beveled workstation chrome (matching renewed TeamVaultScreen)
+        drawBevelPanel(graphics, x, y, imageWidth, imageHeight, 0xFF2B303A, 0xFF4A5263, 0xFF11141A);
+        graphics.fill(x + 2, y + 2, x + imageWidth - 2, y + 5, 0xFF5BBCE8);
+        drawInsetBox(graphics, x + 8, y + 8, 158, 124);
+        drawInsetBox(graphics, x + 170, y + 8, 220, 128);
+        drawInsetBox(graphics, x + 394, y + 8, imageWidth - 402, 142);
+        drawBevelPanel(graphics, x + 8, y + 134, 382, 78, 0xFF232730, 0xFF3C4352, 0xFF14171D);
+
+        graphics.drawString(font, title, x + 14, y + 13, 0xFFF3F8FC, true);
+        graphics.drawString(font, "Power mode: 1 (locked)", x + 176, y + 15, 0xFF8CCBE4, false);
+        graphics.drawString(font, "Car slot", x + 14, y + 48, 0xFFADB7C2, false);
         drawSlot(graphics, x + WORKSTATION_SLOT_X[6], y + WORKSTATION_SLOT_Y[6]);
-        graphics.drawString(font, "Move sliders to preview", x + 16, y + 74, 0xFFADB7C2, false);
-        graphics.drawString(font, "Apply commits the full setup", x + 16, y + 86, 0xFFADB7C2, false);
-        drawCombinedPrediction(graphics, x + 400, y + 14);
+
+        // Fitted Hardware summary (works seamlessly both before and after parts development / quota)
+        CarHardware hw = currentHardware();
+        boolean hasDev = !hw.parts().isEmpty();
+        graphics.drawString(font, hasDev ? "Hardware: Registered" : "Hardware: Stock / Legacy",
+            x + 14, y + 70, hasDev ? 0xFF55FFFF : 0xFF8B949E, false);
+        String hwLine1 = hasDev ? compactHardwareLine(hw, CarHardware.Slot.FRONT_WING, CarHardware.Slot.REAR_WING) : "All baseline specs (100)";
+        String hwLine2 = hasDev ? compactHardwareLine(hw, CarHardware.Slot.CHASSIS, CarHardware.Slot.ENGINE) : "Setup works pre/post R&D";
+        graphics.drawString(font, font.plainSubstrByWidth(hwLine1, 146), x + 14, y + 82, 0xFFCBD9E2, false);
+        graphics.drawString(font, font.plainSubstrByWidth(hwLine2, 146), x + 14, y + 94, 0xFFCBD9E2, false);
+
+        drawCombinedPrediction(graphics, x + 400, y + 14, hw);
         for (int row = 0; row < 3; row++) for (int column = 0; column < 9; column++)
             drawSlot(graphics, x + 46 + column * 18, y + 136 + row * 18);
         for (int column = 0; column < 9; column++) drawSlot(graphics, x + 46 + column * 18, y + 194);
-        graphics.drawString(font, playerInventoryTitle, x + 8, y + inventoryLabelY, 0xFF404040, false);
+        graphics.drawString(font, playerInventoryTitle, x + 12, y + 137, 0xFFCBD9E2, false);
         int progress = menu.getScaledProgress();
-        if (progress > 0) graphics.fill(x + 174, y + 143, x + 174 + progress * 8, y + 146, 0xFF55AAFF);
+        if (progress > 0) graphics.fill(x + 174, y + 138, x + 174 + progress * 8, y + 141, 0xFF55AAFF);
     }
 
-    private void drawCombinedPrediction(GuiGraphics graphics, int x, int y) {
-        CarSetupPrediction.Summary summary = CarSetupPrediction.combined(
+    private void drawCombinedPrediction(GuiGraphics graphics, int x, int y, CarHardware hw) {
+        int bits = (hw == null ? CarHardware.LEGACY : hw).physicsBits();
+        CarSetupPrediction.Summary summary = CarSetupPrediction.combinedWithHardwareFactors(
             draftSetup.power() / 3.0, draftSetup.gearing() / 2.0,
             (draftSetup.frontWing() - 3) / 4.0, (draftSetup.rearWing() - 9) / 6.0,
-            draftSetup.antiRoll() / 10.0, (draftSetup.brakeBias() - 50) / 15.0);
-        graphics.drawString(font, "COMBINED DRAFT", x, y, 0xFFE8EDF2, false);
-        drawSummaryLine(graphics, x, y + 11, "accel", summary.acceleration(), false);
-        drawSummaryLine(graphics, x, y + 21, "top speed", summary.topSpeed(), false);
-        drawSummaryLine(graphics, x, y + 31, "aero grip", summary.grip(), false);
-        drawSummaryLine(graphics, x, y + 41, "drag", summary.drag(), false);
-        drawSummaryLine(graphics, x, y + 51, "balance", summary.balance(), true);
+            draftSetup.antiRoll() / 10.0, (draftSetup.brakeBias() - 50) / 15.0,
+            CarHardware.physicsFactor(bits, CarHardware.Slot.ENGINE),
+            CarHardware.physicsFactor(bits, CarHardware.Slot.GEARBOX),
+            CarHardware.physicsFactor(bits, CarHardware.Slot.CHASSIS));
+        graphics.drawString(font, "COMBINED DRAFT", x, y, 0xFFF3F8FC, true);
+        drawMeterLine(graphics, x, y + 12, "Accel", summary.acceleration(), false);
+        drawMeterLine(graphics, x, y + 26, "Vmax", summary.topSpeed(), false);
+        drawMeterLine(graphics, x, y + 40, "Grip", summary.grip(), false);
+        drawMeterLine(graphics, x, y + 54, "Drag", summary.drag(), false);
+        drawMeterLine(graphics, x, y + 68, "Bal", summary.balance(), true);
+
+        double ld = draftSetup.clACoefficient() / Math.max(0.01, draftSetup.cdACoefficient());
+        graphics.drawString(font, String.format(Locale.ROOT, "Aero L/D: %.2fx", ld), x, y + 86, 0xFF8CCBE4, false);
+
+        // Coherent link to latest ERA curve & hotkey/assist state
+        WheelInputSettings ws = WheelInputSettings.copyOfCurrent();
+        boolean customCurve = ws.localBrakeProfile != PedalProfile.FACTORY.packed()
+            || ws.localThrottleProfile != PedalProfile.FACTORY.packed()
+            || ws.localSteeringProfile != SteeringProfile.FACTORY.packed();
+        graphics.drawString(font, customCurve ? "ERA Curves: Custom" : "ERA Curves: Factory", x, y + 99,
+            customCurve ? 0xFF55FFFF : 0xFFADB7C2, false);
+        String assistLine = ws.customKeyboardAssist
+            ? "Assist: Custom WASM"
+            : "Trail-Brake: " + ws.trailBrakingPercent + "%";
+        graphics.drawString(font, assistLine, x, y + 111, 0xFFCBD9E2, false);
     }
 
-    private void drawSummaryLine(GuiGraphics graphics, int x, int y, String name, double position, boolean balance) {
-        String text = balance ? CarSetupPrediction.balanceTerm(position) : name + " - " + CarSetupPrediction.level(position);
-        graphics.drawString(font, text, x, y, CarSetupPrediction.color(position), false);
+    private void drawMeterLine(GuiGraphics graphics, int x, int y, String name, double position, boolean balance) {
+        int color = CarSetupPrediction.color(position);
+        String label = balance ? CarSetupPrediction.balanceTerm(position).replace("balance - ", "") : CarSetupPrediction.level(position);
+        graphics.drawString(font, name + ": " + label, x, y, color, false);
+        int barX = x, barY = y + 9, barW = 136;
+        graphics.fill(barX, barY, barX + barW, barY + 3, 0xFF10141A);
+        if (balance) {
+            int center = barX + barW / 2;
+            int pos = barX + (int) Math.round(position * (barW - 2));
+            graphics.fill(center, barY - 1, center + 1, barY + 4, 0xFF6B7785);
+            graphics.fill(Math.min(center, pos), barY, Math.max(center, pos) + 2, barY + 3, color);
+        } else {
+            int fillW = (int) Math.round(position * barW);
+            graphics.fill(barX, barY, barX + fillW, barY + 3, color);
+        }
+    }
+
+    private static String compactHardwareLine(CarHardware hw, CarHardware.Slot a, CarHardware.Slot b) {
+        CarHardware.Part pa = hw.parts().get(a);
+        CarHardware.Part pb = hw.parts().get(b);
+        String sa = a.name().substring(0, Math.min(2, a.name().length())) + ":" + (pa == null ? "stk" : pa.model());
+        String sb = b.name().substring(0, Math.min(2, b.name().length())) + ":" + (pb == null ? "stk" : pb.model());
+        return sa + " " + sb;
+    }
+
+    private CarHardware currentHardware() {
+        if (menu.getOutputStack().isEmpty()) return CarHardware.LEGACY;
+        CarHardware hw = menu.getOutputStack().get(OWRDataComponents.CAR_HARDWARE.get());
+        return hw == null ? CarHardware.LEGACY : hw;
+    }
+
+    private void openPedalCurves() {
+        Minecraft.getInstance().setScreen(new PedalProfileScreen(this, WheelInputSettings.copyOfCurrent(), draftSetup, true));
+    }
+
+    private void openDriverControls() {
+        Minecraft.getInstance().setScreen(new OpenwheelSetupScreen(this));
+    }
+
+    private void resetDraftSetup() {
+        draftSetup = PrototypeCarSetup.DEFAULT.withTyreCompound(displayedSetup.grip())
+            .withPedalProfiles(displayedSetup.brakeProfile(), displayedSetup.throttleProfile());
+        rebuildWidgets();
+    }
+
+    private static void drawBevelPanel(GuiGraphics g, int x, int y, int w, int h, int bg, int hi, int lo) {
+        g.fill(x, y, x + w, y + h, 0xFF090B0F);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
+        g.fill(x + 1, y + 1, x + w - 1, y + 2, hi);
+        g.fill(x + 1, y + 1, x + 2, y + h - 1, hi);
+        g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, lo);
+        g.fill(x + w - 2, y + 1, x + w - 1, y + h - 1, lo);
+    }
+
+    private static void drawInsetBox(GuiGraphics g, int x, int y, int w, int h) {
+        g.fill(x, y, x + w, y + h, 0xFF171B22);
+        g.fill(x, y, x + w, y + 1, 0xFF0A0C10);
+        g.fill(x, y, x + 1, y + h, 0xFF0A0C10);
+        g.fill(x, y + h - 1, x + w, y + h, 0xFF475061);
+        g.fill(x + w - 1, y, x + w, y + h, 0xFF475061);
     }
 
     private void renderCurrentSetupMarkers(GuiGraphics graphics) {

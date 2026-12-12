@@ -17,6 +17,7 @@ final class PedalProfileScreen extends Screen {
     private static final int CURVE = 0xFF62D7FE;
     private final Screen parent;
     private final WheelInputSettings settings;
+    private final boolean persistOnSave;
     private PrototypeCarSetup draft;
     private enum ProfileTab { BRAKE, THROTTLE, STEERING }
 
@@ -29,13 +30,21 @@ final class PedalProfileScreen extends Screen {
     private int graphHeight;
 
     PedalProfileScreen(Screen parent, WheelInputSettings settings) {
+        this(parent, settings, null, false);
+    }
+
+    PedalProfileScreen(Screen parent, WheelInputSettings settings, PrototypeCarSetup previewSetup, boolean persistOnSave) {
         super(text("title"));
         this.parent = parent;
         this.settings = settings;
-        var player = net.minecraft.client.Minecraft.getInstance().player;
-        PrototypeCarSetup preview = player != null
-            && player.getVehicle() instanceof com.openwheelracing.content.entity.OpenwheelCarEntity car
-            ? car.getSetup() : PrototypeCarSetup.DEFAULT;
+        this.persistOnSave = persistOnSave;
+        PrototypeCarSetup preview = previewSetup;
+        if (preview == null) {
+            var player = net.minecraft.client.Minecraft.getInstance().player;
+            preview = player != null
+                && player.getVehicle() instanceof com.openwheelracing.content.entity.OpenwheelCarEntity car
+                ? car.getSetup() : PrototypeCarSetup.DEFAULT;
+        }
         draft = preview.withPedalProfiles(settings.localBrakeProfile, settings.localThrottleProfile);
         steeringProfile = new SteeringProfile(settings.localSteeringProfile);
     }
@@ -110,6 +119,10 @@ final class PedalProfileScreen extends Screen {
         settings.localBrakeProfile = draft.brakeProfile();
         settings.localThrottleProfile = draft.throttleProfile();
         settings.localSteeringProfile = steeringProfile.packed();
+        if (persistOnSave) {
+            WheelInputSettings.set(settings);
+            WheelInputSettings.save(net.minecraft.client.Minecraft.getInstance());
+        }
         onClose();
     }
 
