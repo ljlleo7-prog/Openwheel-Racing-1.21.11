@@ -74,6 +74,14 @@ public final class TeamVaultClient {
         }).exceptionally(error -> null);
     }
 
+    public static CompletableFuture<ErsDeploymentProfile> fetchErsProfile(String dimension, UUID playerId) {
+        String dim = java.net.URLEncoder.encode(dimension, java.nio.charset.StandardCharsets.UTF_8);
+        return request("/api/game/ers-profile?dimension=" + dim + "&player=" + playerId, null).thenApply(response -> {
+            if (response == null || response.statusCode() != 200 || response.body().length() > 65_536) return null;
+            return ErsDeploymentProfile.fromJson(JsonParser.parseString(response.body()).getAsJsonObject());
+        }).exceptionally(error -> null);
+    }
+
     private static final String SHARED_VAULT_FILE = "openwheelracing-vault.properties";
 
     private static Properties readSharedConfig() {

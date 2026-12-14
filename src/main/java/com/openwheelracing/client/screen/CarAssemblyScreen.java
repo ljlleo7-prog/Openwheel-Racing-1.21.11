@@ -1,5 +1,6 @@
 package com.openwheelracing.client.screen;
 
+import com.openwheelracing.OpenwheelRacing;
 import com.openwheelracing.client.input.WheelInputSettings;
 import com.openwheelracing.content.car.CarHardware;
 import com.openwheelracing.content.car.CarLivery;
@@ -19,12 +20,16 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 
 public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> {
-    private static final int[] WORKSTATION_SLOT_X = {18, 44, 70, 96, 18, 44, 130, 70, 96};
-    private static final int[] WORKSTATION_SLOT_Y = {34, 34, 34, 34, 72, 72, 45, 72, 72};
+    private static final Identifier SCHEMATIC_TEXTURE =
+        Identifier.fromNamespaceAndPath(OpenwheelRacing.MODID, "textures/gui/vault_car_schematic.png");
+    private static final int[] WORKSTATION_SLOT_X = {34, 58, 28, 82, 58, 58, 136, 58, 58};
+    private static final int[] WORKSTATION_SLOT_Y = {86, 96, 48, 86, 116, 66, 76, 28, 136};
     private int colorPickerChannel = -1;
     private CarWorkstationType visibleWorkstationType;
     private int pickerRed;
@@ -36,9 +41,9 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
 
     public CarAssemblyScreen(CarAssemblyMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
-        imageHeight = 218;
+        imageHeight = 242;
         imageWidth = 256;
-        inventoryLabelY = 124;
+        inventoryLabelY = 148;
     }
 
     @Override
@@ -54,31 +59,31 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
         }
         if (visibleWorkstationType == CarWorkstationType.SETUP) {
             addSetupSliders();
-            addRenderableWidget(Button.builder(Component.literal("ERA Curves"), button -> openPedalCurves())
-                .bounds(leftPos + 12, topPos + 112, 74, 16)
+            addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.car_assembly.era_curves"), button -> openPedalCurves())
+                .bounds(leftPos + 12, topPos + 130, 74, 16)
                 .build());
-            addRenderableWidget(Button.builder(Component.literal("Controls"), button -> openDriverControls())
-                .bounds(leftPos + 89, topPos + 112, 74, 16)
+            addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.car_assembly.controls"), button -> openDriverControls())
+                .bounds(leftPos + 89, topPos + 130, 74, 16)
                 .build());
-            addRenderableWidget(Button.builder(Component.literal("Reset"), button -> resetDraftSetup())
-                .bounds(leftPos + 398, topPos + 154, 42, 16)
+            addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.car_assembly.reset"), button -> resetDraftSetup())
+                .bounds(leftPos + 398, topPos + 166, 42, 16)
                 .build());
-            addRenderableWidget(Button.builder(Component.literal("Apply"), button -> applyDraftSetup())
-                .bounds(leftPos + 443, topPos + 154, 48, 16)
+            addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.car_assembly.apply"), button -> applyDraftSetup())
+                .bounds(leftPos + 443, topPos + 166, 48, 16)
                 .build());
-            addRenderableWidget(Button.builder(Component.literal("Repair"), button -> OWRNetwork.sendToServer(new OWRNetwork.RepairCarMessage()))
-                .bounds(leftPos + 494, topPos + 154, 46, 16)
+            addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.car_assembly.repair"), button -> OWRNetwork.sendToServer(new OWRNetwork.RepairCarMessage()))
+                .bounds(leftPos + 494, topPos + 166, 46, 16)
                 .build());
         } else if (menu.allowsSetup()) {
             addTuneButtons(0, 28);
             addTuneButtons(3, 43);
-            addRenderableWidget(Button.builder(Component.literal("Repair"), button -> OWRNetwork.sendToServer(new OWRNetwork.RepairCarMessage()))
+            addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.car_assembly.repair"), button -> OWRNetwork.sendToServer(new OWRNetwork.RepairCarMessage()))
                 .bounds(leftPos + 190, topPos + 98, 52, 14)
                 .build());
         }
         if (menu.allowsLivery()) {
             addLiveryButtons(88);
-            addRenderableWidget(Button.builder(Component.literal("Edit Livery"), button -> openLiveryEditor())
+            addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.car_assembly.edit_livery"), button -> openLiveryEditor())
                 .bounds(leftPos + 184, topPos + 112, 62, 14)
                 .build());
             addLiveryColorButtons(132);
@@ -101,62 +106,107 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
         int x = leftPos;
         int y = topPos;
 
-        graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xFFC6C6C6);
+        graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xFF090B0F);
         if (visibleWorkstationType == CarWorkstationType.SETUP) {
             renderDedicatedSetup(graphics, x, y);
             return;
         }
+
+        // Unified dark-deepslate Minecraft motorsport chrome (coherent with TeamVaultScreen)
+        drawBevelPanel(graphics, x, y, imageWidth, imageHeight, 0xFF2B303A, 0xFF4A5263, 0xFF11141A);
+        graphics.fill(x + 2, y + 2, x + imageWidth - 2, y + 5, 0xFF5BBCE8);
+        graphics.fill(x + 2, y + 5, x + imageWidth - 2, y + 22, 0xFF232730);
+        graphics.fill(x + 2, y + 22, x + imageWidth - 2, y + 23, 0xFF12151B);
+
+        graphics.drawString(font, title, x + 8, y + 9, 0xFFF3F8FC, true);
+        Component modeBadge = Component.translatable(switch (visibleWorkstationType) {
+            case CONSTRUCTION -> "screen.openwheelracing.car_assembly.mode.build";
+            case LIVERY -> "screen.openwheelracing.car_assembly.mode.livery";
+            default -> "screen.openwheelracing.car_assembly.mode.legacy";
+        });
+        graphics.drawString(font, modeBadge, x + imageWidth - font.width(modeBadge) - 8, y + 9, 0xFF55FFFF, true);
+
+        // Left workstation bay (top-down F1 car schematic + output bay) + Right control/status bay
+        drawInsetBox(graphics, x + 6, y + 23, 164, 132);
+        drawInsetBox(graphics, x + 174, y + 23, 76, 132);
+        // Bottom player inventory dock
+        drawBevelPanel(graphics, x + 6, y + 156, 244, 82, 0xFF232730, 0xFF3C4352, 0xFF14171D);
+
         if (menu.allowsConstruction()) {
-            graphics.fill(x + 6, y + 6, x + 172, y + 114, 0xFFDADADA);
+            graphics.blit(RenderPipelines.GUI_TEXTURED, SCHEMATIC_TEXTURE, x + 18, y + 24, 0.0f, 0.0f, 96, 128, 192, 256, 192, 256);
+        } else {
+            graphics.drawString(font, Component.translatable("screen.openwheelracing.car_assembly.insert_car"), x + 36, y + 80, 0xFFADB7C2, false);
         }
-        if (menu.allowsSetup() || menu.allowsLivery()) {
-            graphics.fill(x + 178, y + 6, x + 250, y + 114, 0xFFE0E0E0);
-        }
-        graphics.fill(x + 6, y + 120, x + 250, y + 210, 0xFFD0D0D0);
-        if (menu.allowsConstruction()) {
-            graphics.fill(x + 18, y + 100, x + 18 + 24, y + 105, 0xFF55555A);
-        }
+
+        String[] slotTags = {"CH", "PU", "TY", "EL", "GB", "ST", "CAR", "FW", "RW"};
+        int filledParts = 0;
         for (int slot = 0; slot < WORKSTATION_SLOT_X.length; slot++) {
             if (slot == 6 || menu.allowsConstruction()) {
-                drawSlot(graphics, x + WORKSTATION_SLOT_X[slot], y + WORKSTATION_SLOT_Y[slot]);
+                int sx = x + WORKSTATION_SLOT_X[slot];
+                int sy = y + WORKSTATION_SLOT_Y[slot];
+                drawSlot(graphics, sx, sy);
+                boolean hasItem = !menu.getContainer().getItem(slot).isEmpty();
+                if (slot != 6 && hasItem) {
+                    filledParts++;
+                    drawOutline(graphics, sx - 1, sy - 1, 18, 18, 0xFF55FFFF);
+                }
+                if (slot == 6) {
+                    graphics.drawString(font, slotTags[slot], sx, sy - 9, 0xFF55FFFF, true);
+                } else if (!hasItem) {
+                    graphics.drawString(font, slotTags[slot], sx + 2, sy + 4, 0xCC8CCBE4, false);
+                }
             }
         }
+        if (menu.allowsConstruction()) {
+            graphics.fill(x + 116, y + 83, x + 132, y + 85, 0xFF5BBCE8);
+            graphics.fill(x + 118, y + 98, x + 162, y + 104, 0xFF090B0F);
+            graphics.fill(x + 119, y + 99, x + 161, y + 103, 0xFF171B22);
+            int progress = menu.getScaledProgress();
+            if (progress > 0) {
+                int fillW = Math.min(42, progress * 42 / 24);
+                graphics.fill(x + 119, y + 99, x + 119 + fillW, y + 103, 0xFF55FFFF);
+            }
+            if (!menu.allowsSetup() && !menu.allowsLivery()) {
+                graphics.drawString(font, Component.translatable("screen.openwheelracing.car_assembly.parts"), x + 180, y + 32, 0xFF8CCBE4, false);
+                graphics.drawString(font, filledParts + " / 8", x + 180, y + 44, filledParts == 8 ? 0xFF55FF55 : 0xFFF3F8FC, true);
+                graphics.drawString(font, progress > 0 ? Component.translatable("screen.openwheelracing.car_assembly.building") : (filledParts == 8 ? Component.translatable("screen.openwheelracing.car_assembly.ready") : Component.translatable("screen.openwheelracing.car_assembly.add_parts")),
+                    x + 180, y + 60, progress > 0 ? 0xFFFFC779 : 0xFFADB7C2, false);
+            }
+        }
+
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
-                drawSlot(graphics, x + 46 + column * 18, y + 136 + row * 18);
+                drawSlot(graphics, x + 46 + column * 18, y + 160 + row * 18);
             }
         }
         for (int column = 0; column < 9; column++) {
-            drawSlot(graphics, x + 46 + column * 18, y + 194);
+            drawSlot(graphics, x + 46 + column * 18, y + 218);
         }
 
-        int progress = menu.getScaledProgress();
-        if (progress > 0) {
-            graphics.fill(x + 18, y + 100, x + 18 + progress, y + 105, 0xFF55AAFF);
-        }
-
-        graphics.drawString(font, title, x + 10, y + 10, 0xFF404040, false);
         if (menu.allowsSetup()) {
-            graphics.drawString(font, "Setup", x + 190, y + 10, 0xFF404040, false);
-            graphics.drawString(font, "P", x + 190, y + 30, 0xFF404040, false);
-            graphics.drawString(font, "T", x + 190, y + 45, 0xFF404040, false);
-            graphics.drawString(font, "A", x + 190, y + 60, 0xFF404040, false);
-            graphics.drawString(font, "G", x + 190, y + 75, 0xFF404040, false);
+            graphics.drawString(font, Component.translatable("screen.openwheelracing.car_assembly.setup"), x + 180, y + 28, 0xFF8CCBE4, false);
+            graphics.drawString(font, "P", x + 190, y + 30, 0xFFF3F8FC, false);
+            graphics.drawString(font, "T", x + 190, y + 45, 0xFFF3F8FC, false);
+            graphics.drawString(font, "A", x + 190, y + 60, 0xFFF3F8FC, false);
+            graphics.drawString(font, "G", x + 190, y + 75, 0xFFF3F8FC, false);
         }
         if (menu.allowsLivery()) {
-            graphics.drawString(font, "Livery", x + 190, y + 90, 0xFF404040, false);
+            graphics.drawString(font, Component.translatable("screen.openwheelracing.car_assembly.livery"), x + 180, y + 76, 0xFF8CCBE4, false);
         }
-        graphics.drawString(font, playerInventoryTitle, x + 8, y + inventoryLabelY, 0xFF404040, false);
+        graphics.drawString(font, playerInventoryTitle, x + 12, y + 125, 0xFFCBD9E2, false);
         if (!menu.getOutputStack().isEmpty() && menu.allowsSetup()) {
-            ComponentDamageDisplay.drawCompact(graphics, font, PrototypeCarItem.getComponentDamage(menu.getOutputStack()), x + 178, y + 86, 0xFF404040);
+            ComponentDamageDisplay.drawCompact(graphics, font, PrototypeCarItem.getComponentDamage(menu.getOutputStack()), x + 178, y + 86, 0xFFCBD9E2);
         }
         if (!menu.getOutputStack().isEmpty() && menu.allowsLivery()) {
             String name = CarLivery.fromIndex(PrototypeCarItem.getLivery(menu.getOutputStack())).displayName();
-            graphics.drawString(font, name, x + 190, y + 104, 0xFF404040, false);
+            graphics.drawString(font, font.plainSubstrByWidth(name, 66), x + 180, y + 100, 0xFFF3F8FC, false);
             CarLiveryColors colors = PrototypeCarItem.getLiveryColors(menu.getOutputStack());
-            graphics.drawString(font, "B " + CarLiveryColors.colorName(colors.body()), x + 190, y + 144, colors.bodySide(), false);
-            graphics.drawString(font, "A1 " + CarLiveryColors.colorName(colors.accent1()), x + 190, y + 155, colors.accent1Side(), false);
-            graphics.drawString(font, "A2 " + CarLiveryColors.colorName(colors.accent2()), x + 190, y + 166, colors.accent2Side(), false);
+            graphics.fill(x + 178, y + 144, x + 185, y + 151, 0xFF000000 | colors.body());
+            graphics.fill(x + 178, y + 155, x + 185, y + 162, 0xFF000000 | colors.accent1());
+            graphics.fill(x + 178, y + 166, x + 185, y + 173, 0xFF000000 | colors.accent2());
+            graphics.drawString(font, "B " + CarLiveryColors.colorName(colors.body()), x + 188, y + 144, 0xFFCBD9E2, false);
+            graphics.drawString(font, "A1 " + CarLiveryColors.colorName(colors.accent1()), x + 188, y + 155, 0xFFCBD9E2, false);
+            graphics.drawString(font, "A2 " + CarLiveryColors.colorName(colors.accent2()), x + 188, y + 166, 0xFFCBD9E2, false);
         }
         if (colorPickerChannel >= 0) {
             renderColorPicker(graphics);
@@ -169,22 +219,20 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // A screen transition can share a frame with an already blurred screen.
+        // Avoid Minecraft's blur pass while still running AbstractContainerScreen's renderBg pass.
+        graphics.fill(0, 0, width, height, 0xA010151D);
+        renderBg(graphics, partialTick, mouseX, mouseY);
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0xA010151D);
         super.render(graphics, mouseX, mouseY, partialTick);
         if (visibleWorkstationType == CarWorkstationType.SETUP) renderCurrentSetupMarkers(graphics);
         renderTooltip(graphics, mouseX, mouseY);
     }
 
     private void drawSlot(GuiGraphics graphics, int x, int y) {
-        graphics.fill(x - 1, y - 1, x + 17, y + 17, 0xFF555555);
-        graphics.fill(x, y, x + 18, y + 18, 0xFFFFFFFF);
-        graphics.fill(x, y, x + 17, y + 17, 0xFF8B8B8B);
-        graphics.fill(x + 1, y + 1, x + 17, y + 17, 0xFFEFEFEF);
+        drawInsetBox(graphics, x - 1, y - 1, 18, 18);
     }
 
     private void addTuneButtons(int setupSlot, int yOffset) {
@@ -201,44 +249,44 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
         int sliderX = leftPos + 174;
         int sliderWidth = 210;
         setupSliders[0] = null;
-        setupSliders[1] = addRenderableWidget(new SetupSlider(sliderX, topPos + 32, sliderWidth, 18, 1, 3, 7, setup.frontWing(), "Front wing", "°"));
-        setupSliders[2] = addRenderableWidget(new SetupSlider(sliderX, topPos + 52, sliderWidth, 18, 2, 9, 15, setup.rearWing(), "Rear wing", "°"));
-        setupSliders[4] = addRenderableWidget(new SetupSlider(sliderX, topPos + 72, sliderWidth, 18, 4, 0, 10, setup.antiRoll(), "Anti-roll", ""));
-        setupSliders[3] = addRenderableWidget(new SetupSlider(sliderX, topPos + 92, sliderWidth, 18, 3, 0, 2, setup.gearing(), "Final drive", ""));
-        setupSliders[5] = addRenderableWidget(new SetupSlider(sliderX, topPos + 112, sliderWidth, 18, 5, 50, 65, setup.brakeBias(), "Brake bias", "% F"));
+        setupSliders[1] = addRenderableWidget(new SetupSlider(sliderX, topPos + 32, sliderWidth, 18, 1, 3, 7, setup.frontWing(), "screen.openwheelracing.car_assembly.slider.front_wing", "°"));
+        setupSliders[2] = addRenderableWidget(new SetupSlider(sliderX, topPos + 52, sliderWidth, 18, 2, 9, 15, setup.rearWing(), "screen.openwheelracing.car_assembly.slider.rear_wing", "°"));
+        setupSliders[4] = addRenderableWidget(new SetupSlider(sliderX, topPos + 72, sliderWidth, 18, 4, 0, 10, setup.antiRoll(), "screen.openwheelracing.car_assembly.slider.anti_roll", ""));
+        setupSliders[3] = addRenderableWidget(new SetupSlider(sliderX, topPos + 92, sliderWidth, 18, 3, 0, 2, setup.gearing(), "screen.openwheelracing.car_assembly.slider.final_drive", ""));
+        setupSliders[5] = addRenderableWidget(new SetupSlider(sliderX, topPos + 112, sliderWidth, 18, 5, 50, 65, setup.brakeBias(), "screen.openwheelracing.car_assembly.slider.brake_bias", "% F"));
     }
 
     private void renderDedicatedSetup(GuiGraphics graphics, int x, int y) {
         // Minecraft dark-deepslate beveled workstation chrome (matching renewed TeamVaultScreen)
         drawBevelPanel(graphics, x, y, imageWidth, imageHeight, 0xFF2B303A, 0xFF4A5263, 0xFF11141A);
         graphics.fill(x + 2, y + 2, x + imageWidth - 2, y + 5, 0xFF5BBCE8);
-        drawInsetBox(graphics, x + 8, y + 8, 158, 124);
-        drawInsetBox(graphics, x + 170, y + 8, 220, 128);
-        drawInsetBox(graphics, x + 394, y + 8, imageWidth - 402, 142);
-        drawBevelPanel(graphics, x + 8, y + 134, 382, 78, 0xFF232730, 0xFF3C4352, 0xFF14171D);
+        drawInsetBox(graphics, x + 8, y + 8, 158, 144);
+        drawInsetBox(graphics, x + 170, y + 8, 220, 144);
+        drawInsetBox(graphics, x + 394, y + 8, imageWidth - 402, 152);
+        drawBevelPanel(graphics, x + 8, y + 156, 382, 82, 0xFF232730, 0xFF3C4352, 0xFF14171D);
 
         graphics.drawString(font, title, x + 14, y + 13, 0xFFF3F8FC, true);
-        graphics.drawString(font, "Power mode: 1 (locked)", x + 176, y + 15, 0xFF8CCBE4, false);
-        graphics.drawString(font, "Car slot", x + 14, y + 48, 0xFFADB7C2, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.car_assembly.power_mode_locked"), x + 176, y + 15, 0xFF8CCBE4, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.car_assembly.car_slot"), x + 14, y + 80, 0xFFADB7C2, false);
         drawSlot(graphics, x + WORKSTATION_SLOT_X[6], y + WORKSTATION_SLOT_Y[6]);
 
         // Fitted Hardware summary (works seamlessly both before and after parts development / quota)
         CarHardware hw = currentHardware();
         boolean hasDev = !hw.parts().isEmpty();
-        graphics.drawString(font, hasDev ? "Hardware: Registered" : "Hardware: Stock / Legacy",
-            x + 14, y + 70, hasDev ? 0xFF55FFFF : 0xFF8B949E, false);
-        String hwLine1 = hasDev ? compactHardwareLine(hw, CarHardware.Slot.FRONT_WING, CarHardware.Slot.REAR_WING) : "All baseline specs (100)";
-        String hwLine2 = hasDev ? compactHardwareLine(hw, CarHardware.Slot.CHASSIS, CarHardware.Slot.ENGINE) : "Setup works pre/post R&D";
-        graphics.drawString(font, font.plainSubstrByWidth(hwLine1, 146), x + 14, y + 82, 0xFFCBD9E2, false);
-        graphics.drawString(font, font.plainSubstrByWidth(hwLine2, 146), x + 14, y + 94, 0xFFCBD9E2, false);
+        graphics.drawString(font, Component.translatable(hasDev ? "screen.openwheelracing.car_assembly.hardware_registered" : "screen.openwheelracing.car_assembly.hardware_stock"),
+            x + 14, y + 32, hasDev ? 0xFF55FFFF : 0xFF8B949E, false);
+        Component hwLine1 = hasDev ? Component.literal(compactHardwareLine(hw, CarHardware.Slot.FRONT_WING, CarHardware.Slot.REAR_WING)) : Component.translatable("screen.openwheelracing.car_assembly.baseline_specs");
+        Component hwLine2 = hasDev ? Component.literal(compactHardwareLine(hw, CarHardware.Slot.CHASSIS, CarHardware.Slot.ENGINE)) : Component.translatable("screen.openwheelracing.car_assembly.setup_pre_post_research");
+        graphics.drawString(font, font.plainSubstrByWidth(hwLine1.getString(), 146), x + 14, y + 44, 0xFFCBD9E2, false);
+        graphics.drawString(font, font.plainSubstrByWidth(hwLine2.getString(), 146), x + 14, y + 56, 0xFFCBD9E2, false);
 
         drawCombinedPrediction(graphics, x + 400, y + 14, hw);
         for (int row = 0; row < 3; row++) for (int column = 0; column < 9; column++)
-            drawSlot(graphics, x + 46 + column * 18, y + 136 + row * 18);
-        for (int column = 0; column < 9; column++) drawSlot(graphics, x + 46 + column * 18, y + 194);
-        graphics.drawString(font, playerInventoryTitle, x + 12, y + 137, 0xFFCBD9E2, false);
+            drawSlot(graphics, x + 46 + column * 18, y + 160 + row * 18);
+        for (int column = 0; column < 9; column++) drawSlot(graphics, x + 46 + column * 18, y + 218);
+        graphics.drawString(font, playerInventoryTitle, x + 12, y + 160, 0xFFCBD9E2, false);
         int progress = menu.getScaledProgress();
-        if (progress > 0) graphics.fill(x + 174, y + 138, x + 174 + progress * 8, y + 141, 0xFF55AAFF);
+        if (progress > 0) graphics.fill(x + 174, y + 144, x + 174 + progress * 8, y + 147, 0xFF55AAFF);
     }
 
     private void drawCombinedPrediction(GuiGraphics graphics, int x, int y, CarHardware hw) {
@@ -250,33 +298,36 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
             CarHardware.physicsFactor(bits, CarHardware.Slot.ENGINE),
             CarHardware.physicsFactor(bits, CarHardware.Slot.GEARBOX),
             CarHardware.physicsFactor(bits, CarHardware.Slot.CHASSIS));
-        graphics.drawString(font, "COMBINED DRAFT", x, y, 0xFFF3F8FC, true);
-        drawMeterLine(graphics, x, y + 12, "Accel", summary.acceleration(), false);
-        drawMeterLine(graphics, x, y + 26, "Vmax", summary.topSpeed(), false);
-        drawMeterLine(graphics, x, y + 40, "Grip", summary.grip(), false);
-        drawMeterLine(graphics, x, y + 54, "Drag", summary.drag(), false);
-        drawMeterLine(graphics, x, y + 68, "Bal", summary.balance(), true);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.car_assembly.combined_draft"), x, y, 0xFFF3F8FC, true);
+        drawMeterLine(graphics, x, y + 12, "screen.openwheelracing.car_assembly.meter.accel", summary.acceleration(), false);
+        drawMeterLine(graphics, x, y + 26, "screen.openwheelracing.car_assembly.meter.vmax", summary.topSpeed(), false);
+        drawMeterLine(graphics, x, y + 40, "screen.openwheelracing.car_assembly.meter.grip", summary.grip(), false);
+        drawMeterLine(graphics, x, y + 54, "screen.openwheelracing.car_assembly.meter.drag", summary.drag(), false);
+        drawMeterLine(graphics, x, y + 68, "screen.openwheelracing.car_assembly.meter.balance", summary.balance(), true);
 
         double ld = draftSetup.clACoefficient() / Math.max(0.01, draftSetup.cdACoefficient());
-        graphics.drawString(font, String.format(Locale.ROOT, "Aero L/D: %.2fx", ld), x, y + 86, 0xFF8CCBE4, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.car_assembly.aero_ld", String.format(Locale.ROOT, "%.2f", ld)), x, y + 86, 0xFF8CCBE4, false);
 
         // Coherent link to latest ERA curve & hotkey/assist state
         WheelInputSettings ws = WheelInputSettings.copyOfCurrent();
         boolean customCurve = ws.localBrakeProfile != PedalProfile.FACTORY.packed()
             || ws.localThrottleProfile != PedalProfile.FACTORY.packed()
             || ws.localSteeringProfile != SteeringProfile.FACTORY.packed();
-        graphics.drawString(font, customCurve ? "ERA Curves: Custom" : "ERA Curves: Factory", x, y + 99,
+        graphics.drawString(font, Component.translatable(customCurve ? "screen.openwheelracing.car_assembly.era_custom" : "screen.openwheelracing.car_assembly.era_factory"), x, y + 99,
             customCurve ? 0xFF55FFFF : 0xFFADB7C2, false);
-        String assistLine = ws.customKeyboardAssist
-            ? "Assist: Custom WASM"
-            : "Trail-Brake: " + ws.trailBrakingPercent + "%";
+        Component assistLine = ws.customKeyboardAssist
+            ? Component.translatable("screen.openwheelracing.car_assembly.assist_custom_wasm")
+            : Component.translatable("screen.openwheelracing.car_assembly.trail_brake", ws.trailBrakingPercent);
         graphics.drawString(font, assistLine, x, y + 111, 0xFFCBD9E2, false);
     }
 
     private void drawMeterLine(GuiGraphics graphics, int x, int y, String name, double position, boolean balance) {
         int color = CarSetupPrediction.color(position);
-        String label = balance ? CarSetupPrediction.balanceTerm(position).replace("balance - ", "") : CarSetupPrediction.level(position);
-        graphics.drawString(font, name + ": " + label, x, y, color, false);
+        String valueKey = balance
+            ? (position < 0.40 ? "screen.openwheelracing.car_assembly.meter.oversteer" : position > 0.60 ? "screen.openwheelracing.car_assembly.meter.understeer" : "screen.openwheelracing.car_assembly.meter.neutral")
+            : (position < 0.34 ? "screen.openwheelracing.car_assembly.meter.low" : position > 0.66 ? "screen.openwheelracing.car_assembly.meter.high" : "screen.openwheelracing.car_assembly.meter.medium");
+        Component label = Component.translatable(valueKey);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.car_assembly.meter_line", Component.translatable(name), label), x, y, color, false);
         int barX = x, barY = y + 9, barW = 136;
         graphics.fill(barX, barY, barX + barW, barY + 3, 0xFF10141A);
         if (balance) {
@@ -335,6 +386,13 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
         g.fill(x + w - 1, y, x + w, y + h, 0xFF475061);
     }
 
+    private static void drawOutline(GuiGraphics g, int x, int y, int w, int h, int color) {
+        g.fill(x, y, x + w, y + 1, color);
+        g.fill(x, y + h - 1, x + w, y + h, color);
+        g.fill(x, y, x + 1, y + h, color);
+        g.fill(x + w - 1, y, x + w, y + h, color);
+    }
+
     private void renderCurrentSetupMarkers(GuiGraphics graphics) {
         for (SetupSlider slider : setupSliders) {
             if (slider == null) continue;
@@ -343,7 +401,7 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
             graphics.fill(markerX - 2, top, markerX + 3, top + 2, 0xFFFFFFFF);
             graphics.fill(markerX, top + 2, markerX + 1, slider.getY() + slider.getHeight() + 1, 0xFFFFFFFF);
         }
-        graphics.drawString(font, "white marker = current", leftPos + 396, topPos + 134, 0xFFADB7C2, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.car_assembly.current_marker"), leftPos + 396, topPos + 134, 0xFFADB7C2, false);
     }
 
     private void applyDraftSetup() {
@@ -376,7 +434,7 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
         }
 
         private int selectedValue() { return min + (int) Math.round(value * (max - min)); }
-        @Override protected void updateMessage() { setMessage(Component.literal(label + ": " + selectedValue() + suffix)); }
+        @Override protected void updateMessage() { setMessage(Component.translatable(label, selectedValue(), suffix)); }
         @Override protected void applyValue() { draftSetup = draftSetup.withTuning(slot, selectedValue()); }
         private double normalizedValue() { return (selectedValue() - min) / (double) (max - min); }
         private double currentPosition() {
@@ -446,10 +504,10 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
         addRenderableWidget(new RgbSlider(x, y, 112, 18, 0));
         addRenderableWidget(new RgbSlider(x, y + 24, 112, 18, 1));
         addRenderableWidget(new RgbSlider(x, y + 48, 112, 18, 2));
-        addRenderableWidget(Button.builder(Component.literal("Apply"), button -> applyColorPicker())
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.car_assembly.apply"), button -> applyColorPicker())
             .bounds(leftPos + 70, topPos + 128, 52, 18)
             .build());
-        addRenderableWidget(Button.builder(Component.literal("Cancel"), button -> closeColorPicker())
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.car_assembly.cancel"), button -> closeColorPicker())
             .bounds(leftPos + 134, topPos + 128, 52, 18)
             .build());
     }
@@ -458,23 +516,24 @@ public class CarAssemblyScreen extends AbstractContainerScreen<CarAssemblyMenu> 
         int x = leftPos + 34;
         int y = topPos + 34;
         int color = CarLiveryColors.rgb(pickerRed, pickerGreen, pickerBlue);
-        graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, 0x88000000);
-        graphics.fill(x, y, x + 188, y + 118, 0xFF2A3038);
-        graphics.fill(x + 4, y + 4, x + 184, y + 114, 0xFFDFDFDF);
-        graphics.drawString(font, "RGB " + channelLabel(colorPickerChannel), x + 10, y + 10, 0xFF303030, false);
+        graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, 0x99090B0F);
+        drawBevelPanel(graphics, x, y, 188, 118, 0xFF2B303A, 0xFF4A5263, 0xFF11141A);
+        graphics.fill(x + 2, y + 2, x + 186, y + 5, 0xFF5BBCE8);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.car_assembly.rgb_channel", Component.translatable(channelLabel(colorPickerChannel))), x + 10, y + 10, 0xFFF3F8FC, true);
+        drawInsetBox(graphics, x + 131, y + 13, 42, 42);
         graphics.fill(x + 132, y + 14, x + 172, y + 54, color);
-        graphics.drawString(font, CarLiveryColors.colorName(color), x + 126, y + 60, 0xFF303030, false);
-        graphics.drawString(font, "R", x + 12, y + 34, 0xFFB00020, false);
-        graphics.drawString(font, "G", x + 12, y + 58, 0xFF006E36, false);
-        graphics.drawString(font, "B", x + 12, y + 82, 0xFF0057B8, false);
+        graphics.drawString(font, CarLiveryColors.colorName(color), x + 126, y + 60, 0xFFCBD9E2, false);
+        graphics.drawString(font, "R", x + 12, y + 34, 0xFFFF6B6B, true);
+        graphics.drawString(font, "G", x + 12, y + 58, 0xFF55FF88, true);
+        graphics.drawString(font, "B", x + 12, y + 82, 0xFF5BBCE8, true);
     }
 
     private static String channelLabel(int channel) {
         return switch (channel) {
-            case 0 -> "Body";
-            case 1 -> "Accent 1";
-            case 2 -> "Accent 2";
-            default -> "Color";
+            case 0 -> "screen.openwheelracing.car_assembly.color.body";
+            case 1 -> "screen.openwheelracing.car_assembly.color.accent_1";
+            case 2 -> "screen.openwheelracing.car_assembly.color.accent_2";
+            default -> "screen.openwheelracing.car_assembly.color.generic";
         };
     }
 

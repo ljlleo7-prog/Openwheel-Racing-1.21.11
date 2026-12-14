@@ -40,9 +40,9 @@ public class CarPartsReplacementMenu extends AbstractContainerMenu {
         this.access = container instanceof CarPartsReplacementWorkstationBlockEntity station && station.getLevel() != null
             ? ContainerLevelAccess.create(station.getLevel(), station.getBlockPos()) : ContainerLevelAccess.NULL;
 
-        addSlot(new LockedInputSlot(container, CarPartsReplacementWorkstationBlockEntity.SLOT_CAR, 44, 48, true));
-        addSlot(new LockedInputSlot(container, CarPartsReplacementWorkstationBlockEntity.SLOT_NEW_PART, 80, 48, false));
-        addSlot(new OutputSlot(container, CarPartsReplacementWorkstationBlockEntity.SLOT_REMOVED_PART, 134, 48));
+        addSlot(new LockedInputSlot(container, CarPartsReplacementWorkstationBlockEntity.SLOT_CAR, 126, 48, true));
+        addSlot(new LockedInputSlot(container, CarPartsReplacementWorkstationBlockEntity.SLOT_NEW_PART, 162, 48, false));
+        addSlot(new OutputSlot(container, CarPartsReplacementWorkstationBlockEntity.SLOT_REMOVED_PART, 198, 48));
         addPlayerInventory(inventory);
         addPlayerHotbar(inventory);
         addDataSlots(data);
@@ -103,11 +103,11 @@ public class CarPartsReplacementMenu extends AbstractContainerMenu {
 
     private void addPlayerInventory(Inventory inventory) {
         for (int row = 0; row < 3; row++) for (int column = 0; column < 9; column++)
-            addSlot(new Slot(inventory, column + row * 9 + 9, 8 + column * 18, 94 + row * 18));
+            addSlot(new Slot(inventory, column + row * 9 + 9, 88 + column * 18, 160 + row * 18));
     }
 
     private void addPlayerHotbar(Inventory inventory) {
-        for (int column = 0; column < 9; column++) addSlot(new Slot(inventory, column, 8 + column * 18, 152));
+        for (int column = 0; column < 9; column++) addSlot(new Slot(inventory, column, 88 + column * 18, 218));
     }
 
     private class LockedInputSlot extends Slot {

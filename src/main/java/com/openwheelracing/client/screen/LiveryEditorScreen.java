@@ -88,10 +88,10 @@ public class LiveryEditorScreen extends Screen {
     private int controlsX;
     private int controlsY;
 
-    private String status = "Paint the texture on the right; rotate the preview with right-drag";
+    private String status = Component.translatable("screen.openwheelracing.livery.initial_hint").getString();
 
     public LiveryEditorScreen(Screen parent, ItemStack stack) {
-        super(Component.literal("Livery Editor"));
+        super(Component.translatable("screen.openwheelracing.livery.title"));
         this.parent = parent;
         this.stack = stack.copy();
     }
@@ -135,19 +135,19 @@ public class LiveryEditorScreen extends Screen {
         addRenderableWidget(new RgbSlider(controlsX, controlsY + 40, 104, 18, 1));
         addRenderableWidget(new RgbSlider(controlsX, controlsY + 64, 104, 18, 2));
         addRenderableWidget(new BrushSlider(controlsX + 116, controlsY + 16, 88, 18));
-        addRenderableWidget(Button.builder(Component.literal("Save"), button -> save())
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.livery.save"), button -> save())
             .bounds(controlsX + 116, controlsY + 40, 42, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Back"), button -> closeToParent())
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.livery.back"), button -> closeToParent())
             .bounds(controlsX + 162, controlsY + 40, 42, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Reset"), button -> reset())
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.livery.reset"), button -> reset())
             .bounds(controlsX + 116, controlsY + 72, 44, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Zoom -"), button -> zoomTexture(-1, textureX + viewSize / 2.0, textureY + viewSize / 2.0))
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.livery.zoom_out"), button -> zoomTexture(-1, textureX + viewSize / 2.0, textureY + viewSize / 2.0))
             .bounds(controlsX + 164, controlsY + 72, 44, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Zoom +"), button -> zoomTexture(1, textureX + viewSize / 2.0, textureY + viewSize / 2.0))
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.livery.zoom_in"), button -> zoomTexture(1, textureX + viewSize / 2.0, textureY + viewSize / 2.0))
             .bounds(controlsX + 212, controlsY + 72, 44, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Undo"), button -> undo())
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.livery.undo"), button -> undo())
             .bounds(controlsX + 260, controlsY + 72, 44, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Redo"), button -> redo())
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.livery.redo"), button -> redo())
             .bounds(controlsX + 308, controlsY + 72, 44, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.livery.export"), button -> exportAtlas())
             .tooltip(Tooltip.create(Component.translatable("screen.openwheelracing.livery.export_hint")))
@@ -178,8 +178,8 @@ public class LiveryEditorScreen extends Screen {
             textureDirty = false;
         }
 
-        graphics.drawString(font, "3D preview", previewX, previewY - 14, 0xFFE8EDF2, false);
-        graphics.drawString(font, "Texture " + textureZoomLabel(), textureX, textureY - 14, 0xFFE8EDF2, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.livery.preview_3d"), previewX, previewY - 14, 0xFFE8EDF2, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.livery.texture_zoom", textureZoomLabel()), textureX, textureY - 14, 0xFFE8EDF2, false);
         drawImagePane(graphics, previewLocation, previewX, previewY, viewSize);
         drawImagePane(graphics, textureLocation, textureX, textureY, viewSize);
         drawAnnotations(graphics);
@@ -190,13 +190,13 @@ public class LiveryEditorScreen extends Screen {
             drawTextureCoordinate(graphics, mouseX, mouseY);
         }
 
-        graphics.drawString(font, "Brush color", controlsX, controlsY + 2, 0xFFB9C2CC, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.livery.brush_color"), controlsX, controlsY + 2, 0xFFB9C2CC, false);
         int color = brushColor();
         graphics.fill(controlsX + 216, controlsY + 40, controlsX + 234, controlsY + 58, color);
         graphics.renderOutline(controlsX + 216, controlsY + 40, 18, 18, 0xFF8792A2);
         graphics.drawString(font, CarLiveryColors.colorName(color), controlsX + 240, controlsY + 46, 0xFFB9C2CC, false);
-        graphics.drawString(font, "Brush r=" + brushRadius + " px", controlsX + 116, controlsY + 2, 0xFFE8EDF2, false);
-        graphics.drawString(font, "Yaw " + Math.round(yaw) + "°", previewX, previewY + viewSize + 8, 0xFF8792A2, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.livery.brush_radius", brushRadius), controlsX + 116, controlsY + 2, 0xFFE8EDF2, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.livery.yaw", Math.round(yaw)), previewX, previewY + viewSize + 8, 0xFF8792A2, false);
         graphics.drawString(font, font.plainSubstrByWidth(status, viewSize * 2 + 24), previewX, previewY + viewSize + 20, 0xFF8792A2, false);
 
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -382,7 +382,7 @@ public class LiveryEditorScreen extends Screen {
     private void drawTextureCoordinate(GuiGraphics graphics, int mouseX, int mouseY) {
         int u = textureUCoordinate(mouseX);
         int v = textureVCoordinate(mouseY);
-        graphics.drawString(font, "u " + u + "  v " + v, textureX, textureY + viewSize + 8, 0xFFB9C2CC, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.livery.uv", u, v), textureX, textureY + viewSize + 8, 0xFFB9C2CC, false);
     }
 
     private void drawBrushCursor(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -429,7 +429,7 @@ public class LiveryEditorScreen extends Screen {
         }
         previewDirty = true;
         textureDirty = true;
-        status = Component.translatable("screen.openwheelracing.livery.placed", importedName, "3D view").getString();
+        status = Component.translatable("screen.openwheelracing.livery.placed", importedName, Component.translatable("screen.openwheelracing.livery.preview_3d")).getString();
     }
 
     private void paintPreviewAt(double screenX, double screenY) {
@@ -513,7 +513,7 @@ public class LiveryEditorScreen extends Screen {
     private void zoomTexture(int delta, double focusX, double focusY) {
         int nextZoomIndex = clamp(textureZoomIndex + delta, FIT_TEXTURE_ZOOM_INDEX, MAX_TEXTURE_ZOOM_INDEX);
         if (nextZoomIndex == textureZoomIndex) {
-            status = "Texture zoom " + textureZoomLabel();
+            status = Component.translatable("screen.openwheelracing.livery.texture_zoom", textureZoomLabel()).getString();
             return;
         }
         int focusU = textureUCoordinate(focusX);
@@ -531,7 +531,7 @@ public class LiveryEditorScreen extends Screen {
             clampTextureView();
         }
         textureDirty = true;
-        status = "Texture zoom " + textureZoomLabel();
+        status = Component.translatable("screen.openwheelracing.livery.texture_zoom", textureZoomLabel()).getString();
     }
 
     private void resetTextureZoom() {
@@ -539,7 +539,7 @@ public class LiveryEditorScreen extends Screen {
         textureViewU = 0;
         textureViewV = 0;
         textureDirty = true;
-        status = "Texture zoom Fit";
+        status = Component.translatable("screen.openwheelracing.livery.texture_zoom", Component.translatable("screen.openwheelracing.livery.fit")).getString();
     }
 
     private void panTexture(double dragX, double dragY) {
@@ -575,7 +575,8 @@ public class LiveryEditorScreen extends Screen {
     }
 
     private String textureZoomLabel() {
-        return textureZoomIndex == FIT_TEXTURE_ZOOM_INDEX ? "Fit" : textureZoomFactor() + "x";
+        return textureZoomIndex == FIT_TEXTURE_ZOOM_INDEX
+            ? Component.translatable("screen.openwheelracing.livery.fit").getString() : textureZoomFactor() + "x";
     }
 
     private int texturePixelScreenX(int u) {
@@ -618,8 +619,8 @@ public class LiveryEditorScreen extends Screen {
                 importedPicture.close();
                 importedPicture = null;
             }
-            String selected = TinyFileDialogs.tinyfd_openFileDialog("Import livery picture", "",
-                memory.pointers(memory.UTF8("*.png")), "PNG image", false);
+            String selected = TinyFileDialogs.tinyfd_openFileDialog(Component.translatable("screen.openwheelracing.livery.import_picture_dialog").getString(), "",
+                memory.pointers(memory.UTF8("*.png")), Component.translatable("screen.openwheelracing.livery.png_image").getString(), false);
             if (selected != null) {
                 importPicture(Path.of(selected));
                 if (asAtlas && importedPicture != null) {
@@ -742,9 +743,9 @@ public class LiveryEditorScreen extends Screen {
             OWRNetwork.sendToServer(new OWRNetwork.UploadLiveryTextureMessage(texture.id(), pngBytes));
             OWRNetwork.sendToServer(new OWRNetwork.SetLiveryTextureMessage(texture.id()));
             OpenwheelCarRenderer.invalidateLiveryCache(texture.id());
-            status = "Saved " + texture.id() + ".png";
+            status = Component.translatable("screen.openwheelracing.livery.saved", texture.id() + ".png").getString();
         } catch (IOException e) {
-            status = "Save failed: " + e.getMessage();
+            status = Component.translatable("screen.openwheelracing.livery.save_failed", e.getMessage()).getString();
         }
     }
 
@@ -758,7 +759,7 @@ public class LiveryEditorScreen extends Screen {
         if (pictureMode) replaceLiveryImage(ClientLiveryTextures.pictureBase(liveryImage, PrototypeCarItem.getLiveryColors(stack)));
         previewDirty = true;
         textureDirty = true;
-        status = "Template reset";
+        status = Component.translatable("screen.openwheelracing.livery.template_reset").getString();
     }
 
     private void beginHistoryEdit() {
@@ -772,22 +773,22 @@ public class LiveryEditorScreen extends Screen {
 
     private void undo() {
         if (undoStack.isEmpty()) {
-            status = "Nothing to undo";
+            status = Component.translatable("screen.openwheelracing.livery.nothing_to_undo").getString();
             return;
         }
         redoStack.addLast(new HistoryEntry(copyImage(liveryImage), pictureMode));
         restoreHistory(undoStack.removeLast());
-        status = "Undo";
+        status = Component.translatable("screen.openwheelracing.livery.undo_done").getString();
     }
 
     private void redo() {
         if (redoStack.isEmpty()) {
-            status = "Nothing to redo";
+            status = Component.translatable("screen.openwheelracing.livery.nothing_to_redo").getString();
             return;
         }
         undoStack.addLast(new HistoryEntry(copyImage(liveryImage), pictureMode));
         restoreHistory(redoStack.removeLast());
-        status = "Redo";
+        status = Component.translatable("screen.openwheelracing.livery.redo_done").getString();
     }
 
     private record HistoryEntry(NativeImage image, boolean picture) {}
@@ -824,13 +825,13 @@ public class LiveryEditorScreen extends Screen {
 
     private String annotationName(String group) {
         return switch (group) {
-            case "Chassis" -> "Body";
-            case "Left-FW-Endplate" -> "Left FW";
-            case "Right-FW-Endplate" -> "Right FW";
-            case "Wheel_Front_Left" -> "FL wheel";
-            case "Wheel_Front_Right" -> "FR wheel";
-            case "Wheel_Rear_Left" -> "RL wheel";
-            case "Wheel_Rear_Right" -> "RR wheel";
+            case "Chassis" -> Component.translatable("screen.openwheelracing.livery.annotation.body").getString();
+            case "Left-FW-Endplate" -> Component.translatable("screen.openwheelracing.livery.annotation.left_front_wing").getString();
+            case "Right-FW-Endplate" -> Component.translatable("screen.openwheelracing.livery.annotation.right_front_wing").getString();
+            case "Wheel_Front_Left" -> Component.translatable("screen.openwheelracing.livery.annotation.front_left_wheel").getString();
+            case "Wheel_Front_Right" -> Component.translatable("screen.openwheelracing.livery.annotation.front_right_wheel").getString();
+            case "Wheel_Rear_Left" -> Component.translatable("screen.openwheelracing.livery.annotation.rear_left_wheel").getString();
+            case "Wheel_Rear_Right" -> Component.translatable("screen.openwheelracing.livery.annotation.rear_right_wheel").getString();
             default -> group;
         };
     }
@@ -876,7 +877,7 @@ public class LiveryEditorScreen extends Screen {
 
         @Override
         protected void updateMessage() {
-            setMessage(Component.literal(name() + " " + currentValue()));
+            setMessage(Component.translatable("screen.openwheelracing.livery.rgb_value", name(), currentValue()));
         }
 
         @Override
@@ -917,7 +918,7 @@ public class LiveryEditorScreen extends Screen {
 
         @Override
         protected void updateMessage() {
-            setMessage(Component.literal("Radius " + brushRadius));
+            setMessage(Component.translatable("screen.openwheelracing.livery.brush_radius", brushRadius));
         }
 
         @Override

@@ -361,7 +361,7 @@ public class OpenwheelCarRenderer extends EntityRenderer<OpenwheelCarEntity, Ope
         motion.lastTick = now;
         for (int wheel = 0; wheel < 4; wheel++) {
             double angularSpeed = car.getTreadWheelSpeed(wheel, localCar);
-            motion.phase[wheel] = (motion.phase[wheel] + angularSpeed * seconds * (48 / (2 * Math.PI))) % 48;
+            motion.phase[wheel] = (motion.phase[wheel] - angularSpeed * seconds * (48 / (2 * Math.PI))) % 48;
             float dirt = car.getTreadContamination(wheel, localCar);
             state.contaminationLevels[wheel] = Math.round((CONTAMINATION_LEVELS - 1)
                 * (float) Math.sqrt(Math.clamp(dirt, 0, 1)));

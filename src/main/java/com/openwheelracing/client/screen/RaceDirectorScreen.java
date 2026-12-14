@@ -81,8 +81,8 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
     public static void applyLapTelemetry(LapTelemetryData data, String status) {
         if (!(Minecraft.getInstance().screen instanceof RaceDirectorScreen screen)) return;
         if (data == null) {
-            screen.telemetryMessage = status == null || status.isBlank()
-                ? "No readable telemetry file found for this lap" : status;
+            screen.telemetryMessage = Component.translatable(status == null || status.isBlank()
+                ? "screen.openwheelracing.race_director.telemetry_file_missing" : status).getString();
             return;
         }
         Minecraft.getInstance().setScreen(new LapTelemetryScreen(screen, data));
@@ -115,7 +115,7 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
             addBoardWidgets();
         }
         if (menu.getMonitorType() == com.openwheelracing.content.block.entity.RaceMonitorType.DIRECTOR) {
-            addRenderableWidget(Button.builder(Component.literal("BoP CONSOLE"), button ->
+            addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.race_director.bop_console"), button ->
                 Minecraft.getInstance().setScreen(new BoPConsoleScreen(this, menu.getSnapshot())))
                 .bounds(leftPos + imageWidth - 196, topPos + 20, 92, 18).build());
             addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.gp_weekend.open"), button ->
@@ -279,9 +279,9 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
                 selectedLapId = -1L;
             }
         }).bounds(leftPos + LEFT_X + 87, topPos + 314, 83, 16).build());
-        addRenderableWidget(Button.builder(Component.literal("LOAD TELEMETRY REPLAY"), button -> {
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.race_director.load_telemetry"), button -> {
             if (selectedRow() != null) {
-                telemetryMessage = "Loading telemetry…";
+                telemetryMessage = Component.translatable("screen.openwheelracing.race_director.loading_telemetry").getString();
                 OWRNetwork.sendToServer(new OWRNetwork.RequestLapTelemetryMessage(selectedLapId));
             }
         }).bounds(leftPos + LEFT_X, topPos + 334, 170, 16).build());
@@ -298,9 +298,9 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
             .bounds(leftPos + 454, topPos + 334, 70, 14).build());
         awardLap.active = reduceLap.active = selectedTeamCar() != null;
         if (selectedTeamCarId >= 0) {
-            addRenderableWidget(Button.builder(Component.literal("BLUE"), button -> setSelectedDriverFlag(com.openwheelracing.content.race.RaceSignal.BLUE)).bounds(leftPos + 230, topPos + 334, 46, 14).build());
-            addRenderableWidget(Button.builder(Component.literal("MECH"), button -> setSelectedDriverFlag(com.openwheelracing.content.race.RaceSignal.ORANGE)).bounds(leftPos + 280, topPos + 334, 46, 14).build());
-            addRenderableWidget(Button.builder(Component.literal("CLEAR"), button -> setSelectedDriverFlag(com.openwheelracing.content.race.RaceSignal.OFF)).bounds(leftPos + 330, topPos + 334, 46, 14).build());
+            addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.race_director.blue_flag"), button -> setSelectedDriverFlag(com.openwheelracing.content.race.RaceSignal.BLUE)).bounds(leftPos + 230, topPos + 334, 46, 14).build());
+            addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.race_director.mechanical_flag"), button -> setSelectedDriverFlag(com.openwheelracing.content.race.RaceSignal.ORANGE)).bounds(leftPos + 280, topPos + 334, 46, 14).build());
+            addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.race_director.clear_flag"), button -> setSelectedDriverFlag(com.openwheelracing.content.race.RaceSignal.OFF)).bounds(leftPos + 330, topPos + 334, 46, 14).build());
         }
     }
 
@@ -315,7 +315,7 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
 
     private String sessionName() {
         String value = sessionNameBox == null ? "" : sessionNameBox.getValue().trim();
-        return value.isEmpty() ? "Session" : value;
+        return value.isEmpty() ? Component.translatable("screen.openwheelracing.race_director.default_session").getString() : value;
     }
 
     private void setRaceLapLimit(int laps) {
@@ -374,7 +374,7 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
     private String mapScanProgress(RaceDirectorSnapshot snapshot) {
         int total = Math.max(1, snapshot.trackMapScanTotalChunks());
         int percent = Math.min(100, snapshot.trackMapScanScannedChunks() * 100 / total);
-        return "Scanning fixed region " + percent + "%  " + snapshot.trackMapScanDetectedCells() + " cells";
+        return Component.translatable("screen.openwheelracing.race_director.map_scan_progress", percent, snapshot.trackMapScanDetectedCells()).getString();
     }
 
     private void addLiveWidgets() {
@@ -409,8 +409,8 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
         graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.ers_attack", snapshot.maxAttackDeployKw()), RIGHT_X + 24, 230, 0xFFC9D1D9, false);
         graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.ers_harvest", snapshot.maxHarvestNegativeKw()), RIGHT_X + 24, 248, 0xFFC9D1D9, false);
         graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.condition_modifiers", modifier(snapshot.carDamageModifier()), modifier(snapshot.tyreWearModifier())), RIGHT_X + 24, 270, 0xFFC9D1D9, false);
-        graphics.drawString(font, "Damage", RIGHT_X + 24, 284, 0xFFC9D1D9, false);
-        graphics.drawString(font, "Tyres", RIGHT_X + 24, 302, 0xFFC9D1D9, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.damage_modifier", modifier(snapshot.carDamageModifier())), RIGHT_X + 24, 284, 0xFFC9D1D9, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.tyre_modifier", modifier(snapshot.tyreWearModifier())), RIGHT_X + 24, 302, 0xFFC9D1D9, false);
         drawSelectedLap(graphics);
         drawPitPenalties(graphics, snapshot);
         drawDirectorTelemetry(graphics, snapshot);
@@ -449,15 +449,15 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
     private void drawPitPenalties(GuiGraphics graphics, RaceDirectorSnapshot snapshot) {
         int x = RIGHT_X;
         int y = 326;
-        graphics.drawString(font, "PIT INCIDENTS — PENDING VERIFICATION", x, y, 0xFFFFD76A, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.pit_incidents_pending"), x, y, 0xFFFFD76A, false);
         if (snapshot.pendingPitPenalties().isEmpty()) {
-            graphics.drawString(font, "None", x, y + 13, 0xFF8792A2, false);
+            graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.none"), x, y + 13, 0xFF8792A2, false);
             return;
         }
         int shown = Math.min(4, snapshot.pendingPitPenalties().size());
         for (int offset = 0; offset < shown; offset++) {
             var row = snapshot.pendingPitPenalties().get(snapshot.pendingPitPenalties().size() - 1 - offset);
-            String text = row.driverName() + "  I " + Math.round(row.instantKmh()) + " / A " + Math.round(row.averageKmh()) + " km/h";
+            String text = Component.translatable("screen.openwheelracing.race_director.pit_incident_row", row.driverName(), Math.round(row.instantKmh()), Math.round(row.averageKmh())).getString();
             graphics.drawString(font, fit(text, COLUMN_WIDTH - 4), x, y + 13 + offset * 12, 0xFFFF7777, false);
         }
     }
@@ -476,20 +476,21 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
         String position = car.safetyCar() ? "SC" : car.liveRank() > 0 ? "P" + car.liveRank() : "P—";
         graphics.drawString(font, fit(position + "  " + car.riderName(), width - 28), x + 8, y + 8, 0xFFE8EDF2, false);
         graphics.drawString(font, fit(car.liveryName(), width - 16), x + 8, y + 21, 0xFFC9D1D9, false);
-        graphics.drawString(font, String.format(java.util.Locale.ROOT, "%3.0f km/h  G%s  %d RPM", car.speedKmh(), gearLabel(car.gear()), car.rpm()), x + 8, y + 37, 0xFFE8EDF2, false);
-        drawPedal(graphics, x + 8, y + 53, 76, "THR", car.throttle(), 0xFF7EE787);
-        drawPedal(graphics, x + 92, y + 53, 76, "BRK", car.brake(), 0xFFFF7777);
-        String tyre = car.tyre().isBlank() ? "—" : String.format(java.util.Locale.ROOT, "%s  %.0f%%  %.0f°C", car.tyre(), car.tyrePercent(), car.tyreTemperatureC());
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.telemetry.speed_gear_rpm", String.format(java.util.Locale.ROOT, "%3.0f", car.speedKmh()), gearLabel(car.gear()), car.rpm()), x + 8, y + 37, 0xFFE8EDF2, false);
+        drawPedal(graphics, x + 8, y + 53, 76, Component.translatable("screen.openwheelracing.race_director.telemetry.throttle").getString(), car.throttle(), 0xFF7EE787);
+        drawPedal(graphics, x + 92, y + 53, 76, Component.translatable("screen.openwheelracing.race_director.telemetry.brake").getString(), car.brake(), 0xFFFF7777);
+        String tyre = car.tyre().isBlank() ? "—" : Component.translatable("screen.openwheelracing.race_director.telemetry.tyre", car.tyre(), String.format(java.util.Locale.ROOT, "%.0f", car.tyrePercent()), String.format(java.util.Locale.ROOT, "%.0f", car.tyreTemperatureC())).getString();
         graphics.drawString(font, fit(tyre, width - 16), x + 8, y + 75, 0xFFFFD866, false);
-        graphics.drawString(font, String.format(java.util.Locale.ROOT, "ERS %.0f%%  %+.0f kW", car.ersPercent(), car.ersPowerKw()), x + 8, y + 88, 0xFF99DDFF, false);
-        String lapText = "LST " + telemetryLapTime(car.lastLapMillis()) + "  BST " + telemetryLapTime(car.bestLapMillis());
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.telemetry.ers", String.format(java.util.Locale.ROOT, "%.0f", car.ersPercent()), String.format(java.util.Locale.ROOT, "%+.0f", car.ersPowerKw())), x + 8, y + 88, 0xFF99DDFF, false);
+        String lapText = Component.translatable("screen.openwheelracing.race_director.telemetry.lap_times", telemetryLapTime(car.lastLapMillis()), telemetryLapTime(car.bestLapMillis())).getString();
         graphics.drawString(font, fit(lapText, width - 16), x + 8, y + 101, 0xFFE8EDF2, false);
-        String gaps = "GAP " + gapText(car.gap()) + "  INT " + gapText(car.interval());
+        String gaps = Component.translatable("screen.openwheelracing.race_director.telemetry.gaps", gapText(car.gap()), gapText(car.interval())).getString();
         graphics.drawString(font, fit(gaps, width - 16), x + 8, y + 114, 0xFF99DDFF, false);
         ComponentDamageDisplay.drawCompact(graphics, font, car.componentDamage(), x + 8, y + 127, 0xFFC9D1D9);
-        String location = car.inPitLane() ? "PIT" : car.onMap() ? "TRACK" : "OFF MAP";
-        String ai = car.aiOwned() ? String.format(java.util.Locale.ROOT, "  AI x%.4f", car.aiPaceScale()) : "";
-        graphics.drawString(font, fit(String.format(java.util.Locale.ROOT, "DMG %.0f%%  %s%s", car.damagePercent(), location, ai), width - 16),
+        String location = Component.translatable(car.inPitLane() ? "screen.openwheelracing.race_director.location.pit"
+            : car.onMap() ? "screen.openwheelracing.race_director.location.track" : "screen.openwheelracing.race_director.location.off_map").getString();
+        String ai = car.aiOwned() ? Component.translatable("screen.openwheelracing.race_director.telemetry.ai_pace", String.format(java.util.Locale.ROOT, "%.4f", car.aiPaceScale())).getString() : "";
+        graphics.drawString(font, fit(Component.translatable("screen.openwheelracing.race_director.telemetry.damage_location", String.format(java.util.Locale.ROOT, "%.0f", car.damagePercent()), location, ai).getString(), width - 16),
             x + 8, y + 147, car.damagePercent() > 70.0f ? 0xFFFF7777 : 0xFFC9D1D9, false);
     }
 
@@ -600,7 +601,7 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
         graphics.drawString(font, fit(details, COLUMN_WIDTH - 8), LEFT_X, y, row.estimatedTiming() ? 0xFFFFD166 : 0xFFE8EDF2, false);
         graphics.drawString(font, fit(row.driverName(), COLUMN_WIDTH - 8), LEFT_X, y + 14, 0xFFE8EDF2, false);
         graphics.drawString(font, formatLapTime(row.lapMillis()) + " / CP " + row.checkpointCount(), LEFT_X, y + 26, row.estimatedTiming() ? 0xFFFFD166 : row.invalidated() ? 0xFFFF7777 : 0xFF7EE787, false);
-        graphics.drawString(font, "Real time " + formatWorldTime(row.completedWorldTime()), LEFT_X, y + 38, 0xFFC9D1D9, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.real_time", formatWorldTime(row.completedWorldTime())), LEFT_X, y + 38, 0xFFC9D1D9, false);
         if (menu.getSnapshot().archiveMode()) {
             graphics.drawString(font, fit(row.sessionName(), COLUMN_WIDTH - 8), LEFT_X, y + 50, 0xFFC9D1D9, false);
             return;
@@ -609,7 +610,7 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
         graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.position", pos.getX(), pos.getY(), pos.getZ()), LEFT_X, y + 50, 0xFFC9D1D9, false);
         graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.setup", row.power(), row.grip(), row.aero(), row.gearing()), LEFT_X, y + 62, 0xFFC9D1D9, false);
         graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.condition", row.damagePercent(), row.tyreWearPercent()), LEFT_X, y + 74, 0xFFC9D1D9, false);
-        graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.abs", row.absEnabled() ? "ON" : "OFF"), LEFT_X, y + 86, 0xFFC9D1D9, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.abs", state(row.absEnabled())), LEFT_X, y + 86, 0xFFC9D1D9, false);
     }
 
     private RaceDirectorLapRow selectedRow() {
@@ -664,20 +665,20 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
         int x = MAP_X;
         int y = 42;
         graphics.fill(x - 2, y - 2, x + MAP_WIDTH + 2, y + 11, 0xD0101418);
-        String estimate = moisture.estimatedSamples() > 0 ? " E" + moisture.estimatedSamples() : "";
-        String summary = String.format(java.util.Locale.ROOT, "%s %dC D%d M%d W%d S%d%s",
+        String estimate = moisture.estimatedSamples() > 0
+            ? Component.translatable("screen.openwheelracing.race_director.moisture_estimate", moisture.estimatedSamples()).getString() : "";
+        String summary = Component.translatable("screen.openwheelracing.race_director.moisture_summary",
             moistureName(moisture.conditionLevel()), Math.round(moisture.ambientTemperatureC()),
-            moisture.percent(0), moisture.percent(1),
-            moisture.percent(2), moisture.percent(3), estimate);
+            moisture.percent(0), moisture.percent(1), moisture.percent(2), moisture.percent(3), estimate).getString();
         graphics.drawString(font, fit(summary, MAP_WIDTH), x, y, moistureTextColor(moisture.conditionLevel()), false);
     }
 
     private static String moistureName(int level) {
         return switch (level) {
-            case 0 -> "DRY";
-            case 1 -> "DAMP";
-            case 2 -> "WET";
-            default -> "SOAK";
+            case 0 -> Component.translatable("screen.openwheelracing.race_director.moisture.dry").getString();
+            case 1 -> Component.translatable("screen.openwheelracing.race_director.moisture.damp").getString();
+            case 2 -> Component.translatable("screen.openwheelracing.race_director.moisture.wet").getString();
+            default -> Component.translatable("screen.openwheelracing.race_director.moisture.soaked").getString();
         };
     }
 
@@ -767,7 +768,7 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
     }
 
     private static String state(boolean enabled) {
-        return enabled ? "ON" : "OFF";
+        return Component.translatable(enabled ? "screen.openwheelracing.race_director.enabled" : "screen.openwheelracing.race_director.disabled").getString();
     }
 
     private static String formatSeconds(int ticks) {

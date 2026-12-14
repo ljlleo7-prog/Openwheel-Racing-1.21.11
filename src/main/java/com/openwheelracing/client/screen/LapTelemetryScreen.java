@@ -15,7 +15,7 @@ public final class LapTelemetryScreen extends Screen {
     private int selectedSample;
 
     public LapTelemetryScreen(RaceDirectorScreen parent, LapTelemetryData data) {
-        super(Component.literal("Lap telemetry"));
+        super(Component.translatable("screen.openwheelracing.lap_telemetry.title"));
         this.parent = parent;
         this.data = data;
     }
@@ -28,8 +28,8 @@ public final class LapTelemetryScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         graphics.fill(0, 0, width, height, 0xFF101820);
-        graphics.drawCenteredString(font, "LAP TELEMETRY  |  " + data.driverName(), width / 2, 16, 0xFFE8EDF2);
-        graphics.drawCenteredString(font, "Lap " + formatTime(data.lapMillis()) + "   Survey route " + Math.round(data.routeLength()) + " m", width / 2, 32, 0xFFC9D1D9);
+        graphics.drawCenteredString(font, Component.translatable("screen.openwheelracing.lap_telemetry.heading", data.driverName()), width / 2, 16, 0xFFE8EDF2);
+        graphics.drawCenteredString(font, Component.translatable("screen.openwheelracing.lap_telemetry.lap_route", formatTime(data.lapMillis()), Math.round(data.routeLength())), width / 2, 32, 0xFFC9D1D9);
 
         int margin = Math.max(24, width / 18);
         int gap = 22;
@@ -40,12 +40,12 @@ public final class LapTelemetryScreen extends Screen {
         int graphLeft = margin + panelWidth + gap;
         graphics.fill(mapLeft - 6, panelTop - 16, mapLeft + panelWidth + 6, panelBottom + 8, 0xFF182630);
         graphics.fill(graphLeft - 6, panelTop - 16, graphLeft + panelWidth + 6, panelBottom + 8, 0xFF182630);
-        graphics.drawString(font, "ACTUAL ROUTE  X/Z", mapLeft, panelTop - 13, 0xFF7EE787, false);
-        graphics.drawString(font, "SPEED  /  SURVEYED DISTANCE", graphLeft, panelTop - 13, 0xFF7EE787, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.lap_telemetry.actual_route"), mapLeft, panelTop - 13, 0xFF7EE787, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.lap_telemetry.speed_distance"), graphLeft, panelTop - 13, 0xFF7EE787, false);
         drawRoute(graphics, mapLeft, panelTop, panelWidth, panelBottom - panelTop);
         drawSpeed(graphics, graphLeft, panelTop, panelWidth, panelBottom - panelTop);
         drawReadout(graphics, panelBottom);
-        graphics.drawCenteredString(font, "Click either plot to scrub both views   |   ESC returns to Race Director", width / 2, height - 20, 0xFF9AA7B2);
+        graphics.drawCenteredString(font, Component.translatable("screen.openwheelracing.lap_telemetry.scrub_hint"), width / 2, height - 20, 0xFF9AA7B2);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
@@ -134,12 +134,13 @@ public final class LapTelemetryScreen extends Screen {
 
     private void drawReadout(GuiGraphics graphics, int y) {
         int selected = Math.max(0, Math.min(data.elapsedMillis().length - 1, selectedSample));
-        String readout = formatTime(data.elapsedMillis()[selected]) + "  "
-            + String.format(java.util.Locale.ROOT, "covered %.1f m  route s %.1f m  Y %.2f m  %.1f km/h",
-                data.coveredDistanceCm()[selected] / 100.0, data.routeDistanceCm()[selected] / 100.0,
-                data.worldYCm()[selected] / 100.0, data.speedCmps()[selected] * 0.036);
+        Component readout = Component.translatable("screen.openwheelracing.lap_telemetry.readout", formatTime(data.elapsedMillis()[selected]),
+            String.format(java.util.Locale.ROOT, "%.1f", data.coveredDistanceCm()[selected] / 100.0),
+            String.format(java.util.Locale.ROOT, "%.1f", data.routeDistanceCm()[selected] / 100.0),
+            String.format(java.util.Locale.ROOT, "%.2f", data.worldYCm()[selected] / 100.0),
+            String.format(java.util.Locale.ROOT, "%.1f", data.speedCmps()[selected] * 0.036));
         graphics.drawCenteredString(font, readout, width / 2, y + 14, 0xFFE8EDF2);
-        graphics.drawCenteredString(font, "Recorded samples: " + data.elapsedMillis().length, width / 2, y + 26, 0xFFC9D1D9);
+        graphics.drawCenteredString(font, Component.translatable("screen.openwheelracing.lap_telemetry.samples", data.elapsedMillis().length), width / 2, y + 26, 0xFFC9D1D9);
     }
 
     private static int statusColor(byte status) {

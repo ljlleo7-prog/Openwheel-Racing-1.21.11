@@ -100,16 +100,18 @@ public final class CarHudOverlay {
         int bestMillis = car.getBestLapTicks();
         String best = formatLapTime(bestMillis);
         int referenceBest = LiveLapDeltaClient.bestLapMillis();
-        String delta = "Delta" + (referenceBest > 0 && referenceBest != bestMillis
-            ? " [" + formatLapTime(referenceBest) + "]" : "") + "  " + liveDeltaText();
+        String reference = referenceBest > 0 && referenceBest != bestMillis ? "[" + formatLapTime(referenceBest) + "]" : "";
+        String delta = Component.translatable("hud.openwheelracing.timing.delta", reference, liveDeltaText()).getString();
         String checkpointProgress = LapDeltaClient.segmentCount() > 0 ? LapDeltaClient.hitCount() + "/" + LapDeltaClient.segmentCount() : (car.hasCheckpoint() ? "1/1" : "0/1");
 
         graphics.fill(x, y, x + panelWidth, y + panelHeight, 0xB8142638);
         graphics.fill(x, y, x + panelWidth, y + 1, 0xAA55718B);
         graphics.fill(x, y + panelHeight - 1, x + panelWidth, y + panelHeight, 0xAA09131E);
         int checkpointColor = LapDeltaClient.hitCount() > 0 || car.hasCheckpoint() ? 0xFFE8EDF2 : 0xFFFFD76A;
-        drawScaledText(graphics, font, "LAP  " + lap, x + panelWidth / 2, y + 6, 1.22f, lapColor, true);
-        drawScaledText(graphics, font, "BEST  " + best + (sectors.isEmpty() ? "    CP  " : "    MINI  ") + checkpointProgress, x + panelWidth / 2, y + 19, 0.95f, checkpointColor, true);
+        drawScaledText(graphics, font, Component.translatable("hud.openwheelracing.timing.lap", lap).getString(), x + panelWidth / 2, y + 6, 1.22f, lapColor, true);
+        drawScaledText(graphics, font, Component.translatable("hud.openwheelracing.timing.best", best,
+            Component.translatable(sectors.isEmpty() ? "hud.openwheelracing.timing.checkpoints" : "hud.openwheelracing.timing.minisectors"), checkpointProgress).getString(),
+            x + panelWidth / 2, y + 19, 0.95f, checkpointColor, true);
 
         int deltaTop = y + 34;
         int deltaBottom = y + 70;
@@ -122,10 +124,10 @@ public final class CarHudOverlay {
 
     private static String liveDeltaText() {
         if (!LiveLapDeltaClient.active()) return "--";
-        if (!LiveLapDeltaClient.hasReference()) return "NO REF";
+        if (!LiveLapDeltaClient.hasReference()) return Component.translatable("hud.openwheelracing.timing.no_reference").getString();
         return switch (LiveLapDeltaClient.status()) {
-            case AMBIGUOUS -> "AMBIG";
-            case UNTRACKED -> "UNTRACKED";
+            case AMBIGUOUS -> Component.translatable("hud.openwheelracing.survey.status.ambiguous").getString();
+            case UNTRACKED -> Component.translatable("hud.openwheelracing.survey.status.untracked").getString();
             case LOW_CONFIDENCE, TRACKED -> formatSignedTicks(LiveLapDeltaClient.deltaMillis());
         };
     }
@@ -226,9 +228,9 @@ public final class CarHudOverlay {
         int averageColor = average <= 0.0f ? 0xFF66717D : average <= 80.0f ? 0xFF45D483 : average <= 85.0f ? 0xFFFFD34E : 0xFFFF5C5C;
         int currentColor = current <= 80.0f ? 0xFF45D483 : current <= 85.0f ? 0xFFFFD34E : 0xFFFF5C5C;
         int statusColor = inPit ? 0xFF58A6FF : 0xFF66717D;
-        drawPitValue(graphics, font, average > 0.0f ? Integer.toString(Math.round(average)) : "--", "AVG", center - spacing, y, averageColor);
-        drawPitValue(graphics, font, Integer.toString(Math.round(current)), "CUR", center, y, currentColor);
-        drawPitValue(graphics, font, inPit ? "IN PIT" : "OUT", "STAT", center + spacing, y, statusColor);
+        drawPitValue(graphics, font, average > 0.0f ? Integer.toString(Math.round(average)) : "--", Component.translatable("hud.openwheelracing.pit.average").getString(), center - spacing, y, averageColor);
+        drawPitValue(graphics, font, Integer.toString(Math.round(current)), Component.translatable("hud.openwheelracing.pit.current").getString(), center, y, currentColor);
+        drawPitValue(graphics, font, Component.translatable(inPit ? "hud.openwheelracing.pit.in_pit" : "hud.openwheelracing.pit.outside").getString(), Component.translatable("hud.openwheelracing.pit.status").getString(), center + spacing, y, statusColor);
     }
 
     private static void drawPitValue(GuiGraphics graphics, Font font, String value, String label, int centerX, int y, int color) {
@@ -301,8 +303,8 @@ public final class CarHudOverlay {
         int color = car.isTyreChangeInProgress() && remaining == 0 ? 0xFF45C96B : 0xFFFFB340;
         graphics.fill(x + 1, y + 1, x + 1 + (width - 2) * pct / 100, y + 4, color);
         String label = car.isTyreChangeInProgress()
-            ? car.getPitServiceStage().getString() + (remaining > 0 ? "  " + remaining + "t" : "")
-            : "PIT SERVICE  " + ((remaining + 19) / 20) + "s";
+            ? Component.translatable("hud.openwheelracing.pit.service_stage", car.getPitServiceStage().getString(), remaining).getString()
+            : Component.translatable("hud.openwheelracing.pit.service", (remaining + 19) / 20).getString();
         graphics.drawString(font, label, x + (width - font.width(label)) / 2, y + 2, 0xFFFFFFFF, false);
     }
 
@@ -421,7 +423,7 @@ public final class CarHudOverlay {
 
         int damageColor = damageColor(car.getDamagePercent());
         drawVerticalMeter(graphics, x + 121, tyreY + 18, 10, 50, car.getDamagePercent() / 100.0f, damageColor, 0xFF251B1B);
-        graphics.drawString(font, "DMG", x + 110, tyreY + 73, damageColor, false);
+        graphics.drawString(font, Component.translatable("hud.openwheelracing.damage.short"), x + 110, tyreY + 73, damageColor, false);
 
         drawStatusChip(graphics, font, "ABS", x + 9, y + 180, car.isAbsEnabled() ? 0xFF7EE787 : 0xFFFFD044);
         drawStatusChip(graphics, font, "TC", x + 45, y + 180, car.isTractionControlEnabled() ? 0xFF7EE787 : 0xFFFFD044);
@@ -718,7 +720,7 @@ public final class CarHudOverlay {
         }
         if (snapshot.lapLimit() > 0) {
             int leaderLap = rows.isEmpty() ? 1 : rows.getFirst().completedLaps() + 1;
-            return "LAP " + Math.min(leaderLap, snapshot.lapLimit()) + "/" + snapshot.lapLimit();
+            return Component.translatable("hud.openwheelracing.timing.lap_progress", Math.min(leaderLap, snapshot.lapLimit()), snapshot.lapLimit()).getString();
         }
         if (snapshot.remainingRaceTicks() >= 0L) {
             long totalSeconds = (snapshot.remainingRaceTicks() + 19L) / 20L;
@@ -727,7 +729,7 @@ public final class CarHudOverlay {
             return String.format("%d:%02d", minutes, seconds);
         }
         int leaderLap = rows.isEmpty() ? 1 : rows.getFirst().completedLaps() + 1;
-        return "LAP " + leaderLap;
+        return Component.translatable("hud.openwheelracing.timing.lap", leaderLap).getString();
     }
 
     private static String formatRaceGap(RaceGap gap) {
@@ -773,7 +775,7 @@ public final class CarHudOverlay {
         graphics.drawString(font, bestLabel, px + panelWidth - 6 - font.width(bestLabel), py + 3, 0xFF79C0FF, false);
 
         if (ranking.isEmpty()) {
-            graphics.drawString(font, "No laps yet", px + 6, py + headerHeight + 1, 0xFF666666, false);
+            graphics.drawString(font, Component.translatable("hud.openwheelracing.race.no_laps"), px + 6, py + headerHeight + 1, 0xFF666666, false);
             return;
         }
         int firstMillis = ranking.get(0).millis();
@@ -809,8 +811,8 @@ public final class CarHudOverlay {
         int width = 170;
         drawHorizontalMeter(graphics, x + 8, y + 13, 66, normalizedAbs(car.getDebugVelocityLat(), 1.4), signedDemandColor(car.getDebugVelocityLat()));
         drawHorizontalMeter(graphics, x + 96, y + 13, 66, normalizedAbs(car.getDebugYawRate(), 0.55), signedDemandColor(car.getDebugYawRate()));
-        graphics.drawString(font, "LAT", x + 8, y + 3, 0xFF99DDFF, false);
-        graphics.drawString(font, "YAW", x + 96, y + 3, 0xFF99DDFF, false);
+        graphics.drawString(font, Component.translatable("hud.openwheelracing.telemetry.lateral"), x + 8, y + 3, 0xFF99DDFF, false);
+        graphics.drawString(font, Component.translatable("hud.openwheelracing.telemetry.yaw"), x + 96, y + 3, 0xFF99DDFF, false);
 
         drawCornerDemand(graphics, x + 28, y + 38, car.getDebugFrDemand(), car.getDebugFrSlipAngleDegrees());
         drawCornerDemand(graphics, x + 116, y + 38, car.getDebugFlDemand(), car.getDebugFlSlipAngleDegrees());
@@ -847,7 +849,7 @@ public final class CarHudOverlay {
         graphics.fill(barX, y + 5, barX + barWidth, y + 8, 0xFF1B2026);
         graphics.fill(barX, y + 5, barX + wheelFill, y + 8, color);
         int percent = (int) Math.round(sync.relativeDifference() * 100.0);
-        String delta = sync.directionMismatch() ? "REV" : (percent > 0 ? "+" : "") + percent + "%";
+        String delta = sync.directionMismatch() ? Component.translatable("hud.openwheelracing.telemetry.direction_mismatch").getString() : (percent > 0 ? "+" : "") + percent + "%";
         graphics.drawString(font, delta, barX + barWidth - font.width(delta), y + 10, color, false);
     }
 

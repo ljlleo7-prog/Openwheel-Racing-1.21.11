@@ -49,8 +49,11 @@ import com.openwheelracing.content.track.TrackDefinition;
 import com.openwheelracing.content.track.TrackDefinitionsData;
 import com.openwheelracing.content.track.survey.SurveyRouteRuntime;
 import com.openwheelracing.content.track.survey.SurveyRouteGeometry;
+import com.openwheelracing.content.track.survey.SurveyRouteLocalizer;
 import com.openwheelracing.network.CarKinematicsNetwork;
 import com.openwheelracing.content.track.survey.SurveyRouteModel;
+import com.openwheelracing.content.vault.ErsDeploymentProfile;
+import com.openwheelracing.content.vault.PlayerErsDeployment;
 import com.openwheelracing.content.track.survey.TrackSurveyData;
 import com.openwheelracing.content.track.survey.PitLaneSurveyData;
 import com.openwheelracing.content.track.survey.PitLaneSurveyRuntime;
@@ -2670,7 +2673,7 @@ public class OpenwheelCarEntity extends Entity {
         int mode = Math.floorMod(getErsMode() + (direction > 0 ? 1 : -1), 3);
         setErsMode(mode);
         playShiftFeedback(mode == ERS_MODE_ATTACK ? 1.25f : mode == ERS_MODE_HARVEST ? 0.75f : 1.0f);
-        messageDriver(Component.literal("ERS " + getErsModeLabel()));
+        messageDriver(Component.translatable("message.openwheelracing.ers_mode", Component.translatable("screen.openwheelracing.setup.ers." + getErsModeLabel().toLowerCase(java.util.Locale.ROOT))));
     }
 
     public void cycleErsModeLocal(int direction) {
@@ -2794,12 +2797,12 @@ public class OpenwheelCarEntity extends Entity {
     public boolean tryStartPitStop(Player player) {
         if (getControllingPassenger() != player || isRecoveryActive() || !hasTyres()) return false;
         if (!isOnPitStopMark()) {
-            messageDriver(Component.literal("Pit stop only available on the pit stop mark"));
+            messageDriver(Component.translatable("message.openwheelracing.pit.stop_mark_only"));
             return false;
         }
         double speed = Math.sqrt(getDeltaMovement().x * getDeltaMovement().x + getDeltaMovement().z * getDeltaMovement().z);
         if (speed > 0.05) {
-            messageDriver(Component.literal("Come to a stop before pit service"));
+            messageDriver(Component.translatable("message.openwheelracing.pit.stop_before_service"));
             return false;
         }
         if (isInPitStop()) {
@@ -2807,25 +2810,25 @@ public class OpenwheelCarEntity extends Entity {
         }
         int rubberAvailable = player.getInventory().countItem(OWRItems.RUBBER.get());
         if (rubberAvailable < PIT_RUBBER_COST) {
-            messageDriver(Component.literal("Need " + PIT_RUBBER_COST + " rubber for pit stop"));
+            messageDriver(Component.translatable("message.openwheelracing.pit.rubber_required", PIT_RUBBER_COST));
             return false;
         }
         player.getInventory().clearOrCountMatchingItems(item -> item.is(OWRItems.RUBBER.get()), PIT_RUBBER_COST, player.inventoryMenu.getCraftSlots());
         entityData.set(PIT_STOP_TICKS, PIT_STOP_DURATION);
         entityData.set(PIT_SERVICE_KIND, PIT_SERVICE_GENERAL);
         syncServerOperation(false);
-        messageDriver(Component.literal("Pit stop: servicing..."));
+        messageDriver(Component.translatable("message.openwheelracing.pit.servicing"));
         return true;
     }
 
     private boolean tryStartTyreService(Player player, ItemStack jackStack) {
         if (!isOnPitStopMark()) {
-            messagePitCrew(player, Component.literal("Jack can only be used on the pit stop mark"));
+            messagePitCrew(player, Component.translatable("message.openwheelracing.pit.jack_mark_only"));
             return false;
         }
         double speed = Math.sqrt(getDeltaMovement().x * getDeltaMovement().x + getDeltaMovement().z * getDeltaMovement().z);
         if (speed > 0.05) {
-            messagePitCrew(player, Component.literal("Come to a stop before jacking the car"));
+            messagePitCrew(player, Component.translatable("message.openwheelracing.pit.stop_before_jacking"));
             return false;
         }
         if (isInPitStop() || player.getCooldowns().isOnCooldown(jackStack)) {
@@ -2834,7 +2837,7 @@ public class OpenwheelCarEntity extends Entity {
         pitCrewPlayerId = player.getUUID();
         entityData.set(PIT_SERVICE_KIND, PIT_SERVICE_TYRES);
         startTyrePhase(player, TYRE_PHASE_JACKING_UP, jackStack);
-        messageDriver(Component.literal("Pit crew is jacking the car"));
+        messageDriver(Component.translatable("message.openwheelracing.pit.jacking"));
         return true;
     }
 
@@ -2842,7 +2845,7 @@ public class OpenwheelCarEntity extends Entity {
         // Only an in-flight action owns the technician lease; idle raised cars may be shared by a crew.
         if (getPitStopTicks() == 0) pitCrewPlayerId = player.getUUID();
         if (!player.getUUID().equals(pitCrewPlayerId)) {
-            messagePitCrew(player, Component.literal("Another technician is servicing this car"));
+            messagePitCrew(player, Component.translatable("message.openwheelracing.pit.technician_busy"));
             return true;
         }
         int phase = getTyreServicePhase();
@@ -2966,9 +2969,9 @@ public class OpenwheelCarEntity extends Entity {
         if (getControllingPassenger() instanceof ServerPlayer surveyDriver) {
             SurveyRouteRuntime.onLapFinish(this, surveyDriver).ifPresent(result -> {
                 if (result instanceof SurveyRouteRuntime.FinishSuccess success) {
-                    messageDriver(Component.literal("Survey saved — " + Math.round(success.route().length()) + "m, " + success.route().nodes().size() + " nodes"));
+                    messageDriver(Component.translatable("message.openwheelracing.survey.saved", Math.round(success.route().length()), success.route().nodes().size()));
                 } else if (result instanceof SurveyRouteRuntime.FinishFailure failure) {
-                    messageDriver(Component.literal("Survey failed — " + failure.reason()));
+                    messageDriver(Component.translatable("message.openwheelracing.survey.failed"));
                 }
             });
         }
@@ -2984,17 +2987,17 @@ public class OpenwheelCarEntity extends Entity {
         if (lapStartedAt >= 0.0) {
             if (LapAttemptRules.validStart(lapTimerArmed, lapStartEligible) && isCheckpointCheckEnabled() && visitedCheckpoints.isEmpty() && visitedStewardCheckpoints == 0) {
                 invalidateLap("no checkpoints crossed");
-                startLap(crossingTime, Component.literal("Lap started — cross all checkpoints"));
+                startLap(crossingTime, Component.translatable("message.openwheelracing.lap.started_cross_checkpoints"));
                 return;
             }
             if (completeLap(pos, gameTime, crossingTime)) {
                 startLap(crossingTime, null);
             } else {
-                startLap(crossingTime, Component.literal("Lap started — cross all checkpoints"));
+                startLap(crossingTime, Component.translatable("message.openwheelracing.lap.started_cross_checkpoints"));
             }
             return;
         } else {
-            messageDriver(Component.literal("Lap started"));
+            messageDriver(Component.translatable("message.openwheelracing.lap.started"));
         }
 
         startLap(crossingTime, null);
@@ -3020,7 +3023,7 @@ public class OpenwheelCarEntity extends Entity {
         }
         visitedCheckpoints.add(packed);
         entityData.set(CHECKPOINT_ARMED, true);
-        messageDriver(Component.literal("CP " + visitedCheckpoints.size()));
+        messageDriver(Component.translatable("message.openwheelracing.checkpoint_count", visitedCheckpoints.size()));
     }
 
     /** Clears preparation/formation intervals without creating an invalid lap record. */
@@ -3188,8 +3191,8 @@ public class OpenwheelCarEntity extends Entity {
                 completedRecords.add(reconstructedRecord);
                 LapTelemetryStore.save(serverLevel.getServer(), telemetry.slice(reconstructedRecord.id(), split));
             }
-            messageDriver(Component.literal("Telemetry recovered " + reconstructedSplits.size() + " laps; each inferred lap includes a "
-                + LapTelemetryLapSplitter.SAMPLE_INTERVAL_PENALTY_MILLIS + " ms timing margin"));
+            messageDriver(Component.translatable("message.openwheelracing.telemetry.recovered", reconstructedSplits.size(),
+                LapTelemetryLapSplitter.SAMPLE_INTERVAL_PENALTY_MILLIS));
         } else {
             SurveySectorTimes sectors = activeTrack.map(track -> finishSurveySplits(serverLevel, records, track, driver.id(), lapMillis)).orElse(null);
             OWRLapRecords.LapRecord lapRecord = records.recordLap(driver.id(), driver.name(), lapMillis,
@@ -3210,10 +3213,10 @@ public class OpenwheelCarEntity extends Entity {
                 records.getActiveSessionId(), completedLapMillis, gameTime);
             if (profile != null && lapProfileCollector.route() != null
                 && profile.trackId().equals(lapProfileCollector.route().trackId())) {
-                if (OWRLapProfiles.get(serverLevel).putIfFaster(profile)) messageDriver(Component.literal(
-                    profile.hasRecordedLine() ? "Best delta reference and racing line saved" : "Best delta reference saved (impacted line excluded from AI learning)"));
+                if (OWRLapProfiles.get(serverLevel).putIfFaster(profile)) messageDriver(Component.translatable(
+                    profile.hasRecordedLine() ? "message.openwheelracing.lap.profile_saved_with_line" : "message.openwheelracing.lap.profile_saved_no_line"));
             } else {
-                messageDriver(Component.literal("Lap recorded; delta reference unavailable — route coverage " + Math.round(lapProfileCollector.coverage() * 100.0) + "%"));
+                messageDriver(Component.translatable("message.openwheelracing.lap.reference_unavailable", Math.round(lapProfileCollector.coverage() * 100.0)));
             }
         }
         int bestLap = records.getBestLap(driver.id(), timingScope);
@@ -3227,9 +3230,8 @@ public class OpenwheelCarEntity extends Entity {
         entityData.set(COMPLETED_LAP_RESULT, lapResult);
         OWRNetwork.broadcastRankingBoard(serverLevel.getServer(), serverLevel);
         if (participatesInRaceTiming() && getControllingPassenger() instanceof Player player) awardCompleteLapAdvancement(serverLevel, player);
-        messageDriver(Component.literal("Lap: " + formatLapTime(completedLapMillis)
-            + " | CPs: " + (visitedCheckpoints.size() + visitedStewardCheckpoints)
-            + (personalBest ? " | Personal best" : "")));
+        messageDriver(Component.translatable(personalBest ? "message.openwheelracing.lap.complete_personal_best" : "message.openwheelracing.lap.complete",
+            formatLapTime(completedLapMillis), visitedCheckpoints.size() + visitedStewardCheckpoints));
         return true;
     }
 
@@ -3289,7 +3291,7 @@ public class OpenwheelCarEntity extends Entity {
         if (getGear() < vehicleProfile().maxForwardGear()) {
             setGear(clampGear(getGear() + 1));
             playShiftFeedback(1.1f);
-            messageDriver(Component.literal("Gear " + getGearLabel()));
+            messageDriver(Component.translatable("message.openwheelracing.gear", getGearLabel()));
             logShift("up");
         }
     }
@@ -3298,7 +3300,7 @@ public class OpenwheelCarEntity extends Entity {
         if (getGear() > REVERSE_GEAR) {
             setGear(clampGear(getGear() - 1));
             playShiftFeedback(0.8f);
-            messageDriver(Component.literal("Gear " + getGearLabel()));
+            messageDriver(Component.translatable("message.openwheelracing.gear", getGearLabel()));
             logShift("down");
         }
     }
@@ -3329,6 +3331,7 @@ public class OpenwheelCarEntity extends Entity {
         super.tick();
         if (level() instanceof ServerLevel server && !rollbackReplay) {
             updateOvertakePower(server);
+            updateErsDeploymentContext(server);
             if (usesTyreCondition()) {
                 entityData.set(TRACK_TYRE_PRESSURE,
                     com.openwheelracing.content.vault.TrackTyrePressure.get(server));
@@ -3636,7 +3639,7 @@ public class OpenwheelCarEntity extends Entity {
             return InteractionResult.CONSUME;
         }
         if (heldStack.is(OWRItems.TIRES.get())) {
-            if (!level().isClientSide()) messagePitCrew(player, Component.literal("Jack the car before changing tyres"));
+            if (!level().isClientSide()) messagePitCrew(player, Component.translatable("message.openwheelracing.pit.jack_before_tyres"));
             return InteractionResult.CONSUME;
         }
 
@@ -3645,7 +3648,7 @@ public class OpenwheelCarEntity extends Entity {
         }
 
         if (autonomousControlEnabled) {
-            player.displayClientMessage(Component.literal("Stop the AI fleet before interacting with this car."), true);
+            player.displayClientMessage(Component.translatable("message.openwheelracing.ai.stop_fleet_before_car_interaction"), true);
             return InteractionResult.CONSUME;
         }
 
@@ -3675,6 +3678,9 @@ public class OpenwheelCarEntity extends Entity {
 
     private UUID carRegistryId;
     private CarHardware hardware = CarHardware.LEGACY;
+    private final SurveyRouteLocalizer.State ersLocalizerState = new SurveyRouteLocalizer.State();
+    private double currentErsSurveyDistanceM = Double.NaN;
+    private ErsDeploymentProfile activeErsProfile = ErsDeploymentProfile.NONE;
 
     public void setHardware(CarHardware hardware) {
         this.hardware = hardware;
@@ -4104,7 +4110,7 @@ public class OpenwheelCarEntity extends Entity {
                     ServerPlayer crew = pitCrewPlayer();
                     int duration = Math.max(1, getPitServiceDuration());
                     int percent = 100 - ticks * 100 / duration;
-                    if (crew != null) messagePitCrew(crew, Component.literal(getPitServiceStage().getString() + " — " + percent + "%"));
+                    if (crew != null) messagePitCrew(crew, Component.translatable("message.openwheelracing.pit.service_progress", getPitServiceStage(), percent));
                 }
                 if (ticks == 0) completeTyrePhase();
             }
@@ -4121,7 +4127,7 @@ public class OpenwheelCarEntity extends Entity {
             setTyreWearPercent(0.0f);
             resetTyreThermalState();
             syncServerOperation(true);
-            messageDriver(Component.literal("Pit stop complete — car serviced"));
+            messageDriver(Component.translatable("message.openwheelracing.pit.service_complete"));
         }
     }
 
@@ -4876,8 +4882,8 @@ public class OpenwheelCarEntity extends Entity {
         PitLanePenaltyData.get(level).report(driver.getUUID(), driver.getScoreboardName(), instantKmh, averageKmh,
             level.getGameTime(), reason);
         driver.connection.send(new ClientboundSetTitlesAnimationPacket(5, 45, 10));
-        driver.connection.send(new ClientboundSetTitleTextPacket(Component.literal("SPEEDING IN PIT LANE")));
-        driver.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal("Potential penalty — awaiting Race Director verification")));
+        driver.connection.send(new ClientboundSetTitleTextPacket(Component.translatable("message.openwheelracing.pit.speeding_title")));
+        driver.connection.send(new ClientboundSetSubtitleTextPacket(Component.translatable("message.openwheelracing.pit.speeding_subtitle")));
     }
 
     private List<TrackDefinition.StewardLine> timingSegments(TrackDefinition track) {
@@ -5395,7 +5401,8 @@ public class OpenwheelCarEntity extends Entity {
         VehiclePhysicsPreset physicsPreset = safetyCar ? VehiclePhysicsPreset.CLASSIC : VehiclePhysicsPresetState.current(level());
         boolean dynamicPhysics = physicsPreset.isDynamic();
         boolean eraBalance = physicsPreset == VehiclePhysicsPreset.ERA;
-        double carMassKg = profile.massKg() * entityData.get(BOP_WEIGHT_MULTIPLIER);
+        ErsDeploymentProfile.RdPhysicsModifiers rdPhys = activeErsProfile != null ? activeErsProfile.rdPhysics() : ErsDeploymentProfile.RdPhysicsModifiers.NEUTRAL;
+        double carMassKg = Math.max(450.0, (profile.massKg() + rdPhys.massDeltaKg()) * entityData.get(BOP_WEIGHT_MULTIPLIER));
         double wheelbase = profile.wheelbase();
         double trackWidth = profile.trackWidth();
         double halfTrackWidth = trackWidth * 0.5;
@@ -5403,19 +5410,23 @@ public class OpenwheelCarEntity extends Entity {
         double rearStaticWeight = 1.0 - frontStaticWeight;
         double frontAxleDistance = wheelbase * rearStaticWeight;
         double rearAxleDistance = wheelbase * frontStaticWeight;
-        double yawInertia = profile.yawInertia() * entityData.get(BOP_WEIGHT_MULTIPLIER) * hardwareFactor(Slot.CHASSIS);
+        double yawInertia = profile.yawInertia() * entityData.get(BOP_WEIGHT_MULTIPLIER) * hardwareFactor(Slot.CHASSIS) * rdPhys.yawInertiaMult();
         double wake = eraBalance ? slipstreamStrength() : 0.0;
         slipstreamCoolingMultiplier = SlipstreamPhysics.coolingMultiplier(wake);
-        double dragArea = profile.dragArea() * SlipstreamPhysics.dragMultiplier(wake);
+        double fwFactor = hardware.rating(Slot.FRONT_WING) / 100.0;
+        double rwFactor = hardware.rating(Slot.REAR_WING) / 100.0;
+        double hwAeroDownforce = 1.0 + (fwFactor - 1.0) * 0.45 + (rwFactor - 1.0) * 0.55;
+        double hwAeroDrag = 1.0 - (fwFactor - 1.0) * 0.15 - (rwFactor - 1.0) * 0.25;
+        double dragArea = profile.dragArea() * SlipstreamPhysics.dragMultiplier(wake) * hwAeroDrag * rdPhys.dragMult();
         double downforceArea = profile.downforceArea() * physicsPreset.downforceMultiplier()
-            * SlipstreamPhysics.downforceMultiplier(wake);
-        double maxBrakeForce = profile.maxBrakeForce();
+            * SlipstreamPhysics.downforceMultiplier(wake) * hwAeroDownforce * rdPhys.downforceMult();
+        double maxBrakeForce = profile.maxBrakeForce() * rdPhys.brakeForceMult();
         double tyreGripMultiplier = physicsPreset.tyreGripMultiplier();
         double asphaltMuLateral = profile.asphaltMuLateral() * tyreGripMultiplier;
         double asphaltMuLongitudinal = profile.asphaltMuLongitudinal() * tyreGripMultiplier;
         double lowSpeedSteerAngle = profile.lowSpeedSteerAngle();
         double highSpeedSteerAngle = profile.highSpeedSteerAngle();
-        double frontAeroBalance = profile.frontAeroBalance();
+        double frontAeroBalance = clamp(profile.frontAeroBalance() + rdPhys.aeroBalanceShift(), 0.25, 0.75);
         boolean activeAbs = !custom && (keyboardSteering || safetyCar || eraBalance) && isAbsEnabled();
         boolean safetyCarServiceAbs = safetyCar && activeAbs && brake > 0.0;
         double brakeFrontBias = safetyCar ? profile.brakeFrontBias() : setup.brakeFrontBias();
@@ -5771,7 +5782,8 @@ public class OpenwheelCarEntity extends Entity {
         for (int substep = 0; substep < PHYSICS_SUBSTEPS; substep++) {
             double subSpeedSquared = velocityLong * velocityLong + velocityLat * velocityLat;
             double subSpeed = Math.sqrt(subSpeedSquared);
-            double subDownforce = 0.5 * AIR_DENSITY * downforceArea * clACoefficient * subSpeedSquared * (isDrsActive() ? DRS_DOWNFORCE_FACTOR : 1.0);
+            double subFloorStabilityScale = rdPhys.highSpeedCornerDownforceScale(subSpeed * 3.6, Math.abs(yawRate * velocityLong) / GRAVITY);
+            double subDownforce = 0.5 * AIR_DENSITY * downforceArea * clACoefficient * subSpeedSquared * (isDrsActive() ? DRS_DOWNFORCE_FACTOR : 1.0) * subFloorStabilityScale;
             double subAeroDrag = 0.5 * AIR_DENSITY * dragArea * cdACoefficient * subSpeedSquared * (isDrsActive() ? DRS_DRAG_FACTOR : 1.0);
             double subStaticFrontLoad = carMassKg * GRAVITY * frontStaticWeight;
             double subStaticRearLoad = carMassKg * GRAVITY * (1.0 - frontStaticWeight);
@@ -7883,11 +7895,11 @@ public class OpenwheelCarEntity extends Entity {
         long time = level().getGameTime();
         if (getTyreWearPercent() >= 70.0f && time - lastLowTyreWarningAt > 100L) {
             lastLowTyreWarningAt = time;
-            messageDriver(Component.literal("Tyre condition low"));
+            messageDriver(Component.translatable("message.openwheelracing.warning.tyre_condition_low"));
         }
         if (getDamagePercent() >= 70.0f && time - lastDamageWarningAt > 100L) {
             lastDamageWarningAt = time;
-            messageDriver(Component.literal("Car damage critical"));
+            messageDriver(Component.translatable("message.openwheelracing.warning.car_damage_critical"));
         }
     }
 
@@ -8081,7 +8093,7 @@ public class OpenwheelCarEntity extends Entity {
             frontUndersteerWarningActive = true;
             lastFrontUndersteerWarningAt = time;
             level().playSound(null, getX(), getY(), getZ(), SoundEvents.ARMADILLO_SCUTE_DROP, SoundSource.PLAYERS, 0.45f, 1.65f);
-            messageDriver(Component.literal("Front tyres washing wide"));
+            messageDriver(Component.translatable("message.openwheelracing.warning.front_understeer"));
         }
     }
 
@@ -8104,14 +8116,32 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     private void showInvalidLap(String reason) {
-        Component reasonMessage = Component.literal(reason);
+        Component reasonMessage = invalidLapReason(reason);
         Entity passenger = getControllingPassenger();
         if (passenger instanceof ServerPlayer serverPlayer) {
             serverPlayer.connection.send(new ClientboundSetTitlesAnimationPacket(5, 35, 10));
-            serverPlayer.connection.send(new ClientboundSetTitleTextPacket(Component.literal("INVALID LAP")));
+            serverPlayer.connection.send(new ClientboundSetTitleTextPacket(Component.translatable("message.openwheelracing.lap.invalid_title")));
             serverPlayer.connection.send(new ClientboundSetSubtitleTextPacket(reasonMessage));
         }
-        messageDriver(Component.literal("INVALID LAP: " + reason));
+        messageDriver(Component.translatable("message.openwheelracing.lap.invalid", reasonMessage));
+    }
+
+    private static Component invalidLapReason(String reason) {
+        String key = switch (reason) {
+            case "car destroyed" -> "car_destroyed";
+            case "driver left car" -> "driver_left_car";
+            case "four wheels off track" -> "four_wheels_off_track";
+            case "marshal recovery" -> "marshal_recovery";
+            case "missed checkpoints" -> "missed_checkpoints";
+            case "no checkpoints crossed" -> "no_checkpoints_crossed";
+            case "position discontinuity" -> "position_discontinuity";
+            case "reverse checkpoint pass" -> "reverse_checkpoint_pass";
+            case "reverse pass" -> "reverse_pass";
+            case "unobserved position change" -> "unobserved_position_change";
+            default -> null;
+        };
+        return key == null ? Component.translatable("message.openwheelracing.lap.invalid_reason", reason)
+            : Component.translatable("message.openwheelracing.lap.invalid_reason." + key);
     }
 
     private int updateEngineRpm(double speed, int gear, double gearTopSpeed, double throttle, boolean launchClutch, boolean clutchReleasing, boolean clutchOpposesTravel, boolean dynamicDrive) {
@@ -8233,6 +8263,32 @@ public class OpenwheelCarEntity extends Entity {
         return (redlinePower + pitGovernorPower) / Math.max(MIN_POWER_SPEED, speedMetersPerSecond);
     }
 
+    private void updateErsDeploymentContext(ServerLevel server) {
+        if (getControllingPassenger() instanceof Player driver) {
+            activeErsProfile = PlayerErsDeployment.get(server, driver.getUUID());
+            if (activeErsProfile.hasProfile()) {
+                var track = TrackDefinitionsData.get(server).activeTrack(server.dimension().identifier().toString()).orElse(null);
+                var route = track == null ? null : TrackSurveyData.get(server).get(track.trackId()).orElse(null);
+                if (route != null && !route.nodes().isEmpty()) {
+                    SurveyRouteLocalizer.Result loc = SurveyRouteLocalizer.locate(
+                        route.toModel(),
+                        new SurveyRouteModel.Point(getX(), getY(), getZ()),
+                        Math.toRadians(getYRot() + 90.0F),
+                        ersLocalizerState
+                    );
+                    currentErsSurveyDistanceM = loc.best().map(SurveyRouteGeometry.Candidate::distanceAlongRoute).orElse(Double.NaN);
+                } else {
+                    currentErsSurveyDistanceM = Double.NaN;
+                }
+            } else {
+                currentErsSurveyDistanceM = Double.NaN;
+            }
+        } else {
+            activeErsProfile = ErsDeploymentProfile.NONE;
+            currentErsSurveyDistanceM = Double.NaN;
+        }
+    }
+
     private ErsPowerResult calculateErsPower(double throttle, double brake, boolean liftInputConfirmed, int gear, double speedBlocksPerTick, double velocityLong, double lateralAccelerationG, double dt, SurfaceProfile surface) {
         if (!hasActiveElectronics()) {
             entityData.set(ERS_ACTIVITY, ERS_ACTIVITY_NEUTRAL);
@@ -8250,6 +8306,21 @@ public class OpenwheelCarEntity extends Entity {
         int harvestNegativeFullKmh = getErsHarvestNegativeFullKmh();
         int balancedClipStartKmh = getErsBalancedClipStartKmh();
         int balancedClipEndKmh = getErsBalancedClipEndKmh();
+        boolean useZonedProfile = activeErsProfile != null && activeErsProfile.hasProfile() && Double.isFinite(currentErsSurveyDistanceM);
+        ErsDeploymentProfile.RdReliability rdRel = activeErsProfile != null ? activeErsProfile.rdReliability() : ErsDeploymentProfile.RdReliability.NEUTRAL;
+        double rdDeployEff = (activeErsProfile != null ? activeErsProfile.deployEfficiencyMult() : 1.0)
+            * rdRel.ersElectronicsFactor(getEngineDamagePercent());
+
+        if (!level().isClientSide() && !rollbackReplay && takesDamage() && surface.countsAsTrack && gear > NEUTRAL_GEAR) {
+            double rpmFrac = getRpm() / Math.max(1.0, (double) vehicleProfile().redlineRpm());
+            double thermalWear = rdRel.engineThermalWearPerTick(throttle, rpmFrac, mode);
+            if (thermalWear > 0.0) {
+                float curEng = componentDamage(CarDamageComponent.ENGINE);
+                if (curEng < 95.0f) {
+                    setComponentDamage(CarDamageComponent.ENGINE, Math.min(95.0f, curEng + (float) thermalWear));
+                }
+            }
+        }
 
         if (canLiftAndCoastHarvest(mode, throttle, brake, liftInputConfirmed, gear, speedKmh, velocityLong, lateralAccelerationG, surface)) {
             double targetPowerWatts = licoTargetPowerWatts(mode);
@@ -8259,6 +8330,27 @@ public class OpenwheelCarEntity extends Entity {
             ersLiftAndCoastPowerWatts = Math.max(targetPowerWatts, ersLiftAndCoastPowerWatts - rampWatts);
             powerWatts = ersLiftAndCoastPowerWatts;
             activity = ersActivityForPower(powerWatts);
+        } else if (useZonedProfile && gear > NEUTRAL_GEAR && velocityLong >= 0.0 && surface.countsAsTrack) {
+            double zonedWatts = activeErsProfile.evaluatePowerWatts(currentErsSurveyDistanceM, mode, speedKmh);
+            if (zonedWatts < 0.0 && velocityLong > 0.0) {
+                double maxNegWatts = Math.max(250_000.0, maxCurrentErsNegativePowerWatts());
+                powerWatts = Math.max(-maxNegWatts, zonedWatts);
+                ersLiftAndCoastPowerWatts = Math.min(0.0, powerWatts);
+                activity = ersActivityForPower(powerWatts);
+            } else if (zonedWatts > 0.0 && throttle > 0.0 && storedEnergy > 1.0) {
+                double modeCapWatts = mode == ERS_MODE_ATTACK
+                    ? effectiveAttackPowerKw() * 1000.0
+                    : Math.max(getErsBalancedStartPowerKw(), Math.max(getErsBalancedEndPowerKw(), 200)) * 1000.0;
+                double requestedPower = Math.min(zonedWatts, modeCapWatts) * throttle
+                    * CarComponentDamage.engineErsEfficiencyMultiplier(getEngineDamagePercent()) * rdDeployEff;
+                powerWatts = Math.min(requestedPower, storedEnergy / Math.max(1.0E-6, dt));
+                if (powerWatts > 0.0) {
+                    storedEnergy -= powerWatts * dt;
+                    activity = ERS_ACTIVITY_DEPLOYING;
+                }
+            } else {
+                ersLiftAndCoastPowerWatts = 0.0;
+            }
         } else if (mode == ERS_MODE_HARVEST && gear > NEUTRAL_GEAR && velocityLong > 0.0 && speedKmh > harvestNegativeStartKmh && surface.countsAsTrack) {
             powerWatts = interpolatePowerWatts(speedKmh, harvestNegativeStartKmh, harvestNegativeFullKmh, getErsHarvestStartPowerKw(), getErsHarvestEndPowerKw());
             ersLiftAndCoastPowerWatts = Math.min(0.0, powerWatts);
@@ -8269,7 +8361,7 @@ public class OpenwheelCarEntity extends Entity {
                 case ERS_MODE_BALANCED -> interpolatePowerWatts(speedKmh, balancedClipStartKmh, balancedClipEndKmh, getErsBalancedStartPowerKw(), getErsBalancedEndPowerKw());
                 default -> 0.0;
             };
-            requestedPower *= throttle * CarComponentDamage.engineErsEfficiencyMultiplier(getEngineDamagePercent());
+            requestedPower *= throttle * CarComponentDamage.engineErsEfficiencyMultiplier(getEngineDamagePercent()) * rdDeployEff;
             powerWatts = Math.min(requestedPower, storedEnergy / Math.max(1.0E-6, dt));
             if (powerWatts > 0.0) {
                 storedEnergy -= powerWatts * dt;
@@ -8295,7 +8387,8 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     private double applyErsPowerToEnergy(double storedEnergy, double capacityJoules, double powerWatts, double dt) {
-        double efficiency = CarComponentDamage.engineErsEfficiencyMultiplier(getEngineDamagePercent());
+        double efficiency = CarComponentDamage.engineErsEfficiencyMultiplier(getEngineDamagePercent())
+            * (activeErsProfile != null ? activeErsProfile.harvestEfficiencyMult() : 1.0);
         return Math.min(capacityJoules, storedEnergy + Math.max(0.0, -powerWatts) * dt * ERS_RECOVERY_EFFICIENCY * efficiency);
     }
 
@@ -8390,8 +8483,9 @@ public class OpenwheelCarEntity extends Entity {
             default -> 1.0;
         };
         double rollingFraction = rearRegenerationFraction(debugRlPatchLongitudinalSpeed, debugRrPatchLongitudinalSpeed);
+        double rdHarvestEff = activeErsProfile != null ? activeErsProfile.harvestEfficiencyMult() : 1.0;
         double harvested = Math.min(ERS_MAX_HARVEST_PER_TICK_J,
-            kineticDeltaJ * clamp(brake, 0.0, 1.0) * modeFactor * ERS_RECOVERY_EFFICIENCY) * rollingFraction;
+            kineticDeltaJ * clamp(brake, 0.0, 1.0) * modeFactor * ERS_RECOVERY_EFFICIENCY * rdHarvestEff) * rollingFraction;
         if (harvested <= 1.0) {
             return;
         }
@@ -8736,7 +8830,8 @@ public class OpenwheelCarEntity extends Entity {
         if (rollbackReplay || !takesDamage() || level().isClientSide()) {
             return;
         }
-        float remainingImpact = amount * raceControlDamageModifier();
+        double crashRelMult = activeErsProfile != null ? activeErsProfile.rdReliability().crashDamageMult() : 1.0;
+        float remainingImpact = amount * raceControlDamageModifier() * (float) crashRelMult;
         if (remainingImpact <= 0.0f) {
             return;
         }
@@ -9147,9 +9242,11 @@ public class OpenwheelCarEntity extends Entity {
             double frDirectionChange = previousTyreForcesInitialized ? VehiclePhysics.tyreDirectionChangeSeverity(previousTyreForceLongFr, previousTyreForceLatFr, frLong, frLat) : 0.0;
             double rlDirectionChange = previousTyreForcesInitialized ? VehiclePhysics.tyreDirectionChangeSeverity(previousTyreForceLongRl, previousTyreForceLatRl, rlLong, rlLat) : 0.0;
             double rrDirectionChange = previousTyreForcesInitialized ? VehiclePhysics.tyreDirectionChangeSeverity(previousTyreForceLongRr, previousTyreForceLatRr, rrLong, rrLat) : 0.0;
+            double rdTyreWearMult = activeErsProfile != null ? activeErsProfile.rdPhysics().tyreWearMult() : 1.0;
             double wearScale = speedMetersPerSecond
                 * setup.tyreWearMultiplier()
                 * vehicleProfile().tyreWearMultiplier()
+                * rdTyreWearMult
                 * surface.wearMult
                 * (eraBalance ? 1.0 : 1.0 + tyreGraining * 0.95 + tyrePatching * 0.45)
                 * wearModifier;

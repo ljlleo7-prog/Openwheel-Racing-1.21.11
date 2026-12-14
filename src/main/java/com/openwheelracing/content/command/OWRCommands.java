@@ -78,10 +78,10 @@ public final class OWRCommands {
         dispatcher.register(Commands.literal("owrnetstatus").executes(context -> {
             var player = context.getSource().getPlayerOrException();
             if (!(player.getVehicle() instanceof OpenwheelCarEntity car)) {
-                context.getSource().sendFailure(Component.literal("Enter an Openwheel car first."));
+                context.getSource().sendFailure(Component.translatable("command.openwheelracing.car_required"));
                 return 0;
             }
-            context.getSource().sendSuccess(() -> Component.literal(car.rollbackDiagnostics()), false);
+            context.getSource().sendSuccess(() -> Component.translatable("command.openwheelracing.net_diagnostics", car.rollbackDiagnostics()), false);
             return 1;
         }));
         dispatcher.register(physicsPresetCommand("owrphysics")
@@ -318,14 +318,14 @@ public final class OWRCommands {
         int power = IntegerArgumentType.getInteger(context, "power");
         BoPProfileState.get((ServerLevel) target.level()).set(target.getUUID(), weight, power);
         if (target.getVehicle() instanceof OpenwheelCarEntity car) car.applyBoP(weight, power);
-        send(context, "BoP " + target.getScoreboardName() + ": weight " + signed(weight) + "%, power " + signed(power) + "%");
+        send(context, Component.translatable("command.openwheelracing.bop.adjusted", target.getScoreboardName(), signed(weight), signed(power)));
         return 1;
     }
 
     private static int showBoP(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerPlayer target = EntityArgument.getPlayer(context, "player");
         BoPProfileState.ProfileValues profile = BoPProfileState.get((ServerLevel) target.level()).get(target.getUUID());
-        send(context, "BoP " + target.getScoreboardName() + ": weight " + signed(profile.weightPercent()) + "%, power " + signed(profile.powerPercent()) + "%");
+        send(context, Component.translatable("command.openwheelracing.bop.status", target.getScoreboardName(), signed(profile.weightPercent()), signed(profile.powerPercent())));
         return 1;
     }
 
@@ -349,18 +349,18 @@ public final class OWRCommands {
         ServerLevel level = context.getSource().getLevel();
         TrackDefinition track = trackData(context).activeTrack(dimensionId(context)).orElse(null);
         if (track == null) {
-            send(context, "Select a stewarding track first.");
+            send(context, Component.translatable("command.openwheelracing.steward.select_track_first"));
             return 0;
         }
         TrackSurveyData surveys = TrackSurveyData.get(level);
         SurveySectorLayout layout = surveys.timingLayout(level, track).orElse(null);
         if (layout == null) {
-            send(context, "Sector layout pending. Configure a finish line and save a survey, then complete a survey-valid lap.");
+            send(context, Component.translatable("command.openwheelracing.steward.sector_layout_pending"));
             return 0;
         }
         int count = sector ? 3 : layout.minisectorCount();
         if (index > count) {
-            send(context, "End boundary must be in the range 1–" + count + ".");
+            send(context, Component.translatable("command.openwheelracing.steward.end_boundary_range", count));
             return 0;
         }
         if (distance != null) {
@@ -368,13 +368,13 @@ public final class OWRCommands {
                 layout = sector ? layout.withSectorEnd(index, distance) : layout.withMinisectorEnd(index, distance);
                 surveys.setTimingLayout(track.trackId(), layout);
             } catch (IllegalArgumentException exception) {
-                send(context, exception.getMessage());
+                send(context, Component.translatable("command.openwheelracing.steward.invalid_boundary"));
                 return 0;
             }
         }
         if (index == 0 && !sector) {
-            send(context, String.format(java.util.Locale.ROOT,
-                "%d minisectors over %.3f m. Use /owr steward minisector get <index> to inspect an end boundary.", count, layout.length()));
+            send(context, Component.translatable("command.openwheelracing.steward.minisector_summary", count,
+                String.format(java.util.Locale.ROOT, "%.3f", layout.length())));
             return count;
         }
         int first = index == 0 ? 1 : index;
@@ -382,8 +382,10 @@ public final class OWRCommands {
         for (int current = first; current <= last; current++) {
             int end = sector ? layout.sectorEnd(current) : current;
             double endDistance = layout.minisectorEnd(end);
-            send(context, String.format(java.util.Locale.ROOT, "%s %d ends at %.3f m from start/finish (minisector %d)%s",
-                sector ? "Sector" : "Minisector", current, endDistance, end, end == layout.minisectorCount() ? " [finish]" : ""));
+            send(context, Component.translatable("command.openwheelracing.steward.boundary_summary",
+                Component.translatable(sector ? "command.openwheelracing.steward.sector" : "command.openwheelracing.steward.minisector"),
+                current, String.format(java.util.Locale.ROOT, "%.3f", endDistance), end,
+                end == layout.minisectorCount() ? Component.translatable("command.openwheelracing.steward.finish_marker") : Component.empty()));
         }
         return last - first + 1;
     }
@@ -398,7 +400,7 @@ public final class OWRCommands {
         flag.then(Commands.literal("chequered").executes(context -> setStewardFlag(context, RaceFlagMode.CHECKERED)));
         flag.then(Commands.literal("auto_checkered")
             .executes(context -> {
-                send(context, "Automatic final-lap flag: " + (OWRRaceControlState.get(context.getSource().getLevel()).isAutoCheckered() ? "on" : "off"));
+                send(context, Component.translatable("command.openwheelracing.auto_checkered", Component.translatable(OWRRaceControlState.get(context.getSource().getLevel()).isAutoCheckered() ? "options.on" : "options.off")));
                 return 1;
             })
             .then(Commands.literal("on").executes(context -> setAutoCheckered(context, true)))
@@ -410,7 +412,7 @@ public final class OWRCommands {
                     ServerPlayer target = EntityArgument.getPlayer(context, "player");
                     OWRRaceControlState.get(target.level()).setDriverSignal(target.getUUID(), signal);
                     OWRNetwork.sendRaceFlag(target, target.level(), false);
-                    send(context, "Driver flag " + name + ": " + target.getScoreboardName());
+            send(context, Component.translatable("command.openwheelracing.driver_flag", name, target.getScoreboardName()));
                     return 1;
                 })));
         }
@@ -421,7 +423,7 @@ public final class OWRCommands {
         ServerLevel level = context.getSource().getLevel();
         OWRRaceControlState.get(level).setAutoCheckered(enabled);
         com.openwheelracing.content.race.RaceAutoFlagService.updateCheckered(level);
-        send(context, "Automatic final-lap flag: " + (enabled ? "on" : "off"));
+        send(context, Component.translatable("command.openwheelracing.auto_checkered", Component.translatable(enabled ? "options.on" : "options.off")));
         return 1;
     }
 
@@ -431,7 +433,7 @@ public final class OWRCommands {
         state.clearSectorSignals();
         state.setGlobalFlag(mode);
         OWRNetwork.broadcastRaceFlag(level, state.getGlobalFlag(), true);
-        send(context, "Circuit flag: " + mode.key());
+        send(context, Component.translatable("command.openwheelracing.circuit_flag", Component.translatable(mode.key())));
         return 1;
     }
 
@@ -454,15 +456,16 @@ public final class OWRCommands {
         VehiclePhysicsPresetState state = VehiclePhysicsPresetState.get(context.getSource().getServer());
         boolean changed = state.setPreset(preset);
         OWRNetwork.broadcastVehiclePhysicsPreset(context.getSource().getServer());
-        context.getSource().sendSuccess(() -> Component.literal(
-            "Vehicle physics preset: " + preset.name().toLowerCase(java.util.Locale.ROOT)
-                + (changed ? " (applied globally)" : " (already active)")), true);
+        context.getSource().sendSuccess(() -> Component.translatable(
+            changed ? "command.openwheelracing.physics_preset.applied" : "command.openwheelracing.physics_preset.already_active",
+            Component.translatable("command.openwheelracing.physics_preset." + preset.name().toLowerCase(java.util.Locale.ROOT))), true);
         return 1;
     }
 
     private static int showVehiclePhysicsPreset(CommandContext<CommandSourceStack> context) {
         VehiclePhysicsPreset preset = VehiclePhysicsPresetState.get(context.getSource().getServer()).preset();
-        send(context, "Vehicle physics preset: " + preset.name().toLowerCase(java.util.Locale.ROOT));
+        send(context, Component.translatable("command.openwheelracing.physics_preset.current",
+            Component.translatable("command.openwheelracing.physics_preset." + preset.name().toLowerCase(java.util.Locale.ROOT))));
         return 1;
     }
 
@@ -470,10 +473,10 @@ public final class OWRCommands {
         OpenwheelCarEntity car = drivenCar(context);
         try {
             Path path = car.startPhysicsTelemetry();
-            send(context, "Physics logging started: " + path.toAbsolutePath());
+            send(context, Component.translatable("command.openwheelracing.physics.started", path.toAbsolutePath()));
             return 1;
         } catch (IOException exception) {
-            send(context, "Physics logging failed: " + exception.getMessage());
+            send(context, Component.translatable("command.openwheelracing.physics.failed"));
             return 0;
         }
     }
@@ -482,10 +485,10 @@ public final class OWRCommands {
         OpenwheelCarEntity car = drivenCar(context);
         try {
             Path path = car.flushPhysicsTelemetry();
-            send(context, "Physics log exported with " + car.getPhysicsTelemetrySampleCount() + " samples: " + path.toAbsolutePath());
+            send(context, Component.translatable("command.openwheelracing.physics.exported", car.getPhysicsTelemetrySampleCount(), path.toAbsolutePath()));
             return 1;
         } catch (IOException exception) {
-            send(context, "Physics log export failed: " + exception.getMessage());
+            send(context, Component.translatable("command.openwheelracing.physics.export_failed"));
             return 0;
         }
     }
@@ -496,22 +499,22 @@ public final class OWRCommands {
         try {
             Path path = car.stopPhysicsTelemetry();
             if (path == null) {
-                send(context, "Physics logging is not active for this car.");
+            send(context, Component.translatable("command.openwheelracing.physics.not_active_for_car"));
                 return 0;
             }
-            send(context, "Physics logging stopped with " + samples + " samples: " + path.toAbsolutePath());
+            send(context, Component.translatable("command.openwheelracing.physics.stopped", samples, path.toAbsolutePath()));
             return 1;
         } catch (IOException exception) {
-            send(context, "Physics logging stop failed: " + exception.getMessage());
+            send(context, Component.translatable("command.openwheelracing.physics.stop_failed"));
             return 0;
         }
     }
 
     private static int showPhysicsLogStatus(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         OpenwheelCarEntity car = drivenCar(context);
-        send(context, car.isPhysicsTelemetryActive()
-            ? "Physics logging active; buffered samples=" + car.getPhysicsTelemetrySampleCount() + "."
-            : "Physics logging is not active for this car.");
+        send(context, Component.translatable(car.isPhysicsTelemetryActive()
+            ? "command.openwheelracing.physics.active" : "command.openwheelracing.physics.not_active_for_car",
+            car.getPhysicsTelemetrySampleCount()));
         return car.isPhysicsTelemetryActive() ? 1 : 0;
     }
 
@@ -530,11 +533,10 @@ public final class OWRCommands {
             OWRGrandPrixRegistry registry = OWRGrandPrixRegistry.get(context.getSource().getServer());
             GrandPrixWeekend weekend = registry.createWeekend(gpName, track.trackId(), dimensionId(context),
                 context.getSource().getLevel().getGameTime(), actorId(context), actorName(context));
-            send(context, "Created draft GP weekend " + weekend.name() + " for " + track.name()
-                + ". Add sessions, register entries, then open it.");
+            send(context, Component.translatable("command.openwheelracing.gp.created_draft", weekend.name(), track.name()));
             return 1;
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            send(context, "GP create refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.create_refused"));
             return 0;
         }
     }
@@ -543,10 +545,10 @@ public final class OWRCommands {
         try {
             String gpName = StringArgumentType.getString(context, "gp");
             boolean deleted = OWRGrandPrixRegistry.get(context.getSource().getServer()).deleteWeekend(gpName);
-            send(context, deleted ? "Deleted GP weekend " + gpName + "." : "Unknown GP weekend " + gpName + ".");
+            send(context, Component.translatable(deleted ? "command.openwheelracing.gp.deleted" : "command.openwheelracing.gp.unknown", gpName));
             return deleted ? 1 : 0;
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            send(context, "GP delete refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.delete_refused"));
             return 0;
         }
     }
@@ -569,11 +571,11 @@ public final class OWRCommands {
                 IntegerArgumentType.getInteger(context, "worldTime"), gridSource);
             registry.updateWeekend(gpName, weekend -> weekend.addSession(config, context.getSource().getLevel().getGameTime(),
                 actorId(context), actorName(context)));
-            send(context, "Added " + config.name() + " (" + type.displayName() + ", "
-                + format.name().toLowerCase(java.util.Locale.ROOT) + ") to " + gpName + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.session_added", config.name(), type.displayName(),
+                Component.translatable("command.openwheelracing.gp.format." + format.name().toLowerCase(java.util.Locale.ROOT)), gpName));
             return 1;
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            send(context, "GP session add refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.session_add_refused"));
             return 0;
         }
     }
@@ -584,10 +586,10 @@ public final class OWRCommands {
             int index = IntegerArgumentType.getInteger(context, "index") - 1;
             OWRGrandPrixRegistry.get(context.getSource().getServer()).updateWeekend(gpName,
                 weekend -> weekend.removeSession(index, context.getSource().getLevel().getGameTime(), actorId(context), actorName(context)));
-            send(context, "Removed session " + (index + 1) + " from " + gpName + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.session_removed", index + 1, gpName));
             return 1;
         } catch (IllegalArgumentException | IllegalStateException | IndexOutOfBoundsException exception) {
-            send(context, "GP session remove refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.session_remove_refused"));
             return 0;
         }
     }
@@ -599,10 +601,10 @@ public final class OWRCommands {
             int to = IntegerArgumentType.getInteger(context, "to") - 1;
             OWRGrandPrixRegistry.get(context.getSource().getServer()).updateWeekend(gpName,
                 weekend -> weekend.moveSession(from, to, context.getSource().getLevel().getGameTime(), actorId(context), actorName(context)));
-            send(context, "Moved session " + (from + 1) + " to " + (to + 1) + " in " + gpName + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.session_moved", from + 1, to + 1, gpName));
             return 1;
         } catch (IllegalArgumentException | IllegalStateException | IndexOutOfBoundsException exception) {
-            send(context, "GP session move refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.session_move_refused"));
             return 0;
         }
     }
@@ -624,10 +626,10 @@ public final class OWRCommands {
                 .anyMatch(session -> session.config().type().usesGrid()));
             registry.updateWeekend(gpName,
                 value -> value.open(context.getSource().getLevel().getGameTime(), actorId(context), actorName(context)));
-            send(context, "Opened " + gpName + "; its schedule is now locked. Use control advance to open the first session.");
+            send(context, Component.translatable("command.openwheelracing.gp.opened", gpName));
             return 1;
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            send(context, "GP open refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.open_refused"));
             return 0;
         }
     }
@@ -715,10 +717,10 @@ public final class OWRCommands {
                 case "abandon" -> registry.updateWeekend(gpName, value -> value.abandon(tick, actor, actorName));
                 default -> throw new IllegalArgumentException("Unknown action; use advance, stage, countdown, start, suspend, resume, finish, provisional, official, complete, or abandon");
             }
-            send(context, "GP " + gpName + ": " + action + " completed.");
+            send(context, Component.translatable("command.openwheelracing.gp.control_completed", gpName, action));
             return 1;
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            send(context, "GP control refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.control_refused"));
             return 0;
         }
     }
@@ -826,28 +828,32 @@ public final class OWRCommands {
             GrandPrixWeekend weekend = OWRGrandPrixRegistry.get(context.getSource().getServer()).weekend(gpName)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown GP weekend"));
             long tick = context.getSource().getLevel().getGameTime();
-            send(context, weekend.name() + " [" + weekend.state().name() + "] entries=" + weekend.entries().size()
-                + " track=" + weekend.trackId() + " dimension=" + weekend.dimensionId() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.status_header", weekend.name(),
+                Component.translatable("command.openwheelracing.gp.event_state." + weekend.state().name().toLowerCase(java.util.Locale.ROOT)),
+                weekend.entries().size(), weekend.trackId(), weekend.dimensionId()));
             List<GrandPrixWeekend.SessionView> sessions = weekend.sessions(tick);
             for (int index = 0; index < sessions.size(); index++) {
                 GrandPrixWeekend.SessionView session = sessions.get(index);
-                String active = index == weekend.activeSessionIndex() ? " *" : "";
-                send(context, (index + 1) + ". " + session.config().name() + " " + session.config().type().name()
-                    + "/" + session.config().format().name() + " " + session.state().name() + active
-                    + " elapsed=" + session.elapsedTicks() / 20 + "s remaining=" + session.remainingTicks() / 20 + "s"
-                    + (session.state() == RaceSessionState.COUNTDOWN || session.state() == RaceSessionState.FORMATION_COUNTDOWN
+                Component active = index == weekend.activeSessionIndex() ? Component.translatable("command.openwheelracing.gp.active_marker") : Component.empty();
+                send(context, Component.translatable("command.openwheelracing.gp.session_status", index + 1, session.config().name(),
+                    Component.translatable("command.openwheelracing.gp.type." + session.config().type().name().toLowerCase(java.util.Locale.ROOT)),
+                    Component.translatable("command.openwheelracing.gp.format." + session.config().format().name().toLowerCase(java.util.Locale.ROOT)),
+                    Component.translatable("command.openwheelracing.gp.session_state." + session.state().name().toLowerCase(java.util.Locale.ROOT)), active,
+                    session.elapsedTicks() / 20, session.remainingTicks() / 20,
+                    (session.state() == RaceSessionState.COUNTDOWN || session.state() == RaceSessionState.FORMATION_COUNTDOWN
                         || session.state() == RaceSessionState.SUSPENDED && (session.suspendedFrom() == RaceSessionState.COUNTDOWN
-                            || session.suspendedFrom() == RaceSessionState.FORMATION_COUNTDOWN)
-                        ? " countdown=" + session.countdownRemainingTicks() / 20.0 + "s" : "")
-                    + (session.result() == null ? "" : " result=" + (session.result().official() ? "official" : "provisional")
-                        + " r" + session.result().revision()) + (session.grid().isEmpty() ? "" : " grid=" + session.grid().size()));
+                            || session.suspendedFrom() == RaceSessionState.FORMATION_COUNTDOWN))
+                        ? Component.translatable("command.openwheelracing.gp.countdown_seconds", String.format(java.util.Locale.ROOT, "%.1f", session.countdownRemainingTicks() / 20.0)) : Component.empty(),
+                    session.result() == null ? Component.empty() : Component.translatable("command.openwheelracing.gp.result_revision",
+                        Component.translatable(session.result().official() ? "command.openwheelracing.gp.official" : "command.openwheelracing.gp.provisional"), session.result().revision()),
+                    session.grid().isEmpty() ? Component.empty() : Component.translatable("command.openwheelracing.gp.grid_count", session.grid().size())));
             }
             if (sessions.isEmpty()) {
-                send(context, "Schedule is empty.");
+            send(context, Component.translatable("command.openwheelracing.gp.schedule_empty"));
             }
             return sessions.size();
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            send(context, "GP status refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.status_refused"));
             return 0;
         }
     }
@@ -872,10 +878,10 @@ public final class OWRCommands {
             }
             long tick = context.getSource().getLevel().getGameTime();
             registry.updateWeekend(gpName, value -> value.materializeGrid(order, tick, actorId(context), actorName(context)));
-            send(context, "Materialized manual grid for " + gpName + ": " + String.join(", ", codes) + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.manual_grid", gpName, String.join(", ", codes)));
             return order.size();
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            send(context, "GP grid refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.grid_refused"));
             return 0;
         }
     }
@@ -959,7 +965,7 @@ public final class OWRCommands {
 
     private static int resumeRaceTiming(CommandContext<CommandSourceStack> context) {
         boolean resumed = LiveRaceTimingService.resume(context.getSource().getLevel());
-        send(context, resumed ? "Live race timing resumed." : "No suspended live timing session to resume.");
+        send(context, Component.translatable(resumed ? "command.openwheelracing.timing.resumed" : "command.openwheelracing.timing.nothing_to_resume"));
         return resumed ? 1 : 0;
     }
 
@@ -972,16 +978,15 @@ public final class OWRCommands {
                 gpName, player.getUUID(), player.getScoreboardName(), code, context.getSource().getLevel().getGameTime());
             if (!result.registered()) {
                 OWRGrandPrixRegistry.Entry collision = result.entry();
-                send(context, "GP registration refused: code " + OWRGrandPrixRegistry.sanitizeDisplayCode(code)
-                    + " is already assigned to " + collision.playerName() + " in " + collision.gpName() + ".");
+                send(context, Component.translatable("command.openwheelracing.gp.code_in_use", OWRGrandPrixRegistry.sanitizeDisplayCode(code), collision.playerName(), collision.gpName()));
                 return 0;
             }
             OWRGrandPrixRegistry.Entry entry = result.entry();
-            send(context, (result.updated() ? "Updated" : "Registered") + " " + entry.playerName() + " as "
-                + entry.displayCode() + " in " + entry.gpName() + ".");
+            send(context, Component.translatable(result.updated() ? "command.openwheelracing.gp.entry_updated" : "command.openwheelracing.gp.entry_registered",
+                entry.playerName(), entry.displayCode(), entry.gpName()));
             return 1;
         } catch (IllegalArgumentException exception) {
-            send(context, "GP registration refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.registration_refused"));
             return 0;
         }
     }
@@ -1013,11 +1018,11 @@ public final class OWRCommands {
             var driver = candidates.entrySet().iterator().next();
             var result = registry.register(gpName, driver.getKey(), driver.getValue(),
                 StringArgumentType.getString(context, "code"), level.getGameTime());
-            send(context, result.registered() ? "Registered " + driver.getValue() + " in " + gpName + "."
-                : "GP registration refused: display code already assigned.");
+            send(context, Component.translatable(result.registered() ? "command.openwheelracing.gp.saved_entry_registered" : "command.openwheelracing.gp.code_in_use_generic",
+                driver.getValue(), gpName));
             return result.registered() ? 1 : 0;
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            send(context, "GP registration refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.registration_refused"));
             return 0;
         }
     }
@@ -1052,11 +1057,11 @@ public final class OWRCommands {
             var ai = matches.getFirst();
             var result = registry.register(gpName, ai.driverId(), ai.displayName(),
                 StringArgumentType.getString(context, "code"), context.getSource().getLevel().getGameTime());
-            send(context, result.registered() ? "Registered " + ai.displayName() + " in " + gpName + "."
-                : "GP registration refused: display code already assigned.");
+            send(context, Component.translatable(result.registered() ? "command.openwheelracing.gp.ai_entry_registered" : "command.openwheelracing.gp.code_in_use_generic",
+                ai.displayName(), gpName));
             return result.registered() ? 1 : 0;
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            send(context, "GP AI registration refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.ai_registration_refused"));
             return 0;
         }
     }
@@ -1069,10 +1074,10 @@ public final class OWRCommands {
             var entries = registry.entries(gpName).stream().filter(entry -> entry.playerName().equalsIgnoreCase(driverName)).toList();
             if (entries.size() != 1) throw new IllegalArgumentException("Expected one registered driver named " + driverName);
             boolean removed = registry.unregister(gpName, entries.getFirst().playerId());
-            send(context, removed ? "Unregistered " + driverName + " from " + gpName + "." : "Driver is not registered.");
+            send(context, Component.translatable(removed ? "command.openwheelracing.gp.ai_entry_unregistered" : "command.openwheelracing.gp.driver_not_registered", driverName, gpName));
             return removed ? 1 : 0;
         } catch (IllegalArgumentException | IllegalStateException exception) {
-            send(context, "GP AI unregister refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.ai_unregister_refused"));
             return 0;
         }
     }
@@ -1082,12 +1087,11 @@ public final class OWRCommands {
         ServerPlayer player = EntityArgument.getPlayer(context, "player");
         try {
             boolean removed = OWRGrandPrixRegistry.get(context.getSource().getServer()).unregister(gpName, player.getUUID());
-            send(context, removed
-                ? "Unregistered " + player.getScoreboardName() + " from " + OWRGrandPrixRegistry.sanitizeGpName(gpName) + "."
-                : player.getScoreboardName() + " is not registered in " + OWRGrandPrixRegistry.sanitizeGpName(gpName) + ".");
+            send(context, Component.translatable(removed ? "command.openwheelracing.gp.entry_unregistered" : "command.openwheelracing.gp.entry_not_registered",
+                player.getScoreboardName(), OWRGrandPrixRegistry.sanitizeGpName(gpName)));
             return removed ? 1 : 0;
         } catch (IllegalArgumentException exception) {
-            send(context, "GP unregister refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.unregister_refused"));
             return 0;
         }
     }
@@ -1095,10 +1099,10 @@ public final class OWRCommands {
     private static int listGrandPrixWeekends(CommandContext<CommandSourceStack> context) {
         List<String> names = OWRGrandPrixRegistry.get(context.getSource().getServer()).grandPrixNames();
         if (names.isEmpty()) {
-            send(context, "No GP weekends have registered entries.");
+            send(context, Component.translatable("command.openwheelracing.gp.no_weekends_with_entries"));
             return 0;
         }
-        send(context, "GP weekends: " + String.join(", ", names) + ".");
+        send(context, Component.translatable("command.openwheelracing.gp.weekend_list", String.join(", ", names)));
         return names.size();
     }
 
@@ -1107,34 +1111,34 @@ public final class OWRCommands {
         try {
             List<OWRGrandPrixRegistry.Entry> entries = OWRGrandPrixRegistry.get(context.getSource().getServer()).entries(gpName);
             if (entries.isEmpty()) {
-                send(context, "No entries registered in " + OWRGrandPrixRegistry.sanitizeGpName(gpName) + ".");
+                send(context, Component.translatable("command.openwheelracing.gp.no_entries", OWRGrandPrixRegistry.sanitizeGpName(gpName)));
                 return 0;
             }
-            send(context, entries.getFirst().gpName() + ": " + entries.stream()
-                .map(entry -> entry.displayCode() + " " + entry.playerName())
-                .collect(java.util.stream.Collectors.joining(", ")) + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.entry_list", entries.getFirst().gpName(), entries.stream()
+                .map(entry -> entry.displayCode() + " " + entry.playerName()).collect(java.util.stream.Collectors.joining(", "))));
             return entries.size();
         } catch (IllegalArgumentException exception) {
-            send(context, "GP list refused: " + exception.getMessage() + ".");
+            send(context, Component.translatable("command.openwheelracing.gp.list_refused"));
             return 0;
         }
     }
 
     private static int stopRaceTiming(CommandContext<CommandSourceStack> context) {
         boolean stopped = LiveRaceTimingService.stop(context.getSource().getLevel(), "DIRECTOR");
-        send(context, stopped ? "Live race timing suspended." : "No live timing session is configured.");
+        send(context, Component.translatable(stopped ? "command.openwheelracing.timing.suspended_now" : "command.openwheelracing.timing.not_configured"));
         return stopped ? 1 : 0;
     }
 
     private static int showRaceTimingStatus(CommandContext<CommandSourceStack> context) {
         var snapshot = LiveRaceTimingService.latestSnapshot(context.getSource().getLevel());
         if (snapshot.isEmpty()) {
-            send(context, "Live race timing is not configured.");
+            send(context, Component.translatable("command.openwheelracing.timing.not_configured"));
             return 0;
         }
         var timing = snapshot.get();
-        send(context, "Live race timing: " + (timing.active() ? "active" : "suspended (" + timing.suspensionReason() + ")")
-            + ", session=" + timing.sessionName() + ", cars=" + timing.rows().size() + ", revision=" + timing.revision() + ".");
+        send(context, Component.translatable("command.openwheelracing.timing.status", Component.translatable(timing.active()
+            ? "command.openwheelracing.timing.active" : "command.openwheelracing.timing.suspended", timing.suspensionReason()),
+            timing.sessionName(), timing.rows().size(), timing.revision()));
         return timing.rows().size();
     }
 
@@ -1142,30 +1146,30 @@ public final class OWRCommands {
         ServerLevel level = context.getSource().getLevel();
         Optional<TrackDefinition> activeTrack = activeTrack(context);
         if (activeTrack.isEmpty()) {
-            send(context, "AI fleet spawn refused: no active track in this dimension.");
+            send(context, Component.translatable("command.openwheelracing.ai.no_active_track"));
             return 0;
         }
         TrackDefinition track = activeTrack.get();
         Optional<SurveyRoute> survey = TrackSurveyData.get(level).get(track.trackId());
         if (survey.isEmpty() || survey.get().nodes().size() < 2 || !(survey.get().length() > 0.0)) {
-            send(context, "AI fleet spawn refused: no usable consolidated survey for " + track.name() + ".");
+            send(context, Component.translatable("command.openwheelracing.ai.no_usable_survey", track.name()));
             return 0;
         }
         int count = IntegerArgumentType.getInteger(context, "count");
         if (!BasicAiFleetManager.ownedCars(level, track.trackId()).isEmpty()) {
-            send(context, "AI fleet spawn refused: despawn the existing AI fleet for " + track.name() + " first.");
+            send(context, Component.translatable("command.openwheelracing.ai.existing_fleet", track.name()));
             return 0;
         }
         List<TrackDefinition.GridSlot> slots = track.gridSlots().stream().sorted(Comparator.comparingInt(TrackDefinition.GridSlot::index)).toList();
         HashSet<Integer> indices = new HashSet<>();
         for (TrackDefinition.GridSlot slot : slots) {
             if (!indices.add(slot.index())) {
-                send(context, "AI fleet spawn refused: duplicate grid index " + slot.index() + ".");
+                send(context, Component.translatable("command.openwheelracing.ai.duplicate_grid_index", slot.index()));
                 return 0;
             }
         }
         if (slots.size() < count) {
-            send(context, "AI fleet spawn refused: requested " + count + " cars but only " + slots.size() + " grid slots are authored.");
+            send(context, Component.translatable("command.openwheelracing.ai.not_enough_grid_slots", count, slots.size()));
             return 0;
         }
 
@@ -1186,45 +1190,45 @@ public final class OWRCommands {
             BasicAiFleetManager.prepareAiCarDefaults(car);
             if (!level.addFreshEntity(car)) {
                 spawned.forEach(OpenwheelCarEntity::discard);
-                send(context, "AI fleet spawn failed at grid slot " + slot.index() + "; rolled back " + spawned.size() + " cars.");
+                send(context, Component.translatable("command.openwheelracing.ai.spawn_rolled_back", slot.index(), spawned.size()));
                 return 0;
             }
             spawned.add(car);
         }
-        send(context, "Spawned stopped AI fleet " + fleetId + " with " + spawned.size() + " cars for " + track.name() + ".");
+        send(context, Component.translatable("command.openwheelracing.ai.spawned", fleetId, spawned.size(), track.name()));
         return spawned.size();
     }
 
     private static int startAiFleet(CommandContext<CommandSourceStack> context) {
         Optional<TrackDefinition> track = activeTrack(context);
         if (track.isEmpty()) {
-            send(context, "AI fleet start refused: no active track in this dimension.");
+            send(context, Component.translatable("command.openwheelracing.ai.start_no_track"));
             return 0;
         }
         int count = BasicAiFleetManager.start(context.getSource().getLevel(), track.get().trackId());
-        send(context, count == 0 ? "No stopped AI cars found for " + track.get().name() + "." : "Armed " + count + " AI cars for " + track.get().name() + "; waiting for race director/lights.");
+        send(context, Component.translatable(count == 0 ? "command.openwheelracing.ai.start_none" : "command.openwheelracing.ai.armed", count, track.get().name()));
         return count;
     }
 
     private static int stopAiFleet(CommandContext<CommandSourceStack> context) {
         Optional<TrackDefinition> track = activeTrack(context);
         if (track.isEmpty()) {
-            send(context, "AI fleet stop refused: no active track in this dimension.");
+            send(context, Component.translatable("command.openwheelracing.ai.stop_no_track"));
             return 0;
         }
         int count = BasicAiFleetManager.stop(context.getSource().getLevel(), track.get().trackId());
-        send(context, count == 0 ? "No running AI cars found for " + track.get().name() + "." : "Stopping " + count + " AI cars for " + track.get().name() + ".");
+        send(context, Component.translatable(count == 0 ? "command.openwheelracing.ai.stop_none" : "command.openwheelracing.ai.stopping", count, track.get().name()));
         return count;
     }
 
     private static int despawnAiFleet(CommandContext<CommandSourceStack> context) {
         Optional<TrackDefinition> track = activeTrack(context);
         if (track.isEmpty()) {
-            send(context, "AI fleet despawn refused: no active track in this dimension.");
+            send(context, Component.translatable("command.openwheelracing.ai.despawn_no_track"));
             return 0;
         }
         int count = BasicAiFleetManager.despawn(context.getSource().getLevel(), track.get().trackId());
-        send(context, count == 0 ? "No AI-owned cars found for " + track.get().name() + "." : "Despawned " + count + " AI-owned cars for " + track.get().name() + ".");
+        send(context, Component.translatable(count == 0 ? "command.openwheelracing.ai.despawn_none" : "command.openwheelracing.ai.despawned", count, track.get().name()));
         return count;
     }
 
@@ -1232,42 +1236,41 @@ public final class OWRCommands {
         String value = StringArgumentType.getString(context, "mode");
         Optional<BasicAiTrafficMode> mode = BasicAiTrafficMode.parse(value);
         if (mode.isEmpty()) {
-            send(context, "Unknown AI mode " + value + ". Use auto, race, formation, vsc, safety_car, or hold.");
+            send(context, Component.translatable("command.openwheelracing.ai.unknown_mode", value));
             return 0;
         }
         BasicAiFleetManager.setModeOverride(mode.get());
-        send(context, "AI fleet mode override set to " + mode.get().name().toLowerCase(java.util.Locale.ROOT) + ".");
+        send(context, Component.translatable("command.openwheelracing.ai.mode_set", Component.translatable("command.openwheelracing.ai.mode." + mode.get().name().toLowerCase(java.util.Locale.ROOT))));
         return 1;
     }
 
     private static int showAiTrainingStatus(CommandContext<CommandSourceStack> context) {
         Optional<TrackDefinition> track = activeTrack(context);
         if (track.isEmpty()) {
-            send(context, "AI training unavailable: no active track.");
+            send(context, Component.translatable("command.openwheelracing.ai.training_no_track"));
             return 0;
         }
         ServerLevel level = context.getSource().getLevel();
         Optional<SurveyRoute> survey = TrackSurveyData.get(level).get(track.get().trackId());
         if (survey.isEmpty()) {
-            send(context, "AI training unavailable: no active survey.");
+            send(context, Component.translatable("command.openwheelracing.ai.training_no_survey"));
             return 0;
         }
         OWRAiTrainingData.Record record = OWRAiTrainingData.get(level).getOrCreate(track.get().trackId(), survey.get().routeId(), "prototype_default");
-        send(context, "AI training track=" + track.get().name() + " enabled=" + record.enabled() + " laps=" + record.validLaps()
-            + " rejected=" + record.rejectedLaps() + " recoveries=" + record.recoveries() + " best=" + record.bestLapMillis()
-            + " targetScale=" + String.format(java.util.Locale.ROOT, "%.3f", record.targetScale())
-            + " brakingScale=" + String.format(java.util.Locale.ROOT, "%.3f", record.brakingScale()) + ".");
+        send(context, Component.translatable("command.openwheelracing.ai.training_status", track.get().name(), record.enabled(), record.validLaps(),
+            record.rejectedLaps(), record.recoveries(), record.bestLapMillis(), String.format(java.util.Locale.ROOT, "%.3f", record.targetScale()),
+            String.format(java.util.Locale.ROOT, "%.3f", record.brakingScale())));
         return 1;
     }
 
     private static int showAiCalibrationStatus(CommandContext<CommandSourceStack> context) {
         Optional<TrackDefinition> track = activeTrack(context);
         if (track.isEmpty()) {
-            send(context, "AI calibration unavailable: no active track.");
+            send(context, Component.translatable("command.openwheelracing.ai.calibration_no_track"));
             return 0;
         }
         String status = BasicAiFleetManager.calibrationStatus(context.getSource().getLevel(), track.get().trackId());
-        send(context, "AI calibration " + status + ".");
+        send(context, Component.translatable("command.openwheelracing.ai.calibration_status", status));
         return 1;
     }
 
@@ -1275,21 +1278,20 @@ public final class OWRCommands {
         Optional<TrackDefinition> track = activeTrack(context);
         if (track.isEmpty()) return 0;
         BasicAiFleetManager.resetCalibration(track.get().trackId());
-        send(context, "Reset deterministic AI calibration cache for " + track.get().name() + ".");
+        send(context, Component.translatable("command.openwheelracing.ai.calibration_reset", track.get().name()));
         return 1;
     }
 
     private static int setAiCalibrationStep(CommandContext<CommandSourceStack> context) {
         double percent = DoubleArgumentType.getDouble(context, "percent");
         BasicAiFleetManager.setCalibrationStepPercent(percent);
-        send(context, String.format(java.util.Locale.ROOT,
-            "AI calibration maximum promotion step set to %.3f%%; active trials reset.", percent));
+        send(context, Component.translatable("command.openwheelracing.ai.calibration_step", String.format(java.util.Locale.ROOT, "%.3f", percent)));
         return 1;
     }
 
     private static int setAiCalibrationRandom(CommandContext<CommandSourceStack> context, boolean enabled) {
         BasicAiFleetManager.setCalibrationRandomSteps(enabled);
-        send(context, "AI calibration random-step mode " + (enabled ? "enabled" : "disabled") + "; active trials reset.");
+        send(context, Component.translatable("command.openwheelracing.ai.calibration_random", Component.translatable(enabled ? "options.on" : "options.off")));
         return 1;
     }
 
@@ -1300,14 +1302,14 @@ public final class OWRCommands {
     private static int clearAiTraining(CommandContext<CommandSourceStack> context) {
         Optional<TrackDefinition> track = activeTrack(context);
         if (track.isEmpty()) {
-            send(context, "AI training clear refused: no active track.");
+            send(context, Component.translatable("command.openwheelracing.ai.clear_training_no_track"));
             return 0;
         }
         ServerLevel level = context.getSource().getLevel();
         Optional<SurveyRoute> survey = TrackSurveyData.get(level).get(track.get().trackId());
         int removed = survey.map(route -> OWRAiTrainingData.get(level).clear(track.get().trackId(), route.routeId())).orElse(0);
         BasicAiFleetManager.clearTrainingRuntime();
-        send(context, "Cleared " + removed + " AI training record(s).");
+        send(context, Component.translatable("command.openwheelracing.ai.training_cleared", removed));
         return 1;
     }
 
@@ -1320,7 +1322,7 @@ public final class OWRCommands {
         OWRAiTrainingData data = OWRAiTrainingData.get(level);
         OWRAiTrainingData.Record record = data.getOrCreate(track.get().trackId(), survey.get().routeId(), "prototype_default").withEnabled(enabled);
         data.save(record);
-        send(context, "AI training " + (enabled ? "enabled" : "disabled") + ".");
+        send(context, Component.translatable("command.openwheelracing.ai.training_enabled", Component.translatable(enabled ? "options.on" : "options.off")));
         return 1;
     }
 
@@ -1352,10 +1354,11 @@ public final class OWRCommands {
         }
         OWRNetwork.sendAiRacingLineOverlay(player, true, level.dimension().identifier().toString(), track.get().trackId(), source, strips);
         if (source.equals("player") && strips.isEmpty()) {
-            send(context, "No saved best player racing line for the active survey route. Complete a valid lap with at least 97% route coverage.");
+            send(context, Component.translatable("command.openwheelracing.ai.no_player_line"));
             return 0;
         }
-        send(context, "Showing " + strips.size() + " " + source + " racing line" + (strips.size() == 1 ? "" : "s") + ".");
+        send(context, Component.translatable("command.openwheelracing.ai.line_shown", strips.size(),
+            Component.translatable("command.openwheelracing.ai.line_source." + source)));
         return strips.size();
     }
 
@@ -1367,25 +1370,26 @@ public final class OWRCommands {
     private static int showAiFleetStatus(CommandContext<CommandSourceStack> context) {
         Optional<TrackDefinition> track = activeTrack(context);
         if (track.isEmpty()) {
-            send(context, "AI fleet status unavailable: no active track in this dimension.");
+            send(context, Component.translatable("command.openwheelracing.ai.status_no_track"));
             return 0;
         }
         List<BasicAiStatus> statuses = BasicAiFleetManager.statuses(context.getSource().getLevel(), track.get().trackId());
         if (statuses.isEmpty()) {
-            send(context, "No AI-owned cars found for " + track.get().name() + ".");
+            send(context, Component.translatable("command.openwheelracing.ai.no_owned_cars", track.get().name()));
             return 0;
         }
         UUID fleetId = statuses.getFirst().fleetId();
-        send(context, "AI fleet " + fleetId + " cars=" + statuses.size() + " track=" + track.get().name()
-            + " mode=" + BasicAiFleetManager.mode(context.getSource().getLevel()).name().toLowerCase(java.util.Locale.ROOT)
-            + " override=" + BasicAiFleetManager.modeOverride().name().toLowerCase(java.util.Locale.ROOT)
-            + " forcedChunks=" + BasicAiFleetChunkTickets.totalTicketCount() + "/" + BasicAiFleetChunkTickets.MAX_TOTAL_CHUNKS
-            + " ticketDenials=" + BasicAiFleetChunkTickets.deniedAcquisitions() + ".");
+        send(context, Component.translatable("command.openwheelracing.ai.fleet_status", fleetId, statuses.size(), track.get().name(),
+            Component.translatable("command.openwheelracing.ai.mode." + BasicAiFleetManager.mode(context.getSource().getLevel()).name().toLowerCase(java.util.Locale.ROOT)),
+            Component.translatable("command.openwheelracing.ai.mode." + BasicAiFleetManager.modeOverride().name().toLowerCase(java.util.Locale.ROOT)),
+            BasicAiFleetChunkTickets.totalTicketCount(), BasicAiFleetChunkTickets.MAX_TOTAL_CHUNKS, BasicAiFleetChunkTickets.deniedAcquisitions()));
         for (BasicAiStatus status : statuses) {
             String gap = Double.isFinite(status.nearestAheadGap()) ? String.format(java.util.Locale.ROOT, "%.1fm", status.nearestAheadGap()) : "none";
-            send(context, "%s entity=%d grid=%d %s loc=%s conf=%.2f route=%.1fm laps=%d speed=%.1fkm/h gap=%s reason=%s".formatted(
-                status.displayName(), status.entityId(), status.gridIndex(), status.running() ? "running" : "stopped", status.localizationStatus(),
-                status.confidence(), status.routeDistance(), status.routeLaps(), status.speedKmh(), gap, status.reason()));
+            send(context, Component.translatable("command.openwheelracing.ai.car_status", status.displayName(), status.entityId(), status.gridIndex(),
+                Component.translatable(status.running() ? "command.openwheelracing.ai.running" : "command.openwheelracing.ai.stopped"),
+                Component.translatable("hud.openwheelracing.survey.status." + status.localizationStatus().name().toLowerCase(java.util.Locale.ROOT)),
+                String.format(java.util.Locale.ROOT, "%.2f", status.confidence()), String.format(java.util.Locale.ROOT, "%.1f", status.routeDistance()),
+                status.routeLaps(), String.format(java.util.Locale.ROOT, "%.1f", status.speedKmh()), gap));
         }
         return statuses.size();
     }
@@ -1398,14 +1402,14 @@ public final class OWRCommands {
         ServerPlayer player = context.getSource().getPlayerOrException();
         TrackDefinition track = activeOrDefaultTrack(context);
         if (!(player.getVehicle() instanceof OpenwheelCarEntity car) || car.getControllingPassenger() != player) {
-            send(context, "Drive an open-wheel car before starting a survey.");
+            send(context, Component.translatable("command.openwheelracing.survey.car_required"));
             return 0;
         }
         if (!SurveyRouteRuntime.start(player, car, track)) {
-            send(context, "A survey recording is already active.");
+            send(context, Component.translatable("command.openwheelracing.survey.already_active"));
             return 0;
         }
-        send(context, "Survey armed for " + track.name() + ". Recording begins when this car next starts a lap.");
+        send(context, Component.translatable("command.openwheelracing.survey.armed", track.name()));
         return 1;
     }
 
@@ -1413,18 +1417,18 @@ public final class OWRCommands {
         ServerPlayer player = context.getSource().getPlayerOrException();
         SurveyRouteRuntime.FinishResult result = SurveyRouteRuntime.finish(player);
         if (result instanceof SurveyRouteRuntime.FinishFailure failure) {
-            send(context, "Survey not saved: " + failure.reason() + ". Survey remains active.");
+            send(context, Component.translatable("command.openwheelracing.survey.not_saved"));
             return 0;
         }
         SurveyRoute route = ((SurveyRouteRuntime.FinishSuccess) result).route();
-        send(context, "Survey saved: raw=" + route.rawSamples().size() + " nodes=" + route.nodes().size() + " length=" + Math.round(route.length()) + "m.");
+        send(context, Component.translatable("command.openwheelracing.survey.saved", route.rawSamples().size(), route.nodes().size(), Math.round(route.length())));
         return route.nodes().size();
     }
 
     private static int cancelSurvey(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         boolean cancelled = SurveyRouteRuntime.cancel(player);
-        send(context, cancelled ? "Survey recording cancelled." : "No active survey recording.");
+        send(context, Component.translatable(cancelled ? "command.openwheelracing.survey.cancelled" : "command.openwheelracing.survey.no_active_recording"));
         return cancelled ? 1 : 0;
     }
 
@@ -1434,19 +1438,19 @@ public final class OWRCommands {
         if (recording.isPresent()) {
             SurveyRouteRuntime.Status status = recording.get();
             if (!status.recording()) {
-                send(context, "Survey armed for " + status.trackName() + ". Cross start/finish to begin recording.");
+                send(context, Component.translatable("command.openwheelracing.survey.armed_status", status.trackName()));
                 return 1;
             }
-            send(context, "Survey recording " + status.trackName() + ": samples=" + status.samples() + " distance=" + Math.round(status.distance()) + "m closure=" + Math.round(status.closureGap()) + "m.");
+            send(context, Component.translatable("command.openwheelracing.survey.recording_status", status.trackName(), status.samples(), Math.round(status.distance()), Math.round(status.closureGap())));
             return status.samples();
         }
         TrackDefinition track = activeOrDefaultTrack(context);
         Optional<SurveyRoute> route = TrackSurveyData.get(context.getSource().getLevel()).get(track.trackId());
         if (route.isEmpty()) {
-            send(context, "No survey route saved for " + track.name() + ".");
+            send(context, Component.translatable("command.openwheelracing.survey.no_saved_route", track.name()));
             return 0;
         }
-        send(context, "Survey " + track.name() + ": raw=" + route.get().rawSamples().size() + " nodes=" + route.get().nodes().size() + " length=" + Math.round(route.get().length()) + "m.");
+        send(context, Component.translatable("command.openwheelracing.survey.route_status", track.name(), route.get().rawSamples().size(), route.get().nodes().size(), Math.round(route.get().length())));
         return route.get().nodes().size();
     }
 
@@ -1456,7 +1460,7 @@ public final class OWRCommands {
         if (context.getSource().getEntity() instanceof ServerPlayer player) {
             OWRNetwork.sendSurveyRouteOverlay(player, false, "", new UUID(0L, 0L), "", false, null);
         }
-        send(context, cleared ? "Cleared saved survey route for " + track.name() + "." : "No saved survey route for " + track.name() + ".");
+        send(context, Component.translatable(cleared ? "command.openwheelracing.survey.cleared" : "command.openwheelracing.survey.no_saved_route", track.name()));
         return cleared ? 1 : 0;
     }
 
@@ -1467,23 +1471,23 @@ public final class OWRCommands {
             SurveyRouteRuntime.RecorderView view = recording.get();
             SurveyRoute live = SurveyRoute.fromModel(new com.openwheelracing.content.track.survey.SurveyRouteModel(UUID.randomUUID(), view.trackId(), view.samples(), List.of(), view.distance(), 2.0));
             OWRNetwork.sendSurveyRouteOverlay(player, true, view.dimensionId(), view.trackId(), view.trackName(), view.recording(), live);
-            send(context, "Showing active survey recording.");
+            send(context, Component.translatable("command.openwheelracing.survey.showing_recording"));
             return view.samples().size();
         }
         TrackDefinition track = activeOrDefaultTrack(context);
         Optional<SurveyRoute> route = TrackSurveyData.get(context.getSource().getLevel()).get(track.trackId());
         if (route.isEmpty()) {
-            send(context, "No survey route saved for " + track.name() + ".");
+            send(context, Component.translatable("command.openwheelracing.survey.no_saved_route", track.name()));
             return 0;
         }
         OWRNetwork.sendSurveyRouteOverlay(player, true, dimensionId(context), track.trackId(), track.name(), false, route.get());
-        send(context, "Showing survey route for " + track.name() + ".");
+        send(context, Component.translatable("command.openwheelracing.survey.route_shown", track.name()));
         return route.get().nodes().size();
     }
 
     private static int hideSurvey(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         OWRNetwork.sendSurveyRouteOverlay(context.getSource().getPlayerOrException(), false, "", new UUID(0, 0), "", false, null);
-        send(context, "Survey route overlay hidden.");
+            send(context, Component.translatable("command.openwheelracing.survey.overlay_hidden"));
         return 1;
     }
 
@@ -1502,59 +1506,60 @@ public final class OWRCommands {
     private static int startPitLaneSurvey(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         if (!(player.getVehicle() instanceof OpenwheelCarEntity car) || car.getControllingPassenger() != player) {
-            send(context, "Drive an open-wheel car before starting a pit-lane survey.");
+            send(context, Component.translatable("command.openwheelracing.pit_survey.car_required"));
             return 0;
         }
         TrackDefinition track = activeOrDefaultTrack(context);
         if (!PitLaneSurveyRuntime.start(player, car, track)) {
-            send(context, "A pit-lane survey is already active.");
+            send(context, Component.translatable("command.openwheelracing.pit_survey.already_active"));
             return 0;
         }
-        send(context, "Pit-lane survey armed. Recording starts at pit entry and saves automatically at pit exit.");
+            send(context, Component.translatable("command.openwheelracing.pit_survey.armed"));
         return 1;
     }
 
     private static int finishPitLaneSurvey(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         PitLaneSurveyRuntime.Finish finish = PitLaneSurveyRuntime.finish(context.getSource().getPlayerOrException());
-        send(context, finish.message() + " (samples=" + finish.samples() + ").");
+        send(context, Component.translatable(finish.success() ? "command.openwheelracing.pit_survey.saved" : "command.openwheelracing.pit_survey.failed", finish.samples()));
         return finish.success() ? finish.samples() : 0;
     }
 
     private static int cancelPitLaneSurvey(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         boolean cancelled = PitLaneSurveyRuntime.cancel(context.getSource().getPlayerOrException());
-        send(context, cancelled ? "Pit-lane survey cancelled." : "No active pit-lane survey.");
+        send(context, Component.translatable(cancelled ? "command.openwheelracing.pit_survey.cancelled" : "command.openwheelracing.pit_survey.no_active"));
         return cancelled ? 1 : 0;
     }
 
     private static int showPitLaneSurveyStatus(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         Optional<PitLaneSurveyRuntime.Status> recording = PitLaneSurveyRuntime.status(context.getSource().getPlayerOrException());
         if (recording.isPresent()) {
-            send(context, "Pit-lane survey " + (recording.get().recording() ? "recording " : "armed ") + recording.get().trackName() + ": samples=" + recording.get().samples() + ".");
+        send(context, Component.translatable(recording.get().recording() ? "command.openwheelracing.pit_survey.recording_status" : "command.openwheelracing.pit_survey.armed_status", recording.get().trackName(), recording.get().samples()));
             return recording.get().samples();
         }
         TrackDefinition track = activeOrDefaultTrack(context);
         Optional<PitLaneSurveyData.Route> route = PitLaneSurveyData.get(context.getSource().getLevel()).get(track.trackId());
-        send(context, route.map(value -> "Saved pit-lane survey: samples=" + value.points().size() + ".").orElse("No saved pit-lane survey."));
+        send(context, route.map(value -> Component.translatable("command.openwheelracing.pit_survey.saved_status", value.points().size()))
+            .orElse(Component.translatable("command.openwheelracing.pit_survey.no_saved")));
         return route.map(value -> value.points().size()).orElse(0);
     }
 
     private static int clearPitLaneSurvey(CommandContext<CommandSourceStack> context) {
         TrackDefinition track = activeOrDefaultTrack(context);
         boolean cleared = PitLaneSurveyData.get(context.getSource().getLevel()).clear(track.trackId());
-        send(context, cleared ? "Pit-lane survey cleared." : "No saved pit-lane survey.");
+        send(context, Component.translatable(cleared ? "command.openwheelracing.pit_survey.cleared" : "command.openwheelracing.pit_survey.no_saved"));
         return cleared ? 1 : 0;
     }
 
     private static int setWheelInputAllowed(CommandContext<CommandSourceStack> context, boolean allowed) {
         OWRRaceControlState state = raceControl(context);
         state.setWheelInputAllowed(allowed);
-        send(context, "Wheel and joystick input is now " + (allowed ? "allowed" : "forbidden") + ".");
+        send(context, Component.translatable("command.openwheelracing.input_allowed_changed", Component.translatable(allowed ? "options.on" : "options.off")));
         return allowed ? 1 : 0;
     }
 
     private static int showWheelInputStatus(CommandContext<CommandSourceStack> context) {
         boolean allowed = raceControl(context).isWheelInputAllowed();
-        send(context, "Wheel and joystick input is " + (allowed ? "allowed" : "forbidden") + ".");
+        send(context, Component.translatable("command.openwheelracing.input_allowed_status", Component.translatable(allowed ? "options.on" : "options.off")));
         return allowed ? 1 : 0;
     }
 
@@ -1562,15 +1567,17 @@ public final class OWRCommands {
         TrackDefinitionsData data = trackData(context);
         List<TrackDefinition> tracks = data.tracksInDimension(dimensionId(context));
         if (tracks.isEmpty()) {
-            send(context, "No stewarding tracks defined. Use /owr steward create <name>.");
+            send(context, Component.translatable("command.openwheelracing.steward.no_tracks"));
             return 0;
         }
-        send(context, "Stewarding tracks:");
+        send(context, Component.translatable("command.openwheelracing.steward.tracks_header"));
         for (TrackDefinition track : tracks) {
             String active = data.activeTrack(dimensionId(context)).filter(track::equals).isPresent() ? " *" : "";
             Optional<SurveyRoute> survey = TrackSurveyData.get(context.getSource().getLevel()).get(track.trackId());
-            String surveyStatus = survey.map(route -> " survey=" + Math.round(route.length()) + "m/" + route.nodes().size() + " nodes").orElse(" survey=none");
-            send(context, "- " + track.name() + " [" + track.trackId() + "]" + active + " centerline=" + Math.round(track.length()) + "m/" + track.centerline().size() + " nodes" + surveyStatus);
+            Component surveyStatus = survey.map(route -> Component.translatable("command.openwheelracing.steward.survey_summary", Math.round(route.length()), route.nodes().size()))
+                .orElse(Component.translatable("command.openwheelracing.steward.no_survey"));
+            send(context, Component.translatable("command.openwheelracing.steward.track_row", track.name(), track.trackId(), active,
+                Math.round(track.length()), track.centerline().size(), surveyStatus));
         }
         return tracks.size();
     }
@@ -1578,29 +1585,30 @@ public final class OWRCommands {
     private static int showActiveTrack(CommandContext<CommandSourceStack> context) {
         Optional<TrackDefinition> selected = trackData(context).activeTrack(dimensionId(context));
         if (selected.isEmpty()) {
-            send(context, "No active track in this dimension. Use /owr steward list and /owr steward select <track UUID>.");
+            send(context, Component.translatable("command.openwheelracing.steward.no_active_track_in_dimension"));
             return 0;
         }
         TrackDefinition track = selected.get();
         Optional<SurveyRoute> survey = TrackSurveyData.get(context.getSource().getLevel()).get(track.trackId());
-        String surveyStatus = survey.map(route -> Math.round(route.length()) + "m/" + route.nodes().size() + " nodes").orElse("none");
-        send(context, "Active stewarding track: " + track.name() + " [" + track.trackId() + "] centerline=" + Math.round(track.length()) + "m/" + track.centerline().size() + " nodes survey=" + surveyStatus);
-        track.startFinish().ifPresentOrElse(line -> send(context, String.format(java.util.Locale.ROOT,
-            "Finish: (%.2f, %.2f, %.2f) -> (%.2f, %.2f, %.2f), forward heading %.1f degrees; vertical tolerance 2.5m.",
-            line.left().x(), line.left().y(), line.left().z(), line.right().x(), line.right().y(), line.right().z(),
-            Math.toDegrees(line.headingRadians()))), () -> send(context, "Finish: MISSING; survey alone does not define a timing line."));
+        Component surveyStatus = survey.map(route -> Component.translatable("command.openwheelracing.steward.survey_summary", Math.round(route.length()), route.nodes().size()))
+            .orElse(Component.translatable("command.openwheelracing.steward.no_survey"));
+        send(context, Component.translatable("command.openwheelracing.steward.active_track", track.name(), track.trackId(),
+            Math.round(track.length()), track.centerline().size(), surveyStatus));
+        track.startFinish().ifPresentOrElse(line -> send(context, Component.translatable("command.openwheelracing.steward.finish_summary",
+            formatPoint(line.left()), formatPoint(line.right()), String.format(java.util.Locale.ROOT, "%.1f", Math.toDegrees(line.headingRadians())))),
+            () -> send(context, Component.translatable("command.openwheelracing.steward.finish_missing")));
         return 1;
     }
 
     private static int createTrack(CommandContext<CommandSourceStack> context) {
         String name = StringArgumentType.getString(context, "name").trim();
         if (name.isEmpty()) {
-            send(context, "Track name cannot be blank.");
+            send(context, Component.translatable("command.openwheelracing.steward.blank_track_name"));
             return 0;
         }
         ServerLevel level = context.getSource().getLevel();
         TrackDefinition track = trackData(context).createEmpty(name, level.dimension().identifier().toString());
-        send(context, "Created stewarding track " + track.name() + " [" + track.trackId() + "] and selected it.");
+        send(context, Component.translatable("command.openwheelracing.steward.track_created", track.name(), track.trackId()));
         return 1;
     }
 
@@ -1610,10 +1618,10 @@ public final class OWRCommands {
             return 0;
         }
         if (!trackData(context).setActiveTrack(trackId, dimensionId(context))) {
-            send(context, "Unknown stewarding track in this dimension: " + trackId);
+            send(context, Component.translatable("command.openwheelracing.steward.unknown_track", trackId));
             return 0;
         }
-        send(context, "Selected stewarding track " + trackId + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.track_selected", trackId));
         return 1;
     }
 
@@ -1623,10 +1631,10 @@ public final class OWRCommands {
             return 0;
         }
         if (!trackData(context).remove(trackId, dimensionId(context))) {
-            send(context, "Unknown stewarding track in this dimension: " + trackId);
+            send(context, Component.translatable("command.openwheelracing.steward.unknown_track", trackId));
             return 0;
         }
-        send(context, "Removed stewarding track " + trackId + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.track_removed", trackId));
         return 1;
     }
 
@@ -1634,7 +1642,7 @@ public final class OWRCommands {
         TrackDefinitionsData data = trackData(context);
         Optional<TrackDefinition> active = data.activeTrack(dimensionId(context));
         if (active.isEmpty()) {
-            send(context, "No active stewarding track. Use /owr steward create <name> first.");
+            send(context, Component.translatable("command.openwheelracing.steward.create_first"));
             return 0;
         }
         ServerPlayer player = context.getSource().getPlayerOrException();
@@ -1647,7 +1655,7 @@ public final class OWRCommands {
             updated = updated.withStartFinish(TrackStewardingGeometryBuilder.startFinishFromFirstSegment(updated.centerline()));
         }
         data.upsert(updated.withAiLine(TrackStewardingGeometryBuilder.aiLineFromCenterline(updated.centerline())));
-        send(context, "Added centerline point " + pos.toShortString() + " to " + updated.name() + " nodes=" + updated.centerline().size() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.centerline_point_added", pos.toShortString(), updated.name(), updated.centerline().size()));
         return updated.centerline().size();
     }
 
@@ -1655,12 +1663,12 @@ public final class OWRCommands {
         TrackDefinitionsData data = trackData(context);
         Optional<TrackDefinition> active = data.activeTrack(dimensionId(context));
         if (active.isEmpty()) {
-            send(context, "No active stewarding track selected.");
+            send(context, Component.translatable("command.openwheelracing.steward.no_active_track"));
             return 0;
         }
         TrackDefinition track = active.get();
         data.upsert(track.withCenterline(List.of()).withAiLine(List.of()));
-        send(context, "Cleared centerline and generated AI line for " + track.name() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.centerline_cleared", track.name()));
         return 1;
     }
 
@@ -1668,18 +1676,18 @@ public final class OWRCommands {
         TrackDefinitionsData data = trackData(context);
         Optional<TrackDefinition> active = data.activeTrack(dimensionId(context));
         if (active.isEmpty()) {
-            send(context, "No active stewarding track selected.");
+            send(context, Component.translatable("command.openwheelracing.steward.no_active_track"));
             return 0;
         }
         TrackDefinition track = active.get();
         if (track.centerline().size() < 2) {
-            send(context, "Centerline needs at least two points before it can be finished.");
+            send(context, Component.translatable("command.openwheelracing.steward.centerline_needs_two_points"));
             return 0;
         }
         TrackDefinition updated = track.withStartFinish(TrackStewardingGeometryBuilder.startFinishFromFirstSegment(track.centerline()))
             .withAiLine(TrackStewardingGeometryBuilder.aiLineFromCenterline(track.centerline()));
         data.upsert(updated);
-        send(context, "Finished stewarding centerline for " + updated.name() + " length=" + Math.round(updated.length()) + "m nodes=" + updated.centerline().size() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.centerline_finished", updated.name(), Math.round(updated.length()), updated.centerline().size()));
         return updated.centerline().size();
     }
 
@@ -1689,7 +1697,7 @@ public final class OWRCommands {
         ServerPlayer player = context.getSource().getPlayerOrException();
         TrackDefinition updated = track.withStartFinish(lineAtPlayer(player, width));
         data.upsert(updated);
-        send(context, "Set start/finish for " + updated.name() + " at " + BlockPos.containing(player.position()).toShortString() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.finish_set", updated.name(), BlockPos.containing(player.position()).toShortString()));
         return 1;
     }
 
@@ -1703,7 +1711,7 @@ public final class OWRCommands {
         checkpoints.add(new TrackDefinition.Checkpoint(index, "CP " + index, line.left(), line.right(), true));
         TrackDefinition updated = track.withCheckpoints(checkpoints);
         data.upsert(updated);
-        send(context, "Added checkpoint " + index + " to " + updated.name() + " at " + BlockPos.containing(player.position()).toShortString() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.checkpoint_added", index, updated.name(), BlockPos.containing(player.position()).toShortString()));
         return index;
     }
 
@@ -1711,12 +1719,12 @@ public final class OWRCommands {
         TrackDefinitionsData data = trackData(context);
         Optional<TrackDefinition> active = data.activeTrack(dimensionId(context));
         if (active.isEmpty()) {
-            send(context, "No active stewarding track selected.");
+            send(context, Component.translatable("command.openwheelracing.steward.no_active_track"));
             return 0;
         }
         TrackDefinition track = active.get();
         data.upsert(track.withCheckpoints(List.of()));
-        send(context, "Cleared checkpoints for " + track.name() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.checkpoints_cleared", track.name()));
         return 1;
     }
 
@@ -1730,7 +1738,7 @@ public final class OWRCommands {
         TrackDefinitionsData data = trackData(context);
         Optional<TrackDefinition> active = data.activeTrack(dimensionId(context));
         if (active.isEmpty()) {
-            send(context, "No active stewarding track selected.");
+            send(context, Component.translatable("command.openwheelracing.steward.no_active_track"));
             return 0;
         }
         ServerPlayer player = context.getSource().getPlayerOrException();
@@ -1740,7 +1748,7 @@ public final class OWRCommands {
         gridSlots.sort(java.util.Comparator.comparingInt(TrackDefinition.GridSlot::index));
         TrackDefinition updated = track.withGridSlots(gridSlots);
         data.upsert(updated);
-        send(context, "Set grid slot " + index + " for " + updated.name() + " at " + BlockPos.containing(player.position()).toShortString() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.grid_slot_set", index, updated.name(), BlockPos.containing(player.position()).toShortString()));
         return index;
     }
 
@@ -1748,12 +1756,12 @@ public final class OWRCommands {
         TrackDefinitionsData data = trackData(context);
         Optional<TrackDefinition> active = data.activeTrack(dimensionId(context));
         if (active.isEmpty()) {
-            send(context, "No active stewarding track selected.");
+            send(context, Component.translatable("command.openwheelracing.steward.no_active_track"));
             return 0;
         }
         TrackDefinition track = active.get();
         data.upsert(track.withGridSlots(List.of()));
-        send(context, "Cleared grid slots for " + track.name() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.grid_slots_cleared", track.name()));
         return 1;
     }
 
@@ -1761,7 +1769,7 @@ public final class OWRCommands {
         TrackDefinitionsData data = trackData(context);
         Optional<TrackDefinition> active = data.activeTrack(dimensionId(context));
         if (active.isEmpty()) {
-            send(context, "No active stewarding track selected.");
+            send(context, Component.translatable("command.openwheelracing.steward.no_active_track"));
             return 0;
         }
         ServerPlayer player = context.getSource().getPlayerOrException();
@@ -1771,7 +1779,9 @@ public final class OWRCommands {
         boundaries.add(new TrackDefinition.BoundarySample(side, pointAtPlayer(player), distance));
         TrackDefinition updated = track.withBoundaries(boundaries);
         data.upsert(updated);
-        send(context, "Added " + side.name().toLowerCase(java.util.Locale.ROOT) + " boundary sample to " + updated.name() + " at " + BlockPos.containing(player.position()).toShortString() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.boundary_added",
+            Component.translatable("command.openwheelracing.steward.side." + side.name().toLowerCase(java.util.Locale.ROOT)), updated.name(),
+            BlockPos.containing(player.position()).toShortString()));
         return boundaries.size();
     }
 
@@ -1779,12 +1789,12 @@ public final class OWRCommands {
         TrackDefinitionsData data = trackData(context);
         Optional<TrackDefinition> active = data.activeTrack(dimensionId(context));
         if (active.isEmpty()) {
-            send(context, "No active stewarding track selected.");
+            send(context, Component.translatable("command.openwheelracing.steward.no_active_track"));
             return 0;
         }
         TrackDefinition track = active.get();
         data.upsert(track.withBoundaries(List.of()));
-        send(context, "Cleared boundary samples for " + track.name() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.boundaries_cleared", track.name()));
         return 1;
     }
 
@@ -1843,7 +1853,8 @@ public final class OWRCommands {
         lines.add(line);
         lines.sort(java.util.Comparator.comparing(TrackDefinition.StewardLine::type).thenComparingInt(TrackDefinition.StewardLine::index));
         data.upsert(track.withStewardLines(lines));
-        send(context, "Set " + line.type().serializedName() + " " + line.index() + " for " + track.name() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.line_set",
+            Component.translatable("command.openwheelracing.steward.line_type." + line.type().serializedName()), line.index(), track.name()));
         return line.index();
     }
 
@@ -1851,12 +1862,14 @@ public final class OWRCommands {
         TrackDefinition track = activeOrDefaultTrack(context);
         List<TrackDefinition.StewardLine> lines = track.stewardLines();
         if (lines.isEmpty()) {
-            send(context, "No stewarding lines defined for " + track.name() + ".");
+            send(context, Component.translatable("command.openwheelracing.steward.no_lines", track.name()));
             return 0;
         }
-        send(context, "Stewarding lines for " + track.name() + ":");
+        send(context, Component.translatable("command.openwheelracing.steward.lines_header", track.name()));
         for (TrackDefinition.StewardLine line : lines) {
-            send(context, "- " + line.type().serializedName() + " " + line.index() + " [" + formatPoint(line.left()) + " -> " + formatPoint(line.right()) + "]");
+            send(context, Component.translatable("command.openwheelracing.steward.line_row",
+                Component.translatable("command.openwheelracing.steward.line_type." + line.type().serializedName()), line.index(),
+                formatPoint(line.left()), formatPoint(line.right())));
         }
         return lines.size();
     }
@@ -1869,7 +1882,7 @@ public final class OWRCommands {
         TrackDefinitionsData data = trackData(context);
         Optional<TrackDefinition> active = data.activeTrack(dimensionId(context));
         if (active.isEmpty()) {
-            send(context, "No active stewarding track selected.");
+            send(context, Component.translatable("command.openwheelracing.steward.no_active_track"));
             return 0;
         }
         int index = IntegerArgumentType.getInteger(context, "index");
@@ -1878,11 +1891,13 @@ public final class OWRCommands {
             .filter(line -> line.type() != type || line.index() != index)
             .toList();
         if (lines.size() == track.stewardLines().size()) {
-            send(context, "No " + type.serializedName() + " " + index + " exists.");
+            send(context, Component.translatable("command.openwheelracing.steward.line_missing",
+                Component.translatable("command.openwheelracing.steward.line_type." + type.serializedName()), index));
             return 0;
         }
         data.upsert(track.withStewardLines(lines));
-        send(context, "Removed " + type.serializedName() + " " + index + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.line_removed",
+            Component.translatable("command.openwheelracing.steward.line_type." + type.serializedName()), index));
         return 1;
     }
 
@@ -1890,11 +1905,11 @@ public final class OWRCommands {
         TrackDefinitionsData data = trackData(context);
         Optional<TrackDefinition> active = data.activeTrack(dimensionId(context));
         if (active.isEmpty()) {
-            send(context, "No active stewarding track selected.");
+            send(context, Component.translatable("command.openwheelracing.steward.no_active_track"));
             return 0;
         }
         data.upsert(active.get().withStewardLines(List.of()));
-        send(context, "Cleared stewarding lines for " + active.get().name() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.lines_cleared", active.get().name()));
         return 1;
     }
 
@@ -1902,13 +1917,13 @@ public final class OWRCommands {
         ServerPlayer player = context.getSource().getPlayerOrException();
         if (!visible) {
             OWRNetwork.sendStewardLineOverlay(player, false, null, 0);
-            send(context, "Stewarding lines hidden for your client.");
+            send(context, Component.translatable("command.openwheelracing.steward.lines_hidden"));
             return 1;
         }
         TrackDefinitionsData data = trackData(context);
         TrackDefinition track = activeOrDefaultTrack(context);
         OWRNetwork.sendStewardLineOverlay(player, true, track, data.getRevision());
-        send(context, "Showing " + track.stewardLines().size() + " stewarding lines for your client.");
+        send(context, Component.translatable("command.openwheelracing.steward.lines_shown", track.stewardLines().size()));
         return track.stewardLines().size();
     }
 
@@ -1917,7 +1932,7 @@ public final class OWRCommands {
         try {
             return TrackDefinition.StewardLineType.fromSerializedName(value);
         } catch (IllegalArgumentException ignored) {
-            send(context, "Unknown line type: " + value + ". Use checkpoint, sector_split, pit_limit_start, pit_limit_end, safety_car_line, drs_detection, or drs_activation.");
+            send(context, Component.translatable("command.openwheelracing.steward.unknown_line_type", value));
             return null;
         }
     }
@@ -1930,17 +1945,17 @@ public final class OWRCommands {
         TrackDefinitionsData data = trackData(context);
         Optional<TrackDefinition> active = data.activeTrack(dimensionId(context));
         if (active.isEmpty()) {
-            send(context, "No active stewarding track selected.");
+            send(context, Component.translatable("command.openwheelracing.steward.no_active_track"));
             return 0;
         }
         TrackDefinition track = active.get();
         if (track.centerline().size() < 2) {
-            send(context, "Centerline needs at least two points before AI waypoints can be generated.");
+            send(context, Component.translatable("command.openwheelracing.steward.centerline_required_for_ai"));
             return 0;
         }
         TrackDefinition updated = track.withAiLine(TrackStewardingGeometryBuilder.aiLineFromCenterline(track.centerline()));
         data.upsert(updated);
-        send(context, "Generated " + updated.aiLine().size() + " AI waypoints for " + updated.name() + ".");
+        send(context, Component.translatable("command.openwheelracing.steward.ai_waypoints_generated", updated.aiLine().size(), updated.name()));
         return updated.aiLine().size();
     }
 
@@ -1976,7 +1991,7 @@ public final class OWRCommands {
         try {
             return UUID.fromString(value);
         } catch (IllegalArgumentException ignored) {
-            send(context, "Invalid track id: " + value);
+            send(context, Component.translatable("command.openwheelracing.steward.invalid_track_id", value));
             return null;
         }
     }
@@ -1992,11 +2007,11 @@ public final class OWRCommands {
         if (!tracks.isEmpty()) {
             TrackDefinition selected = tracks.getFirst();
             data.setActiveTrack(selected.trackId(), dimensionId);
-            send(context, "Selected stewarding track " + selected.name() + " [" + selected.trackId() + "].");
+            send(context, Component.translatable("command.openwheelracing.steward.track_selected_named", selected.name(), selected.trackId()));
             return selected;
         }
         TrackDefinition created = data.createEmpty("Default Track", dimensionId);
-        send(context, "Created and selected stewarding track " + created.name() + " [" + created.trackId() + "].");
+        send(context, Component.translatable("command.openwheelracing.steward.track_created_named", created.name(), created.trackId()));
         return created;
     }
 
@@ -2012,10 +2027,7 @@ public final class OWRCommands {
         return context.getSource().getLevel().dimension().identifier().toString();
     }
 
-    private static void send(CommandContext<CommandSourceStack> context, String message) {
-        context.getSource().sendSuccess(() -> Component.literal(message), false);
-        if (context.getSource().getEntity() instanceof ServerPlayer player) {
-            OWRNetwork.sendCommandFeedback(player, message);
-        }
+    private static void send(CommandContext<CommandSourceStack> context, Component message) {
+        context.getSource().sendSuccess(() -> message, false);
     }
 }

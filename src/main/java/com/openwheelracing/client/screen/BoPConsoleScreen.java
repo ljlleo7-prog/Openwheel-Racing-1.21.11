@@ -14,15 +14,15 @@ public final class BoPConsoleScreen extends Screen {
     private final Screen parent;
     private RaceDirectorSnapshot snapshot;
     public BoPConsoleScreen(Screen parent, RaceDirectorSnapshot snapshot) {
-        super(Component.literal("Balance of Performance")); this.parent = parent; this.snapshot = snapshot;
+        super(Component.translatable("screen.openwheelracing.bop.title")); this.parent = parent; this.snapshot = snapshot;
     }
     public void applySnapshot(RaceDirectorSnapshot snapshot) { this.snapshot = snapshot; rebuildWidgets(); }
     @Override protected void init() { rebuildWidgets(); }
     @Override protected void rebuildWidgets() {
         clearWidgets();
-        addRenderableWidget(Button.builder(Component.literal("Back"), b -> Minecraft.getInstance().setScreen(parent)).bounds(width / 2 - 250, 24, 50, 18).build());
-        addRenderableWidget(Button.builder(Component.literal("LAPS -"), b -> setLaps(snapshot.bopSelectedLaps() - 1)).bounds(width / 2 - 190, 24, 52, 18).build());
-        addRenderableWidget(Button.builder(Component.literal("LAPS +"), b -> setLaps(snapshot.bopSelectedLaps() + 1)).bounds(width / 2 - 132, 24, 52, 18).build());
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.common.back"), b -> Minecraft.getInstance().setScreen(parent)).bounds(width / 2 - 250, 24, 50, 18).build());
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.bop.laps_minus"), b -> setLaps(snapshot.bopSelectedLaps() - 1)).bounds(width / 2 - 190, 24, 52, 18).build());
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.bop.laps_plus"), b -> setLaps(snapshot.bopSelectedLaps() + 1)).bounds(width / 2 - 132, 24, 52, 18).build());
         int y = 66;
         for (BoPDriverRow row : snapshot.bopDrivers().stream().limit(10).toList()) {
             int rowY = y;
@@ -43,12 +43,12 @@ public final class BoPConsoleScreen extends Screen {
         graphics.fill(0, 0, width, height, 0xFF15191F);
         graphics.fill(width / 2 - 260, 14, width / 2 + 300, Math.min(height - 18, 82 + Math.min(10, snapshot.bopDrivers().size()) * 22), 0xFF20262D);
         graphics.drawCenteredString(font, title, width / 2, 16, 0xFFE8EDF2);
-        graphics.drawString(font, "Average of " + snapshot.bopSelectedLaps() + " fastest valid laps from entire history", width / 2 - 245, 42, 0xFFC9D1D9);
-        graphics.drawString(font, "DRIVER", width / 2 - 245, 54, 0xFF7EE787);
-        graphics.drawString(font, "AVG / RECORD", width / 2 - 55, 54, 0xFF7EE787);
-        graphics.drawString(font, "WEIGHT %", width / 2 + 100, 54, 0xFF7EE787);
-        graphics.drawString(font, "POWER %", width / 2 + 185, 54, 0xFF7EE787);
-        graphics.drawString(font, "EST LAP", width / 2 + 250, 54, 0xFF7EE787);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.bop.history_summary", snapshot.bopSelectedLaps()), width / 2 - 245, 42, 0xFFC9D1D9);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.bop.driver"), width / 2 - 245, 54, 0xFF7EE787);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.bop.avg_record"), width / 2 - 55, 54, 0xFF7EE787);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.bop.weight"), width / 2 + 100, 54, 0xFF7EE787);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.bop.power"), width / 2 + 185, 54, 0xFF7EE787);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.bop.estimated_lap"), width / 2 + 250, 54, 0xFF7EE787);
         int y = 68;
         for (BoPDriverRow row : snapshot.bopDrivers().stream().limit(10).toList()) {
             graphics.drawString(font, fit(row.driverName() + " (" + row.sampleLaps() + ")", 145), width / 2 - 245, y, 0xFFE8EDF2);

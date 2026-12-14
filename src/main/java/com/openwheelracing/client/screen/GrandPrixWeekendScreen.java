@@ -106,16 +106,16 @@ public final class GrandPrixWeekendScreen extends Screen {
         boolean editable = info.eventState().equals("DRAFT");
         int x = left + 382;
         sessionNameBox = edit(x, top + 106, 224, 16, 40, sessionName, "screen.openwheelracing.gp_weekend.session_name");
-        addRenderableWidget(Button.builder(Component.literal("Type: " + type.toUpperCase(Locale.ROOT)), button -> cycleType())
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.gp_weekend.type", Component.translatable("screen.openwheelracing.gp_weekend.type." + type)), button -> cycleType())
             .bounds(x, top + 127, 108, 18).build());
-        addRenderableWidget(Button.builder(Component.literal("Format: " + format.toUpperCase(Locale.ROOT)), button -> cycleFormat())
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.gp_weekend.format", Component.translatable("screen.openwheelracing.gp_weekend.format." + format)), button -> cycleFormat())
             .bounds(x + 116, top + 127, 108, 18).build());
         durationBox = edit(x, top + 158, 108, 16, 6, duration, "screen.openwheelracing.gp_weekend.duration");
         lapLimitBox = edit(x + 116, top + 158, 108, 16, 5, laps, "screen.openwheelracing.gp_weekend.laps");
         countdownBox = edit(x, top + 188, 108, 16, 4, countdown, "screen.openwheelracing.gp_weekend.countdown_seconds");
         graceBox = edit(x + 116, top + 188, 108, 16, 5, grace, "screen.openwheelracing.gp_weekend.grace");
         worldTimeBox = edit(x, top + 218, 108, 16, 5, worldTime, "screen.openwheelracing.gp_weekend.world_time");
-        addRenderableWidget(Button.builder(Component.literal("Grid: " + gridSource.toUpperCase(Locale.ROOT)), button -> cycleGrid())
+        addRenderableWidget(Button.builder(Component.translatable("screen.openwheelracing.gp_weekend.grid", Component.translatable("screen.openwheelracing.gp_weekend.grid." + gridSource)), button -> cycleGrid())
             .bounds(x + 116, top + 217, 108, 18).build());
         Button add = Button.builder(Component.translatable("screen.openwheelracing.gp_weekend.add_session"), button -> addSession())
             .bounds(x, top + 239, 224, 18).build();

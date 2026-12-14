@@ -173,7 +173,9 @@ public final class TeamVaultTransfers {
                     return Result.PENDING;
                 if (!family.equals(family(delivered)) || !itemId.equals(identity(delivered, family)))
                     return Result.PENDING;
-                if (reply.has("rating") && (family.equals("car") || family.equals("chassis") || family.equals("steering_controls"))) {
+                if (reply.has("rating") && (family.equals("car") || family.equals("chassis") || family.equals("engine")
+                        || family.equals("gearbox") || family.equals("front_wing") || family.equals("rear_wing")
+                        || family.equals("steering_controls") || family.equals("racing_electronics"))) {
                     int rating = reply.get("rating").getAsInt();
                     if (rating >= 75 && rating <= 125) delivered.set(OWRDataComponents.PART_RATING.get(), rating);
                 }

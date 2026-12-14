@@ -36,7 +36,7 @@ public final class PitLaneSurveyRuntime {
         recorder.recording = true;
         recorder.add(car.getX(), car.getY(), car.getZ());
         sendOverlay(player, recorder, true);
-        player.displayClientMessage(net.minecraft.network.chat.Component.literal("Pit-lane survey recording started at entry"), true);
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.openwheelracing.pit_survey.recording_started"), true);
     }
 
     public static void onExit(OpenwheelCarEntity car) {
@@ -46,7 +46,8 @@ public final class PitLaneSurveyRuntime {
         recorder.add(car.getX(), car.getY(), car.getZ());
         Finish finish = save(player, recorder);
         if (finish.success()) RECORDERS.remove(player.getUUID());
-        player.displayClientMessage(net.minecraft.network.chat.Component.literal("Pit-lane survey " + finish.message()), true);
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(finish.success()
+            ? "message.openwheelracing.pit_survey.saved" : "message.openwheelracing.pit_survey.failed", finish.samples()), true);
     }
 
     public static void recordMovement(OpenwheelCarEntity car) {
@@ -58,8 +59,8 @@ public final class PitLaneSurveyRuntime {
 
     public static Finish finish(ServerPlayer player) {
         Recorder recorder = RECORDERS.get(player.getUUID());
-        if (recorder == null) return new Finish(false, "no active pit-lane survey", 0);
-        if (!recorder.recording) return new Finish(false, "armed; cross the pit entry line first", 0);
+        if (recorder == null) return new Finish(false, 0);
+        if (!recorder.recording) return new Finish(false, 0);
         Finish finish = save(player, recorder);
         if (finish.success()) RECORDERS.remove(player.getUUID());
         return finish;
@@ -71,15 +72,15 @@ public final class PitLaneSurveyRuntime {
         return recorder == null ? Optional.empty() : Optional.of(new Status(recorder.trackName, recorder.recording, recorder.points.size()));
     }
 
-    public record Finish(boolean success, String message, int samples) {}
+    public record Finish(boolean success, int samples) {}
     public record Status(String trackName, boolean recording, int samples) {}
 
     private static Finish save(ServerPlayer player, Recorder recorder) {
-        if (recorder.points.size() < 2) return new Finish(false, "needs at least two samples", recorder.points.size());
+        if (recorder.points.size() < 2) return new Finish(false, recorder.points.size());
         PitLaneSurveyData.Route route = new PitLaneSurveyData.Route(recorder.trackId, recorder.points);
         PitLaneSurveyData.get((ServerLevel) player.level()).put(route);
         sendSavedOverlay(player, recorder, route);
-        return new Finish(true, "saved automatically at exit", recorder.points.size());
+        return new Finish(true, recorder.points.size());
     }
 
     private static void sendOverlay(ServerPlayer player, Recorder recorder, boolean recording) {

@@ -2,6 +2,7 @@ package com.openwheelracing.client.telemetry;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 
 import java.util.List;
 
@@ -16,16 +17,16 @@ public final class SpeedTraceGraphRenderer {
         List<MonitorTelemetryClient.Sample> current = MonitorTelemetryClient.current();
         int[] best = MonitorTelemetryClient.bestSpeeds();
         graphics.fill(x, y, x + width, y + height, 0xFF15191F);
-        graphics.drawString(font, "Speed / route distance", x + 4, y + 3, 0xFFE8EDF2, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.graph.speed_distance"), x + 4, y + 3, 0xFFE8EDF2, false);
         graphics.fill(x + 4, y + 15, x + 12, y + 17, CURRENT_COLOR);
-        graphics.drawString(font, "Current", x + 16, y + 12, 0xFFC9D1D9, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.graph.current"), x + 16, y + 12, 0xFFC9D1D9, false);
         for (int px = x + 70; px < x + 78; px += 3) graphics.fill(px, y + 15, px + 2, y + 17, BEST_COLOR);
-        graphics.drawString(font, "Personal best", x + 82, y + 12, 0xFFC9D1D9, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.graph.personal_best"), x + 82, y + 12, 0xFFC9D1D9, false);
         int plotX = x + 28, plotY = y + 29, plotW = width - 34, plotH = height - 42;
         graphics.fill(plotX, plotY, plotX + 1, plotY + plotH, 0xFF56616C);
         graphics.fill(plotX, plotY + plotH, plotX + plotW, plotY + plotH + 1, 0xFF56616C);
         if (routeLength <= 0.0f) {
-            graphics.drawString(font, "NO ROUTE TELEMETRY", plotX + 8, plotY + plotH / 2, 0xFF88909A, false);
+            graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.graph.no_telemetry"), plotX + 8, plotY + plotH / 2, 0xFF88909A, false);
             return;
         }
         float maxSpeed = 100.0f;

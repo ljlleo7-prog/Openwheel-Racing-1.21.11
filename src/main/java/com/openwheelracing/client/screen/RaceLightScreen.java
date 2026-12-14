@@ -40,7 +40,7 @@ public class RaceLightScreen extends AbstractContainerScreen<RaceLightMenu> {
         graphics.drawString(font, title, 8, 7, 0xFFF0F3F5, false);
         Component status = switch (menu.getLightType()) {
             case FLAG -> menu.hasRouteAssignment()
-                ? Component.translatable("screen.openwheelracing.race_light.flag_status", String.format(java.util.Locale.ROOT, "%.1f", menu.getAssignedRouteDistance()), menu.getAssignmentConfidence(), menu.isManualRouteChoice() ? "MANUAL" : "AUTO")
+                ? Component.translatable("screen.openwheelracing.race_light.flag_status", String.format(java.util.Locale.ROOT, "%.1f", menu.getAssignedRouteDistance()), menu.getAssignmentConfidence(), Component.translatable(menu.isManualRouteChoice() ? "screen.openwheelracing.race_light.manual" : "screen.openwheelracing.race_light.auto"))
                 : Component.translatable("screen.openwheelracing.race_light.unassigned");
             case START -> Component.translatable("screen.openwheelracing.race_light.start_order", menu.getStartOrder());
             case PIT -> Component.translatable("screen.openwheelracing.race_light.pit_mode", menu.getPitMode().name());

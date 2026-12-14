@@ -177,28 +177,29 @@ public class CarAssemblyMenu extends AbstractContainerMenu {
     }
 
     private void addWorkstationSlots(Container container) {
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_CHASSIS, 18, 34));
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_ENGINE, 44, 34));
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_TIRES, 70, 34));
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_ELECTRONICS, 96, 34));
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_GEARBOX, 18, 72));
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_STEERING_CONTROLS, 44, 72));
-        addSlot(new CarTuningSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_OUTPUT, 130, 45));
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_FRONT_WING, 70, 72));
-        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_REAR_WING, 96, 72));
+        // Positioned directly over corresponding parts of the 96x128 top-down F1 schematic at (18, 24).
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_CHASSIS, 34, 86));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_ENGINE, 58, 96));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_TIRES, 28, 48));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_ELECTRONICS, 82, 86));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_GEARBOX, 58, 116));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_STEERING_CONTROLS, 58, 66));
+        addSlot(new CarTuningSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_OUTPUT, 136, 76));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_FRONT_WING, 58, 28));
+        addSlot(new ComponentSlot(container, CarAssemblyWorkstationBlockEntity.SLOT_REAR_WING, 58, 136));
     }
 
     private void addPlayerInventory(Inventory playerInventory) {
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
-                addSlot(new Slot(playerInventory, column + row * 9 + 9, 46 + column * 18, 136 + row * 18));
+                addSlot(new Slot(playerInventory, column + row * 9 + 9, 46 + column * 18, 160 + row * 18));
             }
         }
     }
 
     private void addPlayerHotbar(Inventory playerInventory) {
         for (int column = 0; column < 9; column++) {
-            addSlot(new Slot(playerInventory, column, 46 + column * 18, 194));
+            addSlot(new Slot(playerInventory, column, 46 + column * 18, 218));
         }
     }
 

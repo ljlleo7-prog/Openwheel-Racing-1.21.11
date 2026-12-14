@@ -563,8 +563,8 @@ public class TrackEditorScreen extends Screen {
         graphics.fill(x, y, x + panelWidth, y + panelHeight, 0x88000000);
         graphics.renderOutline(x, y, panelWidth, panelHeight, 0xFFDA1A20);
         graphics.drawString(font, title, x + 6, y + 6, 0xFFFFFFFF, false);
-        graphics.drawString(font, Component.translatable("screen.openwheelracing.track_editor.hud_line1", mode().name(), material().name(), trackWidth, blocksPerPixel()), x + 6, y + 18, 0xFFE6E6E6, false);
-        graphics.drawString(font, Component.translatable("screen.openwheelracing.track_editor.hud_line2", preset().displayName(), runoffMaterial().name(), editY, elevationModeText(), surfaceApplicationText()), x + 6, y + 30, 0xFFE6E6E6, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.track_editor.hud_line1", modeText(), materialText(material()), trackWidth, blocksPerPixel()), x + 6, y + 18, 0xFFE6E6E6, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.track_editor.hud_line2", preset().displayName(), materialText(runoffMaterial()), editY, elevationModeText(), surfaceApplicationText()), x + 6, y + 30, 0xFFE6E6E6, false);
         graphics.drawString(font, Component.translatable("screen.openwheelracing.track_editor.hud_line3", points.size(), requiredPointsText(), PENDING_QUEUE.size(), clearHeight), x + 6, y + 42, 0xFFE6E6E6, false);
         graphics.drawString(font, Component.translatable("screen.openwheelracing.track_editor.hud_hint"), x + 6, y + 54, 0xFFB7FFB7, false);
         if (showHelp) {
@@ -1263,6 +1263,14 @@ public class TrackEditorScreen extends Screen {
 
     private Component elevationModeText() {
         return Component.translatable(surfaceElevationMode ? "screen.openwheelracing.track_editor.elevation.surface" : "screen.openwheelracing.track_editor.elevation.height");
+    }
+
+    private Component modeText() {
+        return Component.translatable("screen.openwheelracing.track_editor.mode." + mode().name().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    private Component materialText(TrackEditorMaterial value) {
+        return Component.translatable("screen.openwheelracing.track_editor.material." + value.name().toLowerCase(java.util.Locale.ROOT));
     }
 
     private Component surfaceApplicationText() {

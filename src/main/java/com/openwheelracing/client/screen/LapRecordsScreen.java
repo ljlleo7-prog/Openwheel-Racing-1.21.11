@@ -36,7 +36,7 @@ public final class LapRecordsScreen extends Screen {
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC);
 
     public LapRecordsScreen(Screen parent) {
-        super(Component.literal("Lap records"));
+        super(Component.translatable("screen.openwheelracing.lap_records.all"));
         this.parent = parent;
     }
 
@@ -146,7 +146,7 @@ public final class LapRecordsScreen extends Screen {
                 String distance = row.traveledMeters() < 0 ? t("unknown") : String.format(java.util.Locale.ROOT, "%.1f m", row.traveledMeters());
                 line(g, t("tyre_row", tyre, row.tyreWearPercent(), distance), x, y + 53, panelWidth, 0xFFC9D1D9);
                 line(g, t("bop_row", bop, row.damagePercent()), x, y + 65, panelWidth, 0xFFC9D1D9);
-                line(g, row.invalidated() ? row.invalidationReason() : "CP " + row.checkpointCount() + " / Damage " + row.damagePercent() + "%", x, y + 80, panelWidth - 174, color);
+                line(g, row.invalidated() ? invalidationReason(row.invalidationReason()) : t("checkpoints_damage", row.checkpointCount(), row.damagePercent()), x, y + 80, panelWidth - 174, color);
             }
         }
         if (rows.isEmpty()) g.drawCenteredString(font, error.isEmpty() ? t("no_matches") : error, width / 2, 138, 0xFFFFCC88);
@@ -156,6 +156,22 @@ public final class LapRecordsScreen extends Screen {
 
     private void line(GuiGraphics g, String text, int x, int y, int width, int color) {
         g.drawString(font, font.plainSubstrByWidth(text, Math.max(0, width - 12)), x + 6, y, color, false);
+    }
+    private static String invalidationReason(String reason) {
+        String suffix = switch (reason) {
+            case "car destroyed" -> "car_destroyed";
+            case "driver left car" -> "driver_left_car";
+            case "four wheels off track" -> "four_wheels_off_track";
+            case "marshal recovery" -> "marshal_recovery";
+            case "missed checkpoints" -> "missed_checkpoints";
+            case "no checkpoints crossed" -> "no_checkpoints_crossed";
+            case "position discontinuity" -> "position_discontinuity";
+            case "reverse checkpoint pass" -> "reverse_checkpoint_pass";
+            case "reverse pass" -> "reverse_pass";
+            case "unobserved position change" -> "unobserved_position_change";
+            default -> null;
+        };
+        return suffix == null ? reason : Component.translatable("message.openwheelracing.lap.invalid_reason." + suffix).getString();
     }
     private static String t(String key, Object... args) { return Component.translatable("screen.openwheelracing.lap_records." + key, args).getString(); }
     private static String time(int millis) { return String.format(java.util.Locale.ROOT, "%d:%02d.%03d", millis / 60000, millis / 1000 % 60, millis % 1000); }

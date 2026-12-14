@@ -31,7 +31,9 @@ public final class WeatherCommands {
             }))
             .then(Commands.literal("list").executes(context -> {
                 for (var region : RegionalWeather.regions(context.getSource().getLevel())) {
-                    context.getSource().sendSuccess(() -> Component.literal(region.toString()), false);
+                    context.getSource().sendSuccess(() -> Component.translatable("weather.openwheelracing.region_row", region.name(),
+                        region.minX(), region.minZ(), region.maxX(), region.maxZ(), region.wetChance(), region.stormChance(), region.snowChance(),
+                        region.periodTicks() / 20), false);
                 }
                 return 1;
             }))
@@ -39,7 +41,7 @@ public final class WeatherCommands {
                 .then(Commands.argument("name", StringArgumentType.word()).executes(context -> {
                     boolean removed = RegionalWeatherData.get(context.getSource().getLevel()).remove(StringArgumentType.getString(context, "name"));
                     sync(context);
-                    context.getSource().sendSuccess(() -> Component.literal(removed ? "Weather region removed." : "Weather region not found."), true);
+                    context.getSource().sendSuccess(() -> Component.translatable(removed ? "weather.openwheelracing.region_removed" : "weather.openwheelracing.region_not_found"), true);
                     return removed ? 1 : 0;
                 })))
             .then(Commands.literal("set").requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
@@ -59,17 +61,17 @@ public final class WeatherCommands {
         var source = context.getSource();
         String name = StringArgumentType.getString(context, "name");
         try {
-            if (name.equals("default")) throw new IllegalArgumentException("The name default is reserved.");
+            if (name.equals("default")) throw new IllegalArgumentException();
             var region = new WeatherRegion(name, integer(context, "minX"), integer(context, "minZ"),
                 integer(context, "maxX"), integer(context, "maxZ"), DoubleArgumentType.getDouble(context, "wetChance"),
                 DoubleArgumentType.getDouble(context, "stormChance"), DoubleArgumentType.getDouble(context, "snowChance"),
                 integer(context, "periodSeconds") * 20, source.getLevel().getSeed() ^ name.hashCode());
             RegionalWeatherData.get(source.getLevel()).put(region);
             sync(context);
-            source.sendSuccess(() -> Component.literal("Weather region saved: " + name), true);
+            source.sendSuccess(() -> Component.translatable("weather.openwheelracing.region_saved", name), true);
             return 1;
         } catch (IllegalArgumentException exception) {
-            source.sendFailure(Component.literal(exception.getMessage()));
+            source.sendFailure(Component.translatable("weather.openwheelracing.region_invalid"));
             return 0;
         }
     }

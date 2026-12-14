@@ -2256,20 +2256,20 @@ public final class OWRNetwork {
                 // the separate permission to change race controls.
                 if (!(player.containerMenu instanceof RaceDirectorMenu menu) || !menu.showsBoard()
                     || message.lapId() <= 0L) {
-                    PacketDistributor.sendToPlayer(player, new LapTelemetryResponseMessage(null, "Open the Race Director lap board first."));
+                    PacketDistributor.sendToPlayer(player, new LapTelemetryResponseMessage(null, "message.openwheelracing.lap_telemetry.open_race_director"));
                     return;
                 }
                 if (!menu.allowLapTelemetryRequest(player.level().getGameTime())) {
-                    PacketDistributor.sendToPlayer(player, new LapTelemetryResponseMessage(null, "Wait before loading another replay."));
+                    PacketDistributor.sendToPlayer(player, new LapTelemetryResponseMessage(null, "message.openwheelracing.lap_telemetry.wait_before_retry"));
                     return;
                 }
                 OWRLapRecords records = OWRLapRecords.get((ServerLevel) player.level());
                 records.getLap(message.lapId()).ifPresentOrElse(lap ->
                     LapTelemetryStore.load(((ServerLevel) player.level()).getServer(), lap, result ->
                         PacketDistributor.sendToPlayer(player, new LapTelemetryResponseMessage(result.orElse(null),
-                            result.isPresent() ? "" : "File missing or unreadable; check server log."))),
+                            result.isPresent() ? "" : "message.openwheelracing.lap_telemetry.file_unreadable"))),
                     () -> PacketDistributor.sendToPlayer(player, new LapTelemetryResponseMessage(null,
-                        "Lap record missing in this dimension.")));
+                        "message.openwheelracing.lap_telemetry.record_missing")));
             });
         }
     }
@@ -2365,8 +2365,8 @@ public final class OWRNetwork {
                 if (player.level().getEntity(message.entityId) instanceof OpenwheelCarEntity car && car.isBasicAiOwned()) {
                     boolean changed = com.openwheelracing.content.ai.BasicAiFleetManager.requestPush(car);
                     sendCommandFeedback(player, changed
-                        ? "AI push accepted: " + com.openwheelracing.content.ai.BasicAiFleetManager.calibrationStatus(car)
-                        : "AI push refused: car is already at the maximum trial envelope.");
+                        ? "command.openwheelracing.ai.push_accepted"
+                        : "command.openwheelracing.ai.push_at_limit");
                     sendRaceDirectorSnapshot(player, menu.createSnapshot(player.level()));
                 }
             });
@@ -3082,7 +3082,10 @@ public final class OWRNetwork {
             Object gui = minecraftClass.getField("gui").get(minecraft);
             Object chat = gui.getClass().getMethod("getChat").invoke(gui);
             Method addMessage = chat.getClass().getMethod("addMessage", Component.class);
-            addMessage.invoke(chat, Component.literal("[OWR] " + message.message));
+            Component feedback = message.message.startsWith("command.openwheelracing.")
+                ? Component.translatable(message.message)
+                : Component.literal(message.message);
+            addMessage.invoke(chat, Component.literal("[OWR] ").append(feedback));
         } catch (ReflectiveOperationException ignored) {
         }
     }

@@ -34,9 +34,9 @@ public class RefineryScreen extends AbstractContainerScreen<RefineryMenu> {
             graphics.fill(x + 39, y + 58 - burn, x + 51, y + 58, 0xFFFF6A00);
         }
 
-        graphics.drawString(font, "Crude", x + 29, y + 12, 0xFF404040, false);
-        graphics.drawString(font, "Fuel", x + 33, y + 52, 0xFF404040, false);
-        graphics.drawString(font, "Tower", x + 80, y + 22, 0xFF404040, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.refinery.crude"), x + 29, y + 12, 0xFF404040, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.refinery.fuel"), x + 33, y + 52, 0xFF404040, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.refinery.tower"), x + 80, y + 22, 0xFF404040, false);
     }
 
     @Override

@@ -22,8 +22,8 @@ final class ComponentDamageDisplay {
     }
 
     static void drawCompact(GuiGraphics graphics, Font font, CarComponentDamage damage, int x, int y, int color) {
-        graphics.drawString(font, String.format("FW %d  RW %d  CH %d  EN %d", damage.frontEnd(), damage.rearEnd(), damage.chassis(), damage.engine()), x, y, color, false);
-        graphics.drawString(font, String.format("FL %d  FR %d  RL %d  RR %d", damage.frontLeftWheel(), damage.frontRightWheel(), damage.rearLeftWheel(), damage.rearRightWheel()), x, y + 12, color, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.damage.summary_a", damage.frontEnd(), damage.rearEnd(), damage.chassis(), damage.engine()), x, y, color, false);
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.damage.summary_b", damage.frontLeftWheel(), damage.frontRightWheel(), damage.rearLeftWheel(), damage.rearRightWheel()), x, y + 12, color, false);
     }
 
     private static void drawValue(GuiGraphics graphics, Font font, String key, int damage, int x, int y) {

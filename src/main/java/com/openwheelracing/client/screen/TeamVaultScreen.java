@@ -302,7 +302,9 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
 
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // The vault paints its backdrop without a blur pass (Minecraft 1.21.11 one-blur-pass rule).
+        // Paint manual dim backdrop without a blur pass, then invoke renderBg().
+        graphics.fill(0, 0, width, height, 0xA40D121A);
+        renderBg(graphics, partialTick, mouseX, mouseY);
     }
 
     @Override
@@ -311,7 +313,6 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0xA40D121A);
         super.render(graphics, mouseX, mouseY, partialTick);
         renderHoveredTooltips(graphics, mouseX, mouseY);
     }

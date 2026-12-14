@@ -94,32 +94,32 @@ public final class OWRClientCommands {
             return 0;
         }
         if (physicsCaptureCar != null && physicsCaptureCar.isPhysicsTelemetryActive()) {
-            source.sendFailure(Component.literal("Physics logging is already active."));
+            source.sendFailure(Component.translatable("command.openwheelracing.physics.already_active"));
             return 0;
         }
         try {
             var path = car.startClientPhysicsTelemetry(mc.gameDirectory.toPath().resolve("logs").resolve("openwheelracing-physics"));
             physicsCaptureCar = car;
-            source.sendSuccess(() -> Component.literal("Physics logging started at " + path.toAbsolutePath()), false);
+            source.sendSuccess(() -> Component.translatable("command.openwheelracing.physics.started", path.toAbsolutePath()), false);
             return 1;
         } catch (java.io.IOException exception) {
-            source.sendFailure(Component.literal("Physics logging failed: " + exception.getMessage()));
+            source.sendFailure(Component.translatable("command.openwheelracing.physics.failed", exception.getMessage()));
             return 0;
         }
     }
 
     private static int stopPhysicsCapture(CommandSourceStack source) {
         if (physicsCaptureCar == null || !physicsCaptureCar.isPhysicsTelemetryActive()) {
-            source.sendFailure(Component.literal("Physics logging is not active."));
+            source.sendFailure(Component.translatable("command.openwheelracing.physics.not_active"));
             return 0;
         }
         long samples = physicsCaptureCar.getPhysicsTelemetrySampleCount();
         try {
             var path = physicsCaptureCar.stopPhysicsTelemetry();
-            source.sendSuccess(() -> Component.literal("Saved " + samples + " physics samples to " + path.toAbsolutePath()), false);
+            source.sendSuccess(() -> Component.translatable("command.openwheelracing.physics.saved", samples, path.toAbsolutePath()), false);
             return 1;
         } catch (java.io.IOException exception) {
-            source.sendFailure(Component.literal("Physics logging failed: " + exception.getMessage()));
+            source.sendFailure(Component.translatable("command.openwheelracing.physics.failed", exception.getMessage()));
             return 0;
         } finally {
             physicsCaptureCar = null;
@@ -212,10 +212,9 @@ public final class OWRClientCommands {
             return 1;
         }
         KeyboardDrivingMode mode = WheelInputSettings.get().drivingMode;
-        String description = mode == KeyboardDrivingMode.ASSISTED_KEYBOARD
-            ? "assisted keyboard only (mapped pedals and full stability assistance)"
-            : "direct joystick only (raw axes and no keyboard assistance)";
-        source.sendSuccess(() -> Component.literal("OWR input mode: " + description), false);
+        Component description = Component.translatable(mode == KeyboardDrivingMode.ASSISTED_KEYBOARD
+            ? "command.openwheelracing.input_mode.assisted" : "command.openwheelracing.input_mode.direct");
+        source.sendSuccess(() -> Component.translatable("command.openwheelracing.input_mode", description), false);
         return 1;
     }
 }
