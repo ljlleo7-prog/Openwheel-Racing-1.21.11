@@ -17,7 +17,7 @@ class ErsDeploymentProfileTest {
                 {
                   "harvest":  {"maxKw": -100, "rampStartKmh": 250, "rampEndKmh": 310, "rampEndKw": -220},
                   "balanced": {"maxKw": 240,  "rampStartKmh": 260, "rampEndKmh": 320, "rampEndKw": 60},
-                  "attack":   {"maxKw": 350,  "rampStartKmh": 300, "rampEndKmh": 360, "rampEndKw": 230}
+                  "attack":   {"maxKw": 350,  "rampStartKmh": 300, "rampEndKmh": 360, "rampEndKw": 230, "timeRampSec": 4.0, "timeRampEndKw": 150}
                 },
                 {
                   "harvest":  {"maxKw": -80,  "rampStartKmh": 250, "rampEndKmh": 310, "rampEndKw": -180},
@@ -34,6 +34,7 @@ class ErsDeploymentProfileTest {
                 "maxZones": 8,
                 "speedRampUnlocked": true,
                 "perModeUnlocked": true,
+                "timeRampUnlocked": true,
                 "deployEfficiencyPct": 6.0,
                 "harvestEfficiencyPct": 8.0
               },
@@ -73,6 +74,8 @@ class ErsDeploymentProfileTest {
 
         // Zone 1 Attack: 320 kW -> 220 kW from 300 to 350 km/h -> 270 kW at 325 km/h
         assertEquals(270_000.0, profile.evaluatePowerWatts(1800.0, OpenwheelCarEntity.ERS_MODE_ATTACK, 325.0), 1e-3);
+        // Zone 0 Attack Time Ramp: 350 kW -> 150 kW over 4.0s -> 250 kW at 2.0s (below speed ramp start)
+        assertEquals(250_000.0, profile.evaluatePowerWatts(500.0, OpenwheelCarEntity.ERS_MODE_ATTACK, 240.0, 2.0), 1e-3);
 
         // Efficiency & R&D physics multipliers
         assertEquals(1.06, profile.deployEfficiencyMult(), 1e-6);
@@ -129,9 +132,9 @@ class ErsDeploymentProfileTest {
         ErsDeploymentProfile profile = ErsDeploymentProfile.fromJson(JsonParser.parseString(json).getAsJsonObject());
         // 1010 is only 10m after 1000 (< 25m separation) so it is dropped -> 2 zones
         assertEquals(2, profile.zoneCount());
-        // Speed ramp locked -> stays flat at maxKw even at 350 km/h
-        assertEquals(140_000.0, profile.evaluatePowerWatts(1500.0, OpenwheelCarEntity.ERS_MODE_BALANCED, 350.0), 1e-3);
-        // Per-mode locked -> Attack in Zone 1 falls back to Zone 0's Attack (350 kW)
-        assertEquals(350_000.0, profile.evaluatePowerWatts(1500.0, OpenwheelCarEntity.ERS_MODE_ATTACK, 350.0), 1e-3);
+        // Default speed ramp applies even at baseline (140 kW -> 0 kW across 260..320 km/h -> 0 kW at 350 km/h)
+        assertEquals(0.0, profile.evaluatePowerWatts(1500.0, OpenwheelCarEntity.ERS_MODE_BALANCED, 350.0), 1e-3);
+        // Per-mode locked -> Attack in Zone 1 falls back to Zone 0's Attack (350->200 across 300..360 -> 225 kW at 350 km/h)
+        assertEquals(225_000.0, profile.evaluatePowerWatts(1500.0, OpenwheelCarEntity.ERS_MODE_ATTACK, 350.0), 1e-3);
     }
 }

@@ -82,6 +82,12 @@ public final class TeamVaultTransfers {
         CompoundTag operation = operation("deposit", family);
         operation.putString("id", id.toString());
         operation.putString("model", staged.getOrDefault(OWRDataComponents.PART_MODEL.get(), "stock"));
+        if (family.equals("car")) {
+            CarHardware existingHw = staged.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY);
+            CarHardware completeHw = existingHw.withBaselineDefaults(id);
+            CarHardware.applyChassis(staged, completeHw);
+            operation.putString("installedComponents", serializeInstalledComponents(existingHw, completeHw).toString());
+        }
         try {
             operation.putString("item", encode(player, staged));
         } catch (IOException | RuntimeException ex) {
@@ -133,7 +139,18 @@ public final class TeamVaultTransfers {
         }
         CompoundTag operation = pending.get();
         JsonObject request = new JsonObject();
-        for (String key : operation.keySet()) request.addProperty(key, operation.getStringOr(key, ""));
+        for (String key : operation.keySet()) {
+            String value = operation.getStringOr(key, "");
+            if (key.equals("installedComponents") && !value.isBlank()) {
+                try {
+                    request.add(key, com.google.gson.JsonParser.parseString(value).getAsJsonObject());
+                    continue;
+                } catch (RuntimeException ignored) {
+                    // Fall back to omitting malformed local tag
+                }
+            }
+            request.addProperty(key, value);
+        }
         var server = player.level().getServer();
         TeamVaultClient.transfer(player.getUUID(), request).thenAccept(reply -> server.execute(() -> {
             IN_FLIGHT.remove(player);
@@ -184,10 +201,17 @@ public final class TeamVaultTransfers {
                     if (!model.isBlank() && model.length() <= 80) {
                         delivered.set(OWRDataComponents.PART_MODEL.get(), model);
                         if (family.equals("car")) {
-                            CarHardware hardware = delivered.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY);
+                            CarHardware hardware = delivered.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY)
+                                .withBaselineDefaults(itemId);
                             var chassis = CarHardware.Part.from(delivered, CarHardware.Slot.CHASSIS);
                             CarHardware.applyChassis(delivered, hardware.with(CarHardware.Slot.CHASSIS, chassis));
                         }
+                    }
+                }
+                if (family.equals("car")) {
+                    CarHardware hardware = delivered.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY);
+                    if (hardware.parts().size() < CarHardware.Slot.values().length) {
+                        CarHardware.applyChassis(delivered, hardware.withBaselineDefaults(itemId));
                     }
                 }
             } else return Result.PENDING;
@@ -207,6 +231,31 @@ public final class TeamVaultTransfers {
         }
         player.inventoryMenu.broadcastChanges();
         return result;
+    }
+
+    private static JsonObject serializeInstalledComponents(CarHardware original, CarHardware complete) {
+        JsonObject out = new JsonObject();
+        for (CarHardware.Slot slot : CarHardware.Slot.values()) {
+            String familyKey = switch (slot) {
+                case CHASSIS -> "chassis";
+                case ENGINE -> "engine";
+                case GEARBOX -> "gearbox";
+                case FRONT_WING -> "front_wing";
+                case REAR_WING -> "rear_wing";
+                case STEERING -> "steering_controls";
+                case ELECTRONICS -> "racing_electronics";
+            };
+            CarHardware.Part part = complete.parts().get(slot);
+            boolean wasBaseline = !original.parts().containsKey(slot)
+                || ("stock".equalsIgnoreCase(part.model()) && part.rating() == 100);
+            JsonObject entry = new JsonObject();
+            entry.addProperty("id", part.id().toString());
+            entry.addProperty("model", part.model());
+            entry.addProperty("rating", part.rating());
+            entry.addProperty("baseline", wasBaseline);
+            out.add(familyKey, entry);
+        }
+        return out;
     }
 
     private static CompoundTag operation(String action, String family) {

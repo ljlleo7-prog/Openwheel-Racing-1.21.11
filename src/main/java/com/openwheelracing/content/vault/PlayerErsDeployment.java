@@ -19,7 +19,7 @@ public final class PlayerErsDeployment {
         private long expiresAt;
         private CompletableFuture<ErsDeploymentProfile> pending;
 
-        private ErsDeploymentProfile refresh(ServerLevel level, UUID playerId) {
+        private ErsDeploymentProfile refresh(ServerLevel level, UUID carId, UUID playerId) {
             long now = level.getGameTime();
             if (pending != null && pending.isDone()) {
                 ErsDeploymentProfile result = pending.getNow(null);
@@ -31,7 +31,7 @@ public final class PlayerErsDeployment {
             }
             if (pending == null && now >= refreshAt) {
                 refreshAt = now + REFRESH_TICKS;
-                pending = TeamVaultClient.fetchErsProfile(level.dimension().identifier().toString(), playerId);
+                pending = TeamVaultClient.fetchErsProfile(level.dimension().identifier().toString(), carId, playerId);
             }
             return now < expiresAt ? profile : ErsDeploymentProfile.NONE;
         }
@@ -39,9 +39,10 @@ public final class PlayerErsDeployment {
 
     private PlayerErsDeployment() {}
 
-    public static ErsDeploymentProfile get(ServerLevel level, UUID playerId) {
-        if (level == null || playerId == null) return ErsDeploymentProfile.NONE;
-        Map<UUID, Entry> byPlayer = LEVELS.computeIfAbsent(level, ignored -> new HashMap<>());
-        return byPlayer.computeIfAbsent(playerId, ignored -> new Entry()).refresh(level, playerId);
+    public static ErsDeploymentProfile get(ServerLevel level, UUID carId, UUID playerId) {
+        UUID key = carId != null ? carId : playerId;
+        if (level == null || key == null) return ErsDeploymentProfile.NONE;
+        Map<UUID, Entry> byCar = LEVELS.computeIfAbsent(level, ignored -> new HashMap<>());
+        return byCar.computeIfAbsent(key, ignored -> new Entry()).refresh(level, carId, playerId);
     }
 }

@@ -30,7 +30,11 @@ public final class TeamVaultClient {
         DISCONNECTED, LOADING, CONNECTED, NO_ACCESS, UNAVAILABLE
     }
 
-    public record CarChoice(UUID id, String code) {}
+    public record CarChoice(UUID id, String code, String driver, boolean allowed) {
+        public CarChoice(UUID id, String code) {
+            this(id, code, "", false);
+        }
+    }
 
     public record Snapshot(State state, int[] counts, List<CarChoice> cars) {
         public static Snapshot empty(State state) {
@@ -74,9 +78,12 @@ public final class TeamVaultClient {
         }).exceptionally(error -> null);
     }
 
-    public static CompletableFuture<ErsDeploymentProfile> fetchErsProfile(String dimension, UUID playerId) {
+    public static CompletableFuture<ErsDeploymentProfile> fetchErsProfile(String dimension, UUID carId, UUID playerId) {
         String dim = java.net.URLEncoder.encode(dimension, java.nio.charset.StandardCharsets.UTF_8);
-        return request("/api/game/ers-profile?dimension=" + dim + "&player=" + playerId, null).thenApply(response -> {
+        StringBuilder path = new StringBuilder("/api/game/ers-profile?dimension=").append(dim);
+        if (carId != null) path.append("&car=").append(carId);
+        if (playerId != null) path.append("&player=").append(playerId);
+        return request(path.toString(), null).thenApply(response -> {
             if (response == null || response.statusCode() != 200 || response.body().length() > 65_536) return null;
             return ErsDeploymentProfile.fromJson(JsonParser.parseString(response.body()).getAsJsonObject());
         }).exceptionally(error -> null);
@@ -153,7 +160,10 @@ public final class TeamVaultClient {
             for (var encoded : encodedCars) {
                 var row = encoded.getAsJsonObject();
                 String code = row.get("code").getAsString();
-                if (code.length() <= 36) cars.add(new CarChoice(UUID.fromString(row.get("id").getAsString()), code));
+                String driver = row.has("driver") && !row.get("driver").isJsonNull() ? row.get("driver").getAsString() : "";
+                if (driver.length() > 64) driver = driver.substring(0, 64);
+                boolean allowed = row.has("allowed") && row.get("allowed").getAsBoolean();
+                if (code.length() <= 36) cars.add(new CarChoice(UUID.fromString(row.get("id").getAsString()), code, driver, allowed));
             }
         }
         Snapshot snapshot = new Snapshot(State.CONNECTED, new int[COMPONENTS.size() * 2], List.copyOf(cars));

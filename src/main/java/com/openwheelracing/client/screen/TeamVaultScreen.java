@@ -287,7 +287,10 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
                 int cx = rl + (rel % 2) * (cw + 6);
                 int cy = rt + (rel / 2) * (ch + 5);
                 if (inRect(mx, my, cx, cy, cw, ch)) {
-                    OWRNetwork.sendToServer(new OWRNetwork.TeamVaultCheckoutCarMessage(menu.containerId, menu.cars().get(i).id()));
+                    var car = menu.cars().get(i);
+                    if (car.allowed()) {
+                        OWRNetwork.sendToServer(new OWRNetwork.TeamVaultCheckoutCarMessage(menu.containerId, car.id()));
+                    }
                     return true;
                 }
             }
@@ -371,7 +374,7 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
         if (menu.feedback() != Result.NONE) {
             hintText = text("transfer_" + menu.feedback().name().toLowerCase(Locale.ROOT));
         } else if (connected) {
-            hintText = text("hotbar_hint");
+            hintText = text(choosingCar ? (menu.cars().isEmpty() ? "cars_empty_hint" : "cars_checkout_hint") : "hotbar_hint");
         } else {
             hintText = text(statusKey + "_detail");
         }
@@ -504,8 +507,10 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
         int cw = (imageWidth - 134 - 6) / 2;
         int ch = 40;
         if (connected && menu.cars().isEmpty()) {
-            drawInsetBox(graphics, rl, rt, imageWidth - 134, 60);
-            graphics.drawCenteredString(font, text("no_cars"), rl + (imageWidth - 134) / 2, rt + 26, 0xFFCBD9E2);
+            drawInsetBox(graphics, rl, rt, imageWidth - 134, 72);
+            graphics.drawCenteredString(font, text("no_cars"), rl + (imageWidth - 134) / 2, rt + 18, 0xFFF3F8FC);
+            graphics.drawCenteredString(font, font.plainSubstrByWidth(text("cars_empty_hint").getString(), imageWidth - 146),
+                rl + (imageWidth - 134) / 2, rt + 38, 0xFF8CCBE4);
             return;
         }
         int total = connected ? menu.cars().size() : 2;
@@ -516,13 +521,23 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
             int cx = rl + (rel % 2) * (cw + 6);
             int cy = rt + (rel / 2) * (ch + 5);
             boolean hovered = inRect(mouseX, mouseY, cx, cy, cw, ch);
-            drawBevelPanel(graphics, cx, cy, cw, ch, hovered ? 0xFF283444 : 0xFF232832,
-                hovered ? 0xFF5BBCE8 : 0xFF3C4352, 0xFF15181F);
+            var car = connected ? menu.cars().get(i) : null;
+            boolean canCheckout = connected && car != null && car.allowed();
+            drawBevelPanel(graphics, cx, cy, cw, ch, hovered && canCheckout ? 0xFF283444 : 0xFF232832,
+                hovered && canCheckout ? 0xFF5BBCE8 : 0xFF3C4352, 0xFF15181F);
             drawInsetBox(graphics, cx + 5, cy + 10, 20, 20);
             graphics.renderFakeItem(carIcon, cx + 7, cy + 12);
-            String code = connected ? menu.cars().get(i).code() : ("T01-CH-V00-00" + (i + 1));
-            graphics.drawString(font, font.plainSubstrByWidth(code, cw - 34), cx + 30, cy + 9, 0xFFF3F8FC, true);
-            graphics.drawString(font, text("checkout"), cx + 30, cy + 22, 0xFF55FFFF, false);
+            String code = connected ? car.code() : ("T01-CH-V00-00" + (i + 1));
+            String driverLabel = !connected ? text("demo_readonly").getString()
+                : (car.driver() == null || car.driver().isBlank()) ? text("car_unassigned").getString()
+                : car.allowed() ? (car.driver() + " · " + text("checkout").getString())
+                : Component.translatable("screen.openwheelracing.team_vault.car_assigned_other", car.driver()).getString();
+            int labelColor = !connected ? 0xFFFFAA00 : canCheckout ? 0xFF55FFFF : 0xFFFFAA00;
+            graphics.drawString(font, font.plainSubstrByWidth(code, cw - 34), cx + 30, cy + 8, canCheckout || !connected ? 0xFFF3F8FC : 0xFF94A3B8, true);
+            graphics.drawString(font, font.plainSubstrByWidth(driverLabel, cw - 34), cx + 30, cy + 22, labelColor, false);
+            if (hovered && canCheckout) {
+                drawOutline(graphics, cx, cy, cw, ch, 0xFFFFFFA0);
+            }
         }
     }
 

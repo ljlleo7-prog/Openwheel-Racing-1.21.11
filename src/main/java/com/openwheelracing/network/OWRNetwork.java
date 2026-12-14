@@ -286,6 +286,8 @@ public final class OWRNetwork {
             for (CarChoice row : message.cars) {
                 buffer.writeUUID(row.id());
                 buffer.writeUtf(row.code(), 36);
+                buffer.writeUtf(row.driver() == null ? "" : row.driver(), 64);
+                buffer.writeBoolean(row.allowed());
             }
         }
 
@@ -294,7 +296,9 @@ public final class OWRNetwork {
             int count = buffer.readVarInt();
             if (count < 0 || count > 1000) throw new IllegalArgumentException("Invalid vault car count");
             List<CarChoice> cars = new ArrayList<>(count);
-            for (int index = 0; index < count; index++) cars.add(new CarChoice(buffer.readUUID(), buffer.readUtf(36)));
+            for (int index = 0; index < count; index++) {
+                cars.add(new CarChoice(buffer.readUUID(), buffer.readUtf(36), buffer.readUtf(64), buffer.readBoolean()));
+            }
             return new TeamVaultCarsMessage(menuId, cars);
         }
 

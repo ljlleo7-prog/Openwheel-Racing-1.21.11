@@ -15,24 +15,42 @@ public final class ErsDeploymentProfile {
 
     public static final ErsDeploymentProfile NONE = new ErsDeploymentProfile(
         false, 0.0, new double[0], new ZoneStrategy[0],
-        false, false, 1.0, 1.0,
+        false, false, false, 1.0, 1.0,
         RdPhysicsModifiers.NEUTRAL,
         RdReliability.NEUTRAL
     );
 
-    public record ModeCurve(double maxKw, double rampStartKmh, double rampEndKmh, double rampEndKw) {
+    public record ModeCurve(double maxKw, double rampStartKmh, double rampEndKmh, double rampEndKw,
+                            double timeRampSec, double timeRampEndKw) {
+        public ModeCurve(double maxKw, double rampStartKmh, double rampEndKmh, double rampEndKw) {
+            this(maxKw, rampStartKmh, rampEndKmh, rampEndKw, 0.0, maxKw);
+        }
+
         /**
          * Evaluates the speed-linear curve ramp at the given speed (km/h).
-         * If speedRampUnlocked is false, returns flat maxKw regardless of speed.
+         * Baseline/initial ERS already includes default speed ramp settings.
          */
-        public double powerWattsAtSpeed(double speedKmh, boolean speedRampUnlocked) {
-            if (!speedRampUnlocked || rampEndKmh <= rampStartKmh) {
+        public double powerWattsAtSpeed(double speedKmh, boolean applySpeedRamp) {
+            if (!applySpeedRamp || rampEndKmh <= rampStartKmh) {
                 return maxKw * 1000.0;
             }
             if (speedKmh <= rampStartKmh) return maxKw * 1000.0;
             if (speedKmh >= rampEndKmh) return rampEndKw * 1000.0;
             double t = (speedKmh - rampStartKmh) / (rampEndKmh - rampStartKmh);
             return (maxKw + (rampEndKw - maxKw) * t) * 1000.0;
+        }
+
+        /**
+         * Evaluates combined speed-linear ramp and (if unlocked via R&D) time-linear ramp.
+         */
+        public double powerWattsAtSpeedAndTime(double speedKmh, double elapsedDeploySec, boolean timeRampUnlocked) {
+            double speedWatts = powerWattsAtSpeed(speedKmh, true);
+            if (!timeRampUnlocked || timeRampSec <= 0.01) {
+                return speedWatts;
+            }
+            double t = Math.clamp(elapsedDeploySec / timeRampSec, 0.0, 1.0);
+            double timeWatts = (maxKw + (timeRampEndKw - maxKw) * t) * 1000.0;
+            return maxKw >= 0.0 ? Math.min(speedWatts, timeWatts) : Math.max(speedWatts, timeWatts);
         }
     }
 
@@ -106,6 +124,7 @@ public final class ErsDeploymentProfile {
     private final ZoneStrategy[] zones;
     private final boolean speedRampUnlocked;
     private final boolean perModeUnlocked;
+    private final boolean timeRampUnlocked;
     private final double deployEfficiencyMult;
     private final double harvestEfficiencyMult;
     private final RdPhysicsModifiers rdPhysics;
@@ -118,6 +137,7 @@ public final class ErsDeploymentProfile {
         ZoneStrategy[] zones,
         boolean speedRampUnlocked,
         boolean perModeUnlocked,
+        boolean timeRampUnlocked,
         double deployEfficiencyMult,
         double harvestEfficiencyMult,
         RdPhysicsModifiers rdPhysics,
@@ -129,6 +149,7 @@ public final class ErsDeploymentProfile {
         this.zones = zones == null ? new ZoneStrategy[0] : Arrays.copyOf(zones, zones.length);
         this.speedRampUnlocked = speedRampUnlocked;
         this.perModeUnlocked = perModeUnlocked;
+        this.timeRampUnlocked = timeRampUnlocked;
         this.deployEfficiencyMult = Math.clamp(deployEfficiencyMult, 0.85, 1.25);
         this.harvestEfficiencyMult = Math.clamp(harvestEfficiencyMult, 0.85, 1.25);
         this.rdPhysics = rdPhysics == null ? RdPhysicsModifiers.NEUTRAL : rdPhysics;
@@ -140,6 +161,7 @@ public final class ErsDeploymentProfile {
     public int zoneCount() { return zones.length; }
     public boolean speedRampUnlocked() { return speedRampUnlocked; }
     public boolean perModeUnlocked() { return perModeUnlocked; }
+    public boolean timeRampUnlocked() { return timeRampUnlocked; }
     public double deployEfficiencyMult() { return deployEfficiencyMult; }
     public double harvestEfficiencyMult() { return harvestEfficiencyMult; }
     public RdPhysicsModifiers rdPhysics() { return rdPhysics; }
@@ -165,13 +187,17 @@ public final class ErsDeploymentProfile {
      * Enforces perModeUnlocked (if false, Harvest and Attack use Zone 0's strategy).
      */
     public double evaluatePowerWatts(double distanceMeters, int ersMode, double speedKmh) {
+        return evaluatePowerWatts(distanceMeters, ersMode, speedKmh, 0.0);
+    }
+
+    public double evaluatePowerWatts(double distanceMeters, int ersMode, double speedKmh, double elapsedDeploySec) {
         if (!hasProfile()) return 0.0;
         int idx = zoneIndexAtDistance(distanceMeters);
         if (!perModeUnlocked && ersMode != OpenwheelCarEntity.ERS_MODE_BALANCED) {
             idx = 0;
         }
         ZoneStrategy zone = zones[Math.clamp(idx, 0, zones.length - 1)];
-        return zone.forMode(ersMode).powerWattsAtSpeed(speedKmh, speedRampUnlocked);
+        return zone.forMode(ersMode).powerWattsAtSpeedAndTime(speedKmh, elapsedDeploySec, timeRampUnlocked);
     }
 
     public static ErsDeploymentProfile fromJson(JsonObject json) {
@@ -180,6 +206,7 @@ public final class ErsDeploymentProfile {
 
         boolean speedRamp = false;
         boolean perMode = false;
+        boolean timeRamp = false;
         double deployEff = 1.0;
         double harvestEff = 1.0;
         int maxAllowedZones = 2;
@@ -187,6 +214,7 @@ public final class ErsDeploymentProfile {
             JsonObject ec = json.getAsJsonObject("ersControl");
             speedRamp = ec.has("speedRampUnlocked") && ec.get("speedRampUnlocked").getAsBoolean();
             perMode = ec.has("perModeUnlocked") && ec.get("perModeUnlocked").getAsBoolean();
+            timeRamp = ec.has("timeRampUnlocked") && ec.get("timeRampUnlocked").getAsBoolean();
             if (ec.has("maxZones")) maxAllowedZones = Math.clamp(ec.get("maxZones").getAsInt(), 2, MAX_ZONES);
             if (ec.has("deployEfficiencyPct")) deployEff = 1.0 + Math.clamp(ec.get("deployEfficiencyPct").getAsDouble(), -15.0, 25.0) / 100.0;
             if (ec.has("harvestEfficiencyPct")) harvestEff = 1.0 + Math.clamp(ec.get("harvestEfficiencyPct").getAsDouble(), -15.0, 25.0) / 100.0;
@@ -223,7 +251,7 @@ public final class ErsDeploymentProfile {
 
         if (!hasProfile) {
             return new ErsDeploymentProfile(false, 0.0, new double[0], new ZoneStrategy[0],
-                speedRamp, perMode, deployEff, harvestEff, rdPhys, rdRel);
+                speedRamp, perMode, timeRamp, deployEff, harvestEff, rdPhys, rdRel);
         }
 
         double surveyDist = json.has("surveyDistanceM") ? Math.clamp(json.get("surveyDistanceM").getAsDouble(), 100.0, 50000.0) : 4000.0;
@@ -253,18 +281,20 @@ public final class ErsDeploymentProfile {
                 parseCurve(z, "attack", 350, 310, 355, 260, 0, 450)
             );
         }
-        return new ErsDeploymentProfile(true, surveyDist, splitters, zones, speedRamp, perMode, deployEff, harvestEff, rdPhys, rdRel);
+        return new ErsDeploymentProfile(true, surveyDist, splitters, zones, speedRamp, perMode, timeRamp, deployEff, harvestEff, rdPhys, rdRel);
     }
 
     private static ModeCurve parseCurve(JsonObject zone, String key, double defMax, double defStart, double defEnd, double defEndKw, double minKw, double maxKw) {
         if (!zone.has(key) || !zone.get(key).isJsonObject()) {
-            return new ModeCurve(defMax, defStart, defEnd, defEndKw);
+            return new ModeCurve(defMax, defStart, defEnd, defEndKw, 0.0, defMax);
         }
         JsonObject c = zone.getAsJsonObject(key);
         double mk = c.has("maxKw") ? Math.clamp(c.get("maxKw").getAsDouble(), minKw, maxKw) : defMax;
         double sk = c.has("rampStartKmh") ? Math.clamp(c.get("rampStartKmh").getAsDouble(), 100.0, 380.0) : defStart;
         double ek = c.has("rampEndKmh") ? Math.clamp(c.get("rampEndKmh").getAsDouble(), sk + 10.0, 400.0) : Math.max(sk + 10.0, defEnd);
-        double ekw = c.has("rampEndKw") ? Math.clamp(c.get("rampEndKw").getAsDouble(), minKw, maxKw) : mk;
-        return new ModeCurve(mk, sk, ek, ekw);
+        double ekw = c.has("rampEndKw") ? Math.clamp(c.get("rampEndKw").getAsDouble(), minKw, maxKw) : defEndKw;
+        double trSec = c.has("timeRampSec") ? Math.clamp(c.get("timeRampSec").getAsDouble(), 0.0, 15.0) : 0.0;
+        double trEnd = c.has("timeRampEndKw") ? Math.clamp(c.get("timeRampEndKw").getAsDouble(), minKw, maxKw) : mk;
+        return new ModeCurve(mk, sk, ek, ekw, trSec, trEnd);
     }
 }

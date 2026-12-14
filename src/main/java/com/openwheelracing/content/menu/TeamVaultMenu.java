@@ -63,8 +63,23 @@ public final class TeamVaultMenu extends AbstractContainerMenu {
     }
 
     public void checkoutCar(ServerPlayer player, UUID id) {
-        if (status() != State.CONNECTED || recoveryPending() || !stillValid(player)
-            || cars.stream().noneMatch(car -> car.id().equals(id))) return;
+        if (!stillValid(player)) return;
+        if (recoveryPending()) {
+            feedback.set(Result.PENDING.ordinal());
+            broadcastChanges();
+            return;
+        }
+        CarChoice match = cars.stream().filter(car -> car.id().equals(id)).findFirst().orElse(null);
+        if (status() != State.CONNECTED || match == null || !match.allowed()) {
+            feedback.set(Result.REJECTED.ordinal());
+            broadcastChanges();
+            return;
+        }
+        if (player.getInventory().getFreeSlot() < 0) {
+            feedback.set(Result.INVENTORY_FULL.ordinal());
+            broadcastChanges();
+            return;
+        }
         status.set(State.LOADING.ordinal());
         broadcastChanges();
         TeamVaultTransfers.checkout(player, "car", id, result -> finishOperation(player, result));

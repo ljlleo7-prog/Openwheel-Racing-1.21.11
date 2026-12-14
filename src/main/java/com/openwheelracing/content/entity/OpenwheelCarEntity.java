@@ -3681,6 +3681,8 @@ public class OpenwheelCarEntity extends Entity {
     private final SurveyRouteLocalizer.State ersLocalizerState = new SurveyRouteLocalizer.State();
     private double currentErsSurveyDistanceM = Double.NaN;
     private ErsDeploymentProfile activeErsProfile = ErsDeploymentProfile.NONE;
+    private int lastErsZoneIdx = -1;
+    private double ersDeployElapsedSec = 0.0;
 
     public void setHardware(CarHardware hardware) {
         this.hardware = hardware;
@@ -8264,8 +8266,9 @@ public class OpenwheelCarEntity extends Entity {
     }
 
     private void updateErsDeploymentContext(ServerLevel server) {
-        if (getControllingPassenger() instanceof Player driver) {
-            activeErsProfile = PlayerErsDeployment.get(server, driver.getUUID());
+        UUID driverId = getControllingPassenger() instanceof Player driver ? driver.getUUID() : null;
+        if (carRegistryId != null || driverId != null) {
+            activeErsProfile = PlayerErsDeployment.get(server, carRegistryId, driverId);
             if (activeErsProfile.hasProfile()) {
                 var track = TrackDefinitionsData.get(server).activeTrack(server.dimension().identifier().toString()).orElse(null);
                 var route = track == null ? null : TrackSurveyData.get(server).get(track.trackId()).orElse(null);
@@ -8306,7 +8309,20 @@ public class OpenwheelCarEntity extends Entity {
         int harvestNegativeFullKmh = getErsHarvestNegativeFullKmh();
         int balancedClipStartKmh = getErsBalancedClipStartKmh();
         int balancedClipEndKmh = getErsBalancedClipEndKmh();
-        boolean useZonedProfile = activeErsProfile != null && activeErsProfile.hasProfile() && Double.isFinite(currentErsSurveyDistanceM);
+        boolean useZonedProfile = activeErsProfile != null && activeErsProfile.hasProfile();
+        double effectiveErsDistM = Double.isFinite(currentErsSurveyDistanceM) ? currentErsSurveyDistanceM : 0.0;
+        if (useZonedProfile) {
+            int curZone = activeErsProfile.zoneIndexAtDistance(effectiveErsDistM);
+            if (curZone != lastErsZoneIdx || throttle <= 0.1 || gear <= NEUTRAL_GEAR) {
+                lastErsZoneIdx = curZone;
+                ersDeployElapsedSec = 0.0;
+            } else {
+                ersDeployElapsedSec += dt;
+            }
+        } else {
+            lastErsZoneIdx = -1;
+            ersDeployElapsedSec = 0.0;
+        }
         ErsDeploymentProfile.RdReliability rdRel = activeErsProfile != null ? activeErsProfile.rdReliability() : ErsDeploymentProfile.RdReliability.NEUTRAL;
         double rdDeployEff = (activeErsProfile != null ? activeErsProfile.deployEfficiencyMult() : 1.0)
             * rdRel.ersElectronicsFactor(getEngineDamagePercent());
@@ -8331,7 +8347,7 @@ public class OpenwheelCarEntity extends Entity {
             powerWatts = ersLiftAndCoastPowerWatts;
             activity = ersActivityForPower(powerWatts);
         } else if (useZonedProfile && gear > NEUTRAL_GEAR && velocityLong >= 0.0 && surface.countsAsTrack) {
-            double zonedWatts = activeErsProfile.evaluatePowerWatts(currentErsSurveyDistanceM, mode, speedKmh);
+            double zonedWatts = activeErsProfile.evaluatePowerWatts(effectiveErsDistM, mode, speedKmh, ersDeployElapsedSec);
             if (zonedWatts < 0.0 && velocityLong > 0.0) {
                 double maxNegWatts = Math.max(250_000.0, maxCurrentErsNegativePowerWatts());
                 powerWatts = Math.max(-maxNegWatts, zonedWatts);

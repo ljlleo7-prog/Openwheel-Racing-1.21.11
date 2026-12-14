@@ -71,6 +71,28 @@ public record CarHardware(Map<Slot, Part> parts) {
         return new CarHardware(updated);
     }
 
+    /**
+     * Ensures every car hardware slot is populated; missing or legacy slots default to
+     * baseline stock components (rating 100, model "stock").
+     */
+    public CarHardware withBaselineDefaults(UUID chassisId) {
+        UUID baseId = chassisId != null ? chassisId : UUID.randomUUID();
+        EnumMap<Slot, Part> complete = new EnumMap<>(Slot.class);
+        for (Slot slot : Slot.values()) {
+            Part existing = parts.get(slot);
+            if (existing != null) {
+                complete.put(slot, existing);
+            } else {
+                UUID partId = slot == Slot.CHASSIS
+                    ? baseId
+                    : UUID.nameUUIDFromBytes(("owr-baseline:" + baseId + ":" + slot.getSerializedName())
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                complete.put(slot, new Part(partId, 100, "stock"));
+            }
+        }
+        return new CarHardware(complete);
+    }
+
     public static void applyChassis(ItemStack assembly, CarHardware hardware) {
         assembly.set(OWRDataComponents.CAR_HARDWARE.get(), hardware);
         Part chassis = hardware.parts.get(Slot.CHASSIS);
