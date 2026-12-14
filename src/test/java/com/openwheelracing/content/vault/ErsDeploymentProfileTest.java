@@ -46,7 +46,8 @@ class ErsDeploymentProfileTest {
                 "massKg": -12.0,
                 "yawInertiaPct": -3.0,
                 "aeroBalanceShiftPct": 2.0,
-                "floorInstabilityPct": 10.0
+                "floorInstabilityPct": 10.0,
+                "steerRespPct": 6.0
               },
               "rdReliability": {
                 "overallPct": 82.0,
@@ -88,6 +89,8 @@ class ErsDeploymentProfileTest {
         assertEquals(0.97, profile.rdPhysics().yawInertiaMult(), 1e-6);
         assertEquals(0.02, profile.rdPhysics().aeroBalanceShift(), 1e-6);
         assertEquals(0.10, profile.rdPhysics().floorInstabilityFraction(), 1e-6);
+        assertEquals(0.91, profile.rdPhysics().steeringScrubHeatMult(), 1e-6);
+        assertEquals(1.072, profile.rdPhysics().countersteerCenteringMult(), 1e-6);
 
         // Floor instability drops downforce only in high-speed corners (>180 km/h & >1.2G)
         assertEquals(1.0, profile.rdPhysics().highSpeedCornerDownforceScale(150.0, 2.5), 1e-6);
@@ -136,5 +139,11 @@ class ErsDeploymentProfileTest {
         assertEquals(0.0, profile.evaluatePowerWatts(1500.0, OpenwheelCarEntity.ERS_MODE_BALANCED, 350.0), 1e-3);
         // Per-mode locked -> Attack in Zone 1 falls back to Zone 0's Attack (350->200 across 300..360 -> 225 kW at 350 km/h)
         assertEquals(225_000.0, profile.evaluatePowerWatts(1500.0, OpenwheelCarEntity.ERS_MODE_ATTACK, 350.0), 1e-3);
+
+        // Final output caps: [-350 kW, +300 kW] normal, [-350 kW, +350 kW] in Overtake Mode
+        assertEquals(300_000.0, ErsDeploymentProfile.clampFinalOutputWatts(420_000.0, false), 1e-3);
+        assertEquals(350_000.0, ErsDeploymentProfile.clampFinalOutputWatts(420_000.0, true), 1e-3);
+        assertEquals(-350_000.0, ErsDeploymentProfile.clampFinalOutputWatts(-480_000.0, false), 1e-3);
+        assertEquals(-350_000.0, ErsDeploymentProfile.clampFinalOutputWatts(-480_000.0, true), 1e-3);
     }
 }

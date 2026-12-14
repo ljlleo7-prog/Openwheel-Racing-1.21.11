@@ -5663,9 +5663,11 @@ public class OpenwheelCarEntity extends Entity {
             }
             double steeringError = targetSteeringAngle - steeringAngle;
             boolean centering = Math.abs(targetSteeringAngle) < Math.abs(steeringAngle) && Math.signum(targetSteeringAngle) != Math.signum(steeringError);
-            double steeringRate = centering ? centeringRate : rackRate;
+            // Steering hardware & R&D precision sharpen countersteer/centering recovery without making high-speed turn-in twitchy.
+            double steeringPrecisionFactor = hardwareFactor(Slot.STEERING) * rdPhys.countersteerCenteringMult();
+            double steeringRate = centering ? centeringRate * steeringPrecisionFactor : rackRate;
             steeringAngle = VehiclePhysics.advanceSteeringAngle(steeringAngle, targetSteeringAngle,
-                steeringRate * profile.steeringResponseMultiplier() * hardwareFactor(Slot.STEERING), steeringLock, PHYSICS_DT);
+                steeringRate * profile.steeringResponseMultiplier(), steeringLock, PHYSICS_DT);
             if (safetyCar && steerInput == 0.0 && Math.abs(steeringAngle) < SLIP_ANGLE_DEADBAND) {
                 steeringAngle = 0.0;
             }
@@ -5679,8 +5681,9 @@ public class OpenwheelCarEntity extends Entity {
         if (eraBalance && onGround() && getTyreType() == com.openwheelracing.content.car.TyreType.SLICK) {
             double steeringRate = (steeringAngle - previousSteeringAngle) / PHYSICS_DT;
             double workingMin = EraSlickCompound.forIndex(getTyreCompound()).workingMin();
-            flSweepHeatFraction = EraTyreThermals.steeringSweepHeatFraction(steeringRate, tyreTemperatureFlC, workingMin);
-            frSweepHeatFraction = EraTyreThermals.steeringSweepHeatFraction(steeringRate, tyreTemperatureFrC, workingMin);
+            double scrubScale = Math.clamp((1.0 - (hardwareFactor(Slot.STEERING) - 1.0) * 0.6) * rdPhys.steeringScrubHeatMult(), 0.72, 1.20);
+            flSweepHeatFraction = EraTyreThermals.steeringSweepHeatFraction(steeringRate, tyreTemperatureFlC, workingMin) * scrubScale;
+            frSweepHeatFraction = EraTyreThermals.steeringSweepHeatFraction(steeringRate, tyreTemperatureFrC, workingMin) * scrubScale;
         }
 
         if (custom) {
@@ -8338,27 +8341,30 @@ public class OpenwheelCarEntity extends Entity {
             }
         }
 
+        boolean overtakeActive = isOvertakeActive();
+        double hardDeployCapWatts = overtakeActive
+            ? ErsDeploymentProfile.OVERTAKE_MAX_DEPLOY_WATTS
+            : ErsDeploymentProfile.NORMAL_MAX_DEPLOY_WATTS;
+
         if (canLiftAndCoastHarvest(mode, throttle, brake, liftInputConfirmed, gear, speedKmh, velocityLong, lateralAccelerationG, surface)) {
-            double targetPowerWatts = licoTargetPowerWatts(mode);
+            double targetPowerWatts = Math.max(-ErsDeploymentProfile.MAX_HARVEST_WATTS, licoTargetPowerWatts(mode));
             double rampWatts = ERS_LICO_POWER_RAMP_KW_PER_SECOND * 1000.0 * dt;
             double currentNegativePowerWatts = Math.min(0.0, entityData.get(ERS_POWER_KW) * 1000.0);
             ersLiftAndCoastPowerWatts = Math.min(ersLiftAndCoastPowerWatts, currentNegativePowerWatts);
             ersLiftAndCoastPowerWatts = Math.max(targetPowerWatts, ersLiftAndCoastPowerWatts - rampWatts);
-            powerWatts = ersLiftAndCoastPowerWatts;
+            powerWatts = ErsDeploymentProfile.clampFinalOutputWatts(ersLiftAndCoastPowerWatts, overtakeActive);
             activity = ersActivityForPower(powerWatts);
         } else if (useZonedProfile && gear > NEUTRAL_GEAR && velocityLong >= 0.0 && surface.countsAsTrack) {
             double zonedWatts = activeErsProfile.evaluatePowerWatts(effectiveErsDistM, mode, speedKmh, ersDeployElapsedSec);
             if (zonedWatts < 0.0 && velocityLong > 0.0) {
-                double maxNegWatts = Math.max(250_000.0, maxCurrentErsNegativePowerWatts());
+                double maxNegWatts = Math.min(ErsDeploymentProfile.MAX_HARVEST_WATTS, Math.max(250_000.0, maxCurrentErsNegativePowerWatts()));
                 powerWatts = Math.max(-maxNegWatts, zonedWatts);
                 ersLiftAndCoastPowerWatts = Math.min(0.0, powerWatts);
                 activity = ersActivityForPower(powerWatts);
             } else if (zonedWatts > 0.0 && throttle > 0.0 && storedEnergy > 1.0) {
-                double modeCapWatts = mode == ERS_MODE_ATTACK
-                    ? effectiveAttackPowerKw() * 1000.0
-                    : Math.max(getErsBalancedStartPowerKw(), Math.max(getErsBalancedEndPowerKw(), 200)) * 1000.0;
-                double requestedPower = Math.min(zonedWatts, modeCapWatts) * throttle
+                double requestedPower = zonedWatts * throttle
                     * CarComponentDamage.engineErsEfficiencyMultiplier(getEngineDamagePercent()) * rdDeployEff;
+                requestedPower = Math.min(requestedPower, hardDeployCapWatts);
                 powerWatts = Math.min(requestedPower, storedEnergy / Math.max(1.0E-6, dt));
                 if (powerWatts > 0.0) {
                     storedEnergy -= powerWatts * dt;
@@ -8368,7 +8374,9 @@ public class OpenwheelCarEntity extends Entity {
                 ersLiftAndCoastPowerWatts = 0.0;
             }
         } else if (mode == ERS_MODE_HARVEST && gear > NEUTRAL_GEAR && velocityLong > 0.0 && speedKmh > harvestNegativeStartKmh && surface.countsAsTrack) {
-            powerWatts = interpolatePowerWatts(speedKmh, harvestNegativeStartKmh, harvestNegativeFullKmh, getErsHarvestStartPowerKw(), getErsHarvestEndPowerKw());
+            powerWatts = ErsDeploymentProfile.clampFinalOutputWatts(
+                interpolatePowerWatts(speedKmh, harvestNegativeStartKmh, harvestNegativeFullKmh, getErsHarvestStartPowerKw(), getErsHarvestEndPowerKw()),
+                overtakeActive);
             ersLiftAndCoastPowerWatts = Math.min(0.0, powerWatts);
             activity = ersActivityForPower(powerWatts);
         } else if (throttle > 0.0 && gear > NEUTRAL_GEAR && velocityLong >= 0.0 && storedEnergy > 1.0 && surface.countsAsTrack) {
@@ -8378,6 +8386,7 @@ public class OpenwheelCarEntity extends Entity {
                 default -> 0.0;
             };
             requestedPower *= throttle * CarComponentDamage.engineErsEfficiencyMultiplier(getEngineDamagePercent()) * rdDeployEff;
+            requestedPower = Math.min(requestedPower, hardDeployCapWatts);
             powerWatts = Math.min(requestedPower, storedEnergy / Math.max(1.0E-6, dt));
             if (powerWatts > 0.0) {
                 storedEnergy -= powerWatts * dt;
@@ -8386,6 +8395,7 @@ public class OpenwheelCarEntity extends Entity {
         } else {
             ersLiftAndCoastPowerWatts = 0.0;
         }
+        powerWatts = ErsDeploymentProfile.clampFinalOutputWatts(powerWatts, overtakeActive);
 
         entityData.set(ERS_ENERGY, (float) clamp(storedEnergy, 0.0, capacityJoules));
         entityData.set(ERS_ACTIVITY, activity);

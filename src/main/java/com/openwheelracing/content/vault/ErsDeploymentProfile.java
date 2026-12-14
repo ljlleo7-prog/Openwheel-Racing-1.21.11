@@ -12,6 +12,18 @@ import java.util.Arrays;
 public final class ErsDeploymentProfile {
     public static final int MAX_ZONES = 16;
     public static final double MIN_SEPARATION_METERS = 25.0;
+    public static final double NORMAL_MAX_DEPLOY_WATTS = 300_000.0;
+    public static final double OVERTAKE_MAX_DEPLOY_WATTS = 350_000.0;
+    public static final double MAX_HARVEST_WATTS = 350_000.0;
+
+    /**
+     * Enforces final regulation output/harvest caps:
+     * [-350 kW, +300 kW] in normal running, expanding to [-350 kW, +350 kW] in Overtake Mode.
+     */
+    public static double clampFinalOutputWatts(double rawWatts, boolean overtakeActive) {
+        double maxDeploy = overtakeActive ? OVERTAKE_MAX_DEPLOY_WATTS : NORMAL_MAX_DEPLOY_WATTS;
+        return Math.clamp(rawWatts, -MAX_HARVEST_WATTS, maxDeploy);
+    }
 
     public static final ErsDeploymentProfile NONE = new ErsDeploymentProfile(
         false, 0.0, new double[0], new ZoneStrategy[0],
@@ -72,9 +84,11 @@ public final class ErsDeploymentProfile {
         double massDeltaKg,
         double yawInertiaMult,
         double aeroBalanceShift,
-        double floorInstabilityFraction
+        double floorInstabilityFraction,
+        double steeringScrubHeatMult,
+        double countersteerCenteringMult
     ) {
-        public static final RdPhysicsModifiers NEUTRAL = new RdPhysicsModifiers(1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0);
+        public static final RdPhysicsModifiers NEUTRAL = new RdPhysicsModifiers(1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0);
 
         /**
          * Unbalanced front-wing outwash vs underfloor wake tolerance causes aerodynamic suction loss
@@ -209,13 +223,13 @@ public final class ErsDeploymentProfile {
         boolean timeRamp = false;
         double deployEff = 1.0;
         double harvestEff = 1.0;
-        int maxAllowedZones = 2;
+        int maxAllowedZones = 1;
         if (json.has("ersControl") && json.get("ersControl").isJsonObject()) {
             JsonObject ec = json.getAsJsonObject("ersControl");
-            speedRamp = ec.has("speedRampUnlocked") && ec.get("speedRampUnlocked").getAsBoolean();
+            speedRamp = !ec.has("speedRampUnlocked") || ec.get("speedRampUnlocked").getAsBoolean();
             perMode = ec.has("perModeUnlocked") && ec.get("perModeUnlocked").getAsBoolean();
             timeRamp = ec.has("timeRampUnlocked") && ec.get("timeRampUnlocked").getAsBoolean();
-            if (ec.has("maxZones")) maxAllowedZones = Math.clamp(ec.get("maxZones").getAsInt(), 2, MAX_ZONES);
+            if (ec.has("maxZones")) maxAllowedZones = Math.clamp(ec.get("maxZones").getAsInt(), 1, MAX_ZONES);
             if (ec.has("deployEfficiencyPct")) deployEff = 1.0 + Math.clamp(ec.get("deployEfficiencyPct").getAsDouble(), -15.0, 25.0) / 100.0;
             if (ec.has("harvestEfficiencyPct")) harvestEff = 1.0 + Math.clamp(ec.get("harvestEfficiencyPct").getAsDouble(), -15.0, 25.0) / 100.0;
         }
@@ -231,9 +245,12 @@ public final class ErsDeploymentProfile {
             double yawPct = phys.has("yawInertiaPct") ? Math.clamp(phys.get("yawInertiaPct").getAsDouble(), -10.0, 10.0) : 0.0;
             double balShift = phys.has("aeroBalanceShiftPct") ? Math.clamp(phys.get("aeroBalanceShiftPct").getAsDouble(), -6.0, 6.0) / 100.0 : 0.0;
             double floorInstab = phys.has("floorInstabilityPct") ? Math.clamp(phys.get("floorInstabilityPct").getAsDouble(), 0.0, 18.0) / 100.0 : 0.0;
+            double steerPrecPct = phys.has("steerRespPct") ? Math.clamp(phys.get("steerRespPct").getAsDouble(), -6.0, 10.0) : 0.0;
+            double scrubHeatMult = Math.clamp(1.0 - steerPrecPct * 0.015, 0.80, 1.12);
+            double centeringMult = Math.clamp(1.0 + steerPrecPct * 0.012, 0.90, 1.15);
             rdPhys = new RdPhysicsModifiers(
                 1.0 + clPct / 100.0, 1.0 + cdPct / 100.0, 1.0 + brkPct / 100.0, 1.0 + wearPct / 100.0,
-                massKg, 1.0 + yawPct / 100.0, balShift, floorInstab
+                massKg, 1.0 + yawPct / 100.0, balShift, floorInstab, scrubHeatMult, centeringMult
             );
         }
 
@@ -276,9 +293,9 @@ public final class ErsDeploymentProfile {
         for (int i = 0; i < zoneCount; i++) {
             JsonObject z = i < rawZones.size() && rawZones.get(i).isJsonObject() ? rawZones.get(i).getAsJsonObject() : new JsonObject();
             zones[i] = new ZoneStrategy(
-                parseCurve(z, "harvest", -100, 270, 330, -250, -350, 0),
-                parseCurve(z, "balanced", 220, 270, 325, 0, -250, 350),
-                parseCurve(z, "attack", 350, 310, 355, 260, 0, 450)
+                parseCurve(z, "harvest", -100, 270, 330, -250, -500, 500),
+                parseCurve(z, "balanced", 220, 270, 325, 0, -500, 500),
+                parseCurve(z, "attack", 350, 310, 355, 260, -500, 500)
             );
         }
         return new ErsDeploymentProfile(true, surveyDist, splitters, zones, speedRamp, perMode, timeRamp, deployEff, harvestEff, rdPhys, rdRel);

@@ -55,6 +55,7 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
     private int carPage;
     private int selectedHotbarSlot = -1;
     private int hoveredComponentIndex = -1;
+    private Component localHint;
 
     private Button partsTabButton;
     private Button carsTabButton;
@@ -220,8 +221,18 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (super.mouseClicked(event, doubleClick)) return true;
-        if (event.button() != 0) return false;
+        // Dispatch to standard widgets (tabs, Deposit, Refresh, paging) first.
+        // Do NOT call AbstractContainerScreen.super.mouseClicked() before custom hit-testing,
+        // because AbstractContainerScreen.mouseClicked() unconditionally returns true!
+        for (var child : children()) {
+            if (child.mouseClicked(event, doubleClick)) {
+                setFocused(child);
+                if (event.button() == 0) setDragging(true);
+                localHint = null;
+                return true;
+            }
+        }
+        if (event.button() != 0) return super.mouseClicked(event, doubleClick);
         double mx = event.x();
         double my = event.y();
 
@@ -234,16 +245,25 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
                 if (inRect(mx, my, sx, hbY, 20, 20)) {
                     if (TeamVaultTransfers.supported(minecraft.player.getInventory().getItem(slot))) {
                         selectedHotbarSlot = slot;
+                        localHint = null;
                         updateButtons();
                         return true;
                     }
-                    return false;
+                    localHint = text("transfer_unsupported");
+                    return true;
                 }
             }
         }
 
         boolean connected = menu.status() == State.CONNECTED;
-        if (!connected || menu.recoveryPending()) return false;
+        if (!connected) {
+            localHint = text(menu.status() == State.DISCONNECTED ? "disconnected_detail" : "unavailable_detail");
+            return true;
+        }
+        if (menu.recoveryPending()) {
+            localHint = text("transfer_pending");
+            return true;
+        }
 
         // 2. Click on Car Schematic zone -> checkout that component if available
         if (!choosingCar) {
@@ -255,6 +275,7 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
                 int zw = Math.round(tile.zoneW() * sw);
                 int zh = Math.round(tile.zoneH() * sh);
                 if (inRect(mx, my, zx, zy, zw, zh) && availableFor(tile) > 0) {
+                    localHint = null;
                     sendButton(TeamVaultMenu.CHECKOUT_BASE + tile.componentIndex());
                     return true;
                 }
@@ -271,6 +292,7 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
                 int ty = rt + row * (th + 4);
                 RackTile tile = rackTiles.get(i);
                 if (inRect(mx, my, tx, ty, tw, th) && availableFor(tile) > 0) {
+                    localHint = null;
                     sendButton(TeamVaultMenu.CHECKOUT_BASE + tile.componentIndex());
                     return true;
                 }
@@ -289,14 +311,19 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
                 if (inRect(mx, my, cx, cy, cw, ch)) {
                     var car = menu.cars().get(i);
                     if (car.allowed()) {
+                        localHint = null;
                         OWRNetwork.sendToServer(new OWRNetwork.TeamVaultCheckoutCarMessage(menu.containerId, car.id()));
+                    } else if (car.driver() == null || car.driver().isBlank()) {
+                        localHint = text("car_unassigned");
+                    } else {
+                        localHint = Component.translatable("screen.openwheelracing.team_vault.car_assigned_other", car.driver());
                     }
                     return true;
                 }
             }
         }
 
-        return false;
+        return super.mouseClicked(event, doubleClick);
     }
 
     private static boolean inRect(double mx, double my, int x, int y, int w, int h) {
@@ -371,7 +398,9 @@ public final class TeamVaultScreen extends AbstractContainerScreen<TeamVaultMenu
 
         // Transfer feedback / hint line above hotbar
         Component hintText;
-        if (menu.feedback() != Result.NONE) {
+        if (localHint != null) {
+            hintText = localHint;
+        } else if (menu.feedback() != Result.NONE) {
             hintText = text("transfer_" + menu.feedback().name().toLowerCase(Locale.ROOT));
         } else if (connected) {
             hintText = text(choosingCar ? (menu.cars().isEmpty() ? "cars_empty_hint" : "cars_checkout_hint") : "hotbar_hint");
