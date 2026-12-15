@@ -160,6 +160,10 @@ public class OpenwheelCarEntity extends Entity {
     private static final EntityDataAccessor<Integer> TYRE_SERVICE_DURATION = SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> HARDWARE_TUNING =
         SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> WING_HARDWARE_TUNING =
+        SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<String> SYNCED_RD_PROFILE =
+        SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> ABS_ENABLED = SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> TRACTION_CONTROL_ENABLED = SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> LIVERY = SynchedEntityData.defineId(OpenwheelCarEntity.class, EntityDataSerializers.INT);
@@ -1825,6 +1829,8 @@ public class OpenwheelCarEntity extends Entity {
         builder.define(TYRE_SERVICE_PHASE, TYRE_PHASE_NONE);
         builder.define(TYRE_SERVICE_DURATION, 0);
         builder.define(HARDWARE_TUNING, CarHardware.LEGACY.physicsBits());
+        builder.define(WING_HARDWARE_TUNING, CarHardware.LEGACY.wingPhysicsBits());
+        builder.define(SYNCED_RD_PROFILE, "");
         builder.define(ABS_ENABLED, false);
         builder.define(TRACTION_CONTROL_ENABLED, false);
         builder.define(LIVERY, 0);
@@ -2376,6 +2382,9 @@ public class OpenwheelCarEntity extends Entity {
                     || key == TYRE_CARCASS_TEMPERATURE_RL || key == TYRE_CARCASS_TEMPERATURE_RR) {
                 applySyncedTyreThermalState();
             }
+            if (key == SYNCED_RD_PROFILE) {
+                activeErsProfile = ErsDeploymentProfile.fromSyncJson(entityData.get(SYNCED_RD_PROFILE));
+            }
             captureHandlingEvent("synced_data_" + key.id());
         }
     }
@@ -2910,7 +2919,7 @@ public class OpenwheelCarEntity extends Entity {
         pendingTyreType = tyreType.id();
         pendingTyreRemaining = TyreItem.getRemainingPercent(heldStack);
         newTyresReserved = true;
-        if (!player.getAbilities().instabuild) heldStack.shrink(1);
+        if (!player.getAbilities().instabuild || CarHardware.isRegistered(heldStack)) heldStack.shrink(1);
         return true;
     }
 
@@ -3687,6 +3696,7 @@ public class OpenwheelCarEntity extends Entity {
     public void setHardware(CarHardware hardware) {
         this.hardware = hardware;
         entityData.set(HARDWARE_TUNING, hardware.physicsBits());
+        entityData.set(WING_HARDWARE_TUNING, hardware.wingPhysicsBits());
     }
 
     public boolean hasActiveElectronics() {
@@ -3728,11 +3738,16 @@ public class OpenwheelCarEntity extends Entity {
     @Override
     protected void addPassenger(Entity passenger) {
         super.addPassenger(passenger);
-        if (!level().isClientSide() && passenger instanceof ServerPlayer player
-                && com.openwheelracing.network.TechnicalRulesNetwork.hasSession(player.getUUID())) {
-            // Establish the seat on the owning client before its initial epoch/configuration snapshot.
-            player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetPassengersPacket(this));
-            acceptedClientMotion.driverChanged();
+        if (!level().isClientSide() && passenger instanceof ServerPlayer player) {
+            if (level() instanceof ServerLevel server) {
+                PlayerErsDeployment.invalidate(server, carRegistryId != null ? carRegistryId : player.getUUID());
+                updateErsDeploymentContext(server);
+            }
+            if (com.openwheelracing.network.TechnicalRulesNetwork.hasSession(player.getUUID())) {
+                // Establish the seat on the owning client before its initial epoch/configuration snapshot.
+                player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetPassengersPacket(this));
+                acceptedClientMotion.driverChanged();
+            }
         }
     }
 
@@ -5412,11 +5427,14 @@ public class OpenwheelCarEntity extends Entity {
         double rearStaticWeight = 1.0 - frontStaticWeight;
         double frontAxleDistance = wheelbase * rearStaticWeight;
         double rearAxleDistance = wheelbase * frontStaticWeight;
-        double yawInertia = profile.yawInertia() * entityData.get(BOP_WEIGHT_MULTIPLIER) * hardwareFactor(Slot.CHASSIS) * rdPhys.yawInertiaMult();
+        boolean useRdSpec = rdPhys.hasRdSpec();
+        double chassisScalar = useRdSpec ? 1.0 : hardwareFactor(Slot.CHASSIS);
+        double yawInertia = profile.yawInertia() * entityData.get(BOP_WEIGHT_MULTIPLIER) * chassisScalar * rdPhys.yawInertiaMult();
         double wake = eraBalance ? slipstreamStrength() : 0.0;
         slipstreamCoolingMultiplier = SlipstreamPhysics.coolingMultiplier(wake);
-        double fwFactor = hardware.rating(Slot.FRONT_WING) / 100.0;
-        double rwFactor = hardware.rating(Slot.REAR_WING) / 100.0;
+        int wingBits = entityData.get(WING_HARDWARE_TUNING);
+        double fwFactor = useRdSpec ? 1.0 : CarHardware.wingFactor(wingBits, Slot.FRONT_WING);
+        double rwFactor = useRdSpec ? 1.0 : CarHardware.wingFactor(wingBits, Slot.REAR_WING);
         double hwAeroDownforce = 1.0 + (fwFactor - 1.0) * 0.45 + (rwFactor - 1.0) * 0.55;
         double hwAeroDrag = 1.0 - (fwFactor - 1.0) * 0.15 - (rwFactor - 1.0) * 0.25;
         double dragArea = profile.dragArea() * SlipstreamPhysics.dragMultiplier(wake) * hwAeroDrag * rdPhys.dragMult();
@@ -5664,7 +5682,8 @@ public class OpenwheelCarEntity extends Entity {
             double steeringError = targetSteeringAngle - steeringAngle;
             boolean centering = Math.abs(targetSteeringAngle) < Math.abs(steeringAngle) && Math.signum(targetSteeringAngle) != Math.signum(steeringError);
             // Steering hardware & R&D precision sharpen countersteer/centering recovery without making high-speed turn-in twitchy.
-            double steeringPrecisionFactor = hardwareFactor(Slot.STEERING) * rdPhys.countersteerCenteringMult();
+            double steeringScalar = useRdSpec ? 1.0 : hardwareFactor(Slot.STEERING);
+            double steeringPrecisionFactor = steeringScalar * rdPhys.countersteerCenteringMult();
             double steeringRate = centering ? centeringRate * steeringPrecisionFactor : rackRate;
             steeringAngle = VehiclePhysics.advanceSteeringAngle(steeringAngle, targetSteeringAngle,
                 steeringRate * profile.steeringResponseMultiplier(), steeringLock, PHYSICS_DT);
@@ -5681,7 +5700,8 @@ public class OpenwheelCarEntity extends Entity {
         if (eraBalance && onGround() && getTyreType() == com.openwheelracing.content.car.TyreType.SLICK) {
             double steeringRate = (steeringAngle - previousSteeringAngle) / PHYSICS_DT;
             double workingMin = EraSlickCompound.forIndex(getTyreCompound()).workingMin();
-            double scrubScale = Math.clamp((1.0 - (hardwareFactor(Slot.STEERING) - 1.0) * 0.6) * rdPhys.steeringScrubHeatMult(), 0.72, 1.20);
+            double steeringScalar = useRdSpec ? 1.0 : hardwareFactor(Slot.STEERING);
+            double scrubScale = Math.clamp((1.0 - (steeringScalar - 1.0) * 0.6) * rdPhys.steeringScrubHeatMult(), 0.72, 1.20);
             flSweepHeatFraction = EraTyreThermals.steeringSweepHeatFraction(steeringRate, tyreTemperatureFlC, workingMin) * scrubScale;
             frSweepHeatFraction = EraTyreThermals.steeringSweepHeatFraction(steeringRate, tyreTemperatureFrC, workingMin) * scrubScale;
         }
@@ -8268,10 +8288,10 @@ public class OpenwheelCarEntity extends Entity {
         return (redlinePower + pitGovernorPower) / Math.max(MIN_POWER_SPEED, speedMetersPerSecond);
     }
 
-    private void updateErsDeploymentContext(ServerLevel server) {
+    public void updateErsDeploymentContext(ServerLevel server) {
         UUID driverId = getControllingPassenger() instanceof Player driver ? driver.getUUID() : null;
         if (carRegistryId != null || driverId != null) {
-            activeErsProfile = PlayerErsDeployment.get(server, carRegistryId, driverId);
+            activeErsProfile = PlayerErsDeployment.get(server, carRegistryId, driverId, hardware.installedPartIdsCsv());
             if (activeErsProfile.hasProfile()) {
                 var track = TrackDefinitionsData.get(server).activeTrack(server.dimension().identifier().toString()).orElse(null);
                 var route = track == null ? null : TrackSurveyData.get(server).get(track.trackId()).orElse(null);
@@ -8292,6 +8312,10 @@ public class OpenwheelCarEntity extends Entity {
         } else {
             activeErsProfile = ErsDeploymentProfile.NONE;
             currentErsSurveyDistanceM = Double.NaN;
+        }
+        String syncJson = activeErsProfile != null ? activeErsProfile.toSyncJson() : "";
+        if (!syncJson.equals(entityData.get(SYNCED_RD_PROFILE))) {
+            entityData.set(SYNCED_RD_PROFILE, syncJson);
         }
     }
 

@@ -36,8 +36,14 @@ public final class PerformanceRules {
 
     public static String probe(int preset) {
         var result = VehiclePhysics.resolvePlanarCollision(3, 1, 800, -2, 0.5, 1200, 1, 0, 0.15);
+        double ersNorm = com.openwheelracing.content.vault.ErsDeploymentProfile.clampFinalOutputWatts(400_000.0, false);
+        double ersOvertake = com.openwheelracing.content.vault.ErsDeploymentProfile.clampFinalOutputWatts(400_000.0, true);
+        double rdInstab = new com.openwheelracing.content.vault.ErsDeploymentProfile.RdPhysicsModifiers(
+            true, 1.05, 0.98, 1.02, 0.96, -5.0, 0.97, 0.02, 0.12, 0.95, 1.05
+        ).highSpeedCornerDownforceScale(260.0, 2.5);
         return preset + ":" + Long.toHexString(Double.doubleToLongBits(result.firstVelocityX()))
-            + ":" + Long.toHexString(Double.doubleToLongBits(result.secondVelocityX()));
+            + ":" + Long.toHexString(Double.doubleToLongBits(result.secondVelocityX()))
+            + ":" + Long.toHexString(Double.doubleToLongBits(ersNorm + ersOvertake + rdInstab));
     }
 
     /** Legal control preferences. Engine/grip/aero definitions are checked by fingerprint. */

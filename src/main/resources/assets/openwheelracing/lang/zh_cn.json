@@ -1174,5 +1174,11 @@
   "command.openwheelracing.ai.push_at_limit": "AI 推进指令已拒绝：该赛车已达到试验范围上限。",
   "screen.openwheelracing.setup.ers.harvest": "回收",
   "screen.openwheelracing.setup.ers.balanced": "平衡",
-  "screen.openwheelracing.setup.ers.attack": "攻击"
+  "screen.openwheelracing.setup.ers.attack": "攻击",
+  "tooltip.openwheelracing.part.stock": "原厂基准规格 (V00)",
+  "tooltip.openwheelracing.part.spec_high_plus": "性能评级: ++ (高阶升级)",
+  "tooltip.openwheelracing.part.spec_plus": "性能评级: + (性能提升)",
+  "tooltip.openwheelracing.part.spec_baseline": "性能评级: 基准规格",
+  "tooltip.openwheelracing.part.spec_minus": "性能评级: - (低于基准)",
+  "tooltip.openwheelracing.part.spec_low_minus": "性能评级: -- (性能受损)"
 }

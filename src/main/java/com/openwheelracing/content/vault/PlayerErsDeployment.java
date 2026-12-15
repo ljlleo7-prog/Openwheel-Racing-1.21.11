@@ -19,7 +19,7 @@ public final class PlayerErsDeployment {
         private long expiresAt;
         private CompletableFuture<ErsDeploymentProfile> pending;
 
-        private ErsDeploymentProfile refresh(ServerLevel level, UUID carId, UUID playerId) {
+        private ErsDeploymentProfile refresh(ServerLevel level, UUID carId, UUID playerId, String partsCsv) {
             long now = level.getGameTime();
             if (pending != null && pending.isDone()) {
                 ErsDeploymentProfile result = pending.getNow(null);
@@ -31,7 +31,7 @@ public final class PlayerErsDeployment {
             }
             if (pending == null && now >= refreshAt) {
                 refreshAt = now + REFRESH_TICKS;
-                pending = TeamVaultClient.fetchErsProfile(level.dimension().identifier().toString(), carId, playerId);
+                pending = TeamVaultClient.fetchErsProfile(level.dimension().identifier().toString(), carId, playerId, partsCsv);
             }
             return now < expiresAt ? profile : ErsDeploymentProfile.NONE;
         }
@@ -40,9 +40,34 @@ public final class PlayerErsDeployment {
     private PlayerErsDeployment() {}
 
     public static ErsDeploymentProfile get(ServerLevel level, UUID carId, UUID playerId) {
+        return get(level, carId, playerId, "");
+    }
+
+    public static ErsDeploymentProfile get(ServerLevel level, UUID carId, UUID playerId, String partsCsv) {
         UUID key = carId != null ? carId : playerId;
         if (level == null || key == null) return ErsDeploymentProfile.NONE;
         Map<UUID, Entry> byCar = LEVELS.computeIfAbsent(level, ignored -> new HashMap<>());
-        return byCar.computeIfAbsent(key, ignored -> new Entry()).refresh(level, carId, playerId);
+        return byCar.computeIfAbsent(key, ignored -> new Entry()).refresh(level, carId, playerId, partsCsv);
+    }
+
+    /** Forces an immediate refresh on the next tick (called on login technical check & driver entry). */
+    public static void invalidate(ServerLevel level, UUID key) {
+        if (level == null || key == null) return;
+        Map<UUID, Entry> byCar = LEVELS.get(level);
+        if (byCar != null) {
+            Entry entry = byCar.get(key);
+            if (entry != null) entry.refreshAt = 0;
+        }
+    }
+
+    /** Forces an immediate refresh of all cached car/driver R&D profiles in a dimension. */
+    public static void invalidateAll(ServerLevel level) {
+        if (level == null) return;
+        Map<UUID, Entry> byCar = LEVELS.get(level);
+        if (byCar != null) {
+            for (Entry entry : byCar.values()) {
+                entry.refreshAt = 0;
+            }
+        }
     }
 }

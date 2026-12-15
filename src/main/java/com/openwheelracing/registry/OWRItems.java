@@ -1,6 +1,7 @@
 package com.openwheelracing.registry;
 
 import com.openwheelracing.OpenwheelRacing;
+import com.openwheelracing.content.item.CarPartItem;
 import com.openwheelracing.content.item.PrototypeCarItem;
 import com.openwheelracing.content.item.SafetyCarItem;
 import com.openwheelracing.content.item.TyreItem;
@@ -28,9 +29,9 @@ public final class OWRItems {
     public static final DeferredHolder<Item, Item> DIESEL_CAN = registerSimple("diesel_can");
     public static final DeferredHolder<Item, Item> ASPHALT_BINDER = registerSimple("asphalt_binder");
     public static final DeferredHolder<Item, Item> PLASTIC = registerSimple("plastic");
-    public static final DeferredHolder<Item, Item> RACING_ELECTRONICS = registerSimple("racing_electronics");
-    public static final DeferredHolder<Item, Item> CHASSIS = registerSimple("chassis");
-    public static final DeferredHolder<Item, Item> ENGINE = registerSimple("engine");
+    public static final DeferredHolder<Item, Item> RACING_ELECTRONICS = registerPart("racing_electronics");
+    public static final DeferredHolder<Item, Item> CHASSIS = registerPart("chassis");
+    public static final DeferredHolder<Item, Item> ENGINE = registerPart("engine");
     public static final DeferredHolder<Item, Item> JACK = ITEMS.register("jack",
         () -> new Item(new Item.Properties().setId(key("jack")).stacksTo(1))
     );
@@ -38,10 +39,10 @@ public final class OWRItems {
         () -> new TyreItem(new Item.Properties().setId(key("tires")))
     );
     public static final DeferredHolder<Item, Item> AERO_KIT = registerSimple("aero_kit");
-    public static final DeferredHolder<Item, Item> FRONT_WING = registerSimple("front_wing");
-    public static final DeferredHolder<Item, Item> REAR_WING = registerSimple("rear_wing");
-    public static final DeferredHolder<Item, Item> GEARBOX = registerSimple("gearbox");
-    public static final DeferredHolder<Item, Item> STEERING_CONTROLS = registerSimple("steering_controls");
+    public static final DeferredHolder<Item, Item> FRONT_WING = registerPart("front_wing");
+    public static final DeferredHolder<Item, Item> REAR_WING = registerPart("rear_wing");
+    public static final DeferredHolder<Item, Item> GEARBOX = registerPart("gearbox");
+    public static final DeferredHolder<Item, Item> STEERING_CONTROLS = registerPart("steering_controls");
     public static final DeferredHolder<Item, Item> PROTOTYPE_CAR_SPAWN = ITEMS.register("prototype_car_spawn",
         () -> new PrototypeCarItem(new Item.Properties().setId(key("prototype_car_spawn")))
     );
@@ -62,6 +63,10 @@ public final class OWRItems {
 
     private static DeferredHolder<Item, Item> registerSimple(String name) {
         return ITEMS.register(name, () -> new Item(new Item.Properties().setId(key(name))));
+    }
+
+    private static DeferredHolder<Item, Item> registerPart(String name) {
+        return ITEMS.register(name, () -> new CarPartItem(new Item.Properties().setId(key(name))));
     }
 
     public static ResourceKey<Item> key(String name) {

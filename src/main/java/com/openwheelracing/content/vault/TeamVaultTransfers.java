@@ -82,6 +82,7 @@ public final class TeamVaultTransfers {
         CompoundTag operation = operation("deposit", family);
         operation.putString("id", id.toString());
         operation.putString("model", staged.getOrDefault(OWRDataComponents.PART_MODEL.get(), "stock"));
+        operation.putInt("rating", staged.getOrDefault(OWRDataComponents.PART_RATING.get(), 100));
         if (family.equals("car")) {
             CarHardware existingHw = staged.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY);
             CarHardware completeHw = existingHw.withBaselineDefaults(id);
@@ -140,6 +141,10 @@ public final class TeamVaultTransfers {
         CompoundTag operation = pending.get();
         JsonObject request = new JsonObject();
         for (String key : operation.keySet()) {
+            if (key.equals("rating")) {
+                request.addProperty(key, operation.getIntOr(key, 100));
+                continue;
+            }
             String value = operation.getStringOr(key, "");
             if (key.equals("installedComponents") && !value.isBlank()) {
                 try {
@@ -190,7 +195,7 @@ public final class TeamVaultTransfers {
                     return Result.PENDING;
                 if (!family.equals(family(delivered)) || !itemId.equals(identity(delivered, family)))
                     return Result.PENDING;
-                if (reply.has("rating") && (family.equals("car") || family.equals("chassis") || family.equals("engine")
+                if (reply.has("rating") && (family.equals("chassis") || family.equals("engine")
                         || family.equals("gearbox") || family.equals("front_wing") || family.equals("rear_wing")
                         || family.equals("steering_controls") || family.equals("racing_electronics"))) {
                     int rating = reply.get("rating").getAsInt();
@@ -199,12 +204,21 @@ public final class TeamVaultTransfers {
                 if (reply.has("model")) {
                     String model = reply.get("model").getAsString();
                     if (!model.isBlank() && model.length() <= 80) {
-                        delivered.set(OWRDataComponents.PART_MODEL.get(), model);
                         if (family.equals("car")) {
-                            CarHardware hardware = delivered.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY)
-                                .withBaselineDefaults(itemId);
-                            var chassis = CarHardware.Part.from(delivered, CarHardware.Slot.CHASSIS);
-                            CarHardware.applyChassis(delivered, hardware.with(CarHardware.Slot.CHASSIS, chassis));
+                            String decodedModel = delivered.getOrDefault(OWRDataComponents.PART_MODEL.get(), "stock");
+                            if ("stock".equalsIgnoreCase(decodedModel) && !"stock".equalsIgnoreCase(model)) {
+                                delivered.set(OWRDataComponents.PART_MODEL.get(), model);
+                                if (reply.has("rating")) {
+                                    int rating = reply.get("rating").getAsInt();
+                                    if (rating >= 75 && rating <= 125) delivered.set(OWRDataComponents.PART_RATING.get(), rating);
+                                }
+                                CarHardware hardware = delivered.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY)
+                                    .withBaselineDefaults(itemId);
+                                var chassis = CarHardware.Part.from(delivered, CarHardware.Slot.CHASSIS);
+                                CarHardware.applyChassis(delivered, hardware.with(CarHardware.Slot.CHASSIS, chassis));
+                            }
+                        } else {
+                            delivered.set(OWRDataComponents.PART_MODEL.get(), model);
                         }
                     }
                 }
@@ -214,6 +228,8 @@ public final class TeamVaultTransfers {
                         CarHardware.applyChassis(delivered, hardware.withBaselineDefaults(itemId));
                     }
                 }
+                delivered.set(DataComponents.MAX_STACK_SIZE, 1);
+                CarHardware.enforceUnstackableIfRegistered(delivered);
             } else return Result.PENDING;
         } catch (IOException | RuntimeException ex) {
             return Result.PENDING;

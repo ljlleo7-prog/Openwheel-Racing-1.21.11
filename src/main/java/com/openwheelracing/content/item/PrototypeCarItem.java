@@ -158,7 +158,7 @@ public class PrototypeCarItem extends Item {
             car.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
             car.setYRot(player.getYRot());
             car.setHardware(stack.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY));
-            car.setCarRegistryId(stack.get(OWRDataComponents.CAR_REGISTRY_ID.get()));
+            car.setCarRegistryId(CarHardware.chassisId(stack));
             car.setSetup(getSetup(stack));
             car.applyTyres(getSetup(stack).grip(), getTyreType(stack));
             car.setComponentDamage(getComponentDamage(stack));
@@ -171,7 +171,7 @@ public class PrototypeCarItem extends Item {
             car.setErsEnergyJoules(OpenwheelCarEntity.ersCapacityJoules() * getErsEnergyPercent(stack) / 100.0);
             if (!level.addFreshEntity(car)) return InteractionResult.FAIL;
 
-            if (!player.getAbilities().instabuild || stack.has(OWRDataComponents.CAR_REGISTRY_ID.get())) {
+            if (!player.getAbilities().instabuild || CarHardware.isRegistered(stack)) {
                 stack.shrink(1);
             }
         }

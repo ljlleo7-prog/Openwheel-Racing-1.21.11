@@ -1174,5 +1174,11 @@
   "command.openwheelracing.ai.push_at_limit": "AI push refused: car is already at the maximum trial envelope.",
   "screen.openwheelracing.setup.ers.harvest": "Harvest",
   "screen.openwheelracing.setup.ers.balanced": "Balanced",
-  "screen.openwheelracing.setup.ers.attack": "Attack"
+  "screen.openwheelracing.setup.ers.attack": "Attack",
+  "tooltip.openwheelracing.part.stock": "Stock Specification (V00)",
+  "tooltip.openwheelracing.part.spec_high_plus": "Performance Tier: ++ (High Spec)",
+  "tooltip.openwheelracing.part.spec_plus": "Performance Tier: + (Upgraded)",
+  "tooltip.openwheelracing.part.spec_baseline": "Performance Tier: Baseline",
+  "tooltip.openwheelracing.part.spec_minus": "Performance Tier: - (Below Baseline)",
+  "tooltip.openwheelracing.part.spec_low_minus": "Performance Tier: -- (Compromised)"
 }

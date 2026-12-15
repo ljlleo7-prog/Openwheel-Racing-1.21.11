@@ -93,8 +93,24 @@ public record CarHardware(Map<Slot, Part> parts) {
         return new CarHardware(complete);
     }
 
+    public static boolean isRegistered(ItemStack item) {
+        if (item == null || item.isEmpty()) return false;
+        if (item.has(OWRDataComponents.CAR_REGISTRY_ID.get()) || item.has(OWRDataComponents.PART_REGISTRY_ID.get())) {
+            return true;
+        }
+        CarHardware hardware = item.get(OWRDataComponents.CAR_HARDWARE.get());
+        return hardware != null && !hardware.parts().isEmpty();
+    }
+
+    public static void enforceUnstackableIfRegistered(ItemStack item) {
+        if (isRegistered(item)) {
+            item.set(DataComponents.MAX_STACK_SIZE, 1);
+        }
+    }
+
     public static void applyChassis(ItemStack assembly, CarHardware hardware) {
         assembly.set(OWRDataComponents.CAR_HARDWARE.get(), hardware);
+        assembly.set(DataComponents.MAX_STACK_SIZE, 1);
         Part chassis = hardware.parts.get(Slot.CHASSIS);
         if (chassis != null) chassis.writeTo(assembly, Slot.CHASSIS);
     }
@@ -122,5 +138,32 @@ public record CarHardware(Map<Slot, Part> parts) {
     public int physicsBits() {
         return rating(Slot.ENGINE) | rating(Slot.GEARBOX) << 7 | rating(Slot.STEERING) << 14
             | rating(Slot.CHASSIS) << 21 | (rating(Slot.ELECTRONICS) > 0 ? 1 << 28 : 0);
+    }
+
+    public int wingPhysicsBits() {
+        return (rating(Slot.FRONT_WING) & 127) | ((rating(Slot.REAR_WING) & 127) << 7);
+    }
+
+    public static double wingFactor(int wingBits, Slot slot) {
+        int offset = switch (slot) {
+            case FRONT_WING -> 0;
+            case REAR_WING -> 7;
+            default -> throw new IllegalArgumentException("No wing physics factor for " + slot);
+        };
+        return Math.max(75, (wingBits >>> offset) & 127) / 100.0;
+    }
+
+    /** Comma-separated UUIDs of all installed parts, used to resolve live car-authoritative R&D specs. */
+    public String installedPartIdsCsv() {
+        if (parts.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (Slot slot : Slot.values()) {
+            Part part = parts.get(slot);
+            if (part != null && part.id() != null) {
+                if (!sb.isEmpty()) sb.append(',');
+                sb.append(part.id());
+            }
+        }
+        return sb.toString();
     }
 }

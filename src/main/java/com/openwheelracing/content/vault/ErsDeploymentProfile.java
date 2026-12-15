@@ -77,6 +77,7 @@ public final class ErsDeploymentProfile {
     }
 
     public record RdPhysicsModifiers(
+        boolean hasRdSpec,
         double downforceMult,
         double dragMult,
         double brakeForceMult,
@@ -88,7 +89,17 @@ public final class ErsDeploymentProfile {
         double steeringScrubHeatMult,
         double countersteerCenteringMult
     ) {
-        public static final RdPhysicsModifiers NEUTRAL = new RdPhysicsModifiers(1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0);
+        public RdPhysicsModifiers(
+            double downforceMult, double dragMult, double brakeForceMult, double tyreWearMult,
+            double massDeltaKg, double yawInertiaMult, double aeroBalanceShift,
+            double floorInstabilityFraction, double steeringScrubHeatMult, double countersteerCenteringMult
+        ) {
+            this(true, downforceMult, dragMult, brakeForceMult, tyreWearMult,
+                massDeltaKg, yawInertiaMult, aeroBalanceShift, floorInstabilityFraction,
+                steeringScrubHeatMult, countersteerCenteringMult);
+        }
+
+        public static final RdPhysicsModifiers NEUTRAL = new RdPhysicsModifiers(false, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0);
 
         /**
          * Unbalanced front-wing outwash vs underfloor wake tolerance causes aerodynamic suction loss
@@ -143,6 +154,7 @@ public final class ErsDeploymentProfile {
     private final double harvestEfficiencyMult;
     private final RdPhysicsModifiers rdPhysics;
     private final RdReliability rdReliability;
+    private final String syncJson;
 
     public ErsDeploymentProfile(
         boolean hasProfile,
@@ -157,6 +169,24 @@ public final class ErsDeploymentProfile {
         RdPhysicsModifiers rdPhysics,
         RdReliability rdReliability
     ) {
+        this(hasProfile, surveyDistanceM, splitters, zones, speedRampUnlocked, perModeUnlocked, timeRampUnlocked,
+            deployEfficiencyMult, harvestEfficiencyMult, rdPhysics, rdReliability, "");
+    }
+
+    private ErsDeploymentProfile(
+        boolean hasProfile,
+        double surveyDistanceM,
+        double[] splitters,
+        ZoneStrategy[] zones,
+        boolean speedRampUnlocked,
+        boolean perModeUnlocked,
+        boolean timeRampUnlocked,
+        double deployEfficiencyMult,
+        double harvestEfficiencyMult,
+        RdPhysicsModifiers rdPhysics,
+        RdReliability rdReliability,
+        String syncJson
+    ) {
         this.hasProfile = hasProfile;
         this.surveyDistanceM = surveyDistanceM;
         this.splitters = splitters == null ? new double[0] : Arrays.copyOf(splitters, splitters.length);
@@ -168,6 +198,19 @@ public final class ErsDeploymentProfile {
         this.harvestEfficiencyMult = Math.clamp(harvestEfficiencyMult, 0.85, 1.25);
         this.rdPhysics = rdPhysics == null ? RdPhysicsModifiers.NEUTRAL : rdPhysics;
         this.rdReliability = rdReliability == null ? RdReliability.NEUTRAL : rdReliability;
+        this.syncJson = syncJson == null ? "" : syncJson;
+    }
+
+    /** Compact JSON payload synced from server to client via EntityData for client-authoritative physics parity. */
+    public String toSyncJson() { return syncJson; }
+
+    public static ErsDeploymentProfile fromSyncJson(String raw) {
+        if (raw == null || raw.isBlank() || raw.length() > 32_768) return NONE;
+        try {
+            return fromJson(com.google.gson.JsonParser.parseString(raw).getAsJsonObject());
+        } catch (RuntimeException ex) {
+            return NONE;
+        }
     }
 
     public boolean hasProfile() { return hasProfile && zones.length > 0; }
@@ -248,7 +291,13 @@ public final class ErsDeploymentProfile {
             double steerPrecPct = phys.has("steerRespPct") ? Math.clamp(phys.get("steerRespPct").getAsDouble(), -6.0, 10.0) : 0.0;
             double scrubHeatMult = Math.clamp(1.0 - steerPrecPct * 0.015, 0.80, 1.12);
             double centeringMult = Math.clamp(1.0 + steerPrecPct * 0.012, 0.90, 1.15);
+            boolean hasRdSpec = phys.has("hasRdSpec")
+                ? phys.get("hasRdSpec").getAsBoolean()
+                : (Math.abs(clPct) > 1e-6 || Math.abs(cdPct) > 1e-6 || Math.abs(brkPct) > 1e-6
+                    || Math.abs(wearPct) > 1e-6 || Math.abs(massKg) > 1e-6 || Math.abs(yawPct) > 1e-6
+                    || Math.abs(balShift) > 1e-6 || floorInstab > 1e-6 || Math.abs(steerPrecPct) > 1e-6);
             rdPhys = new RdPhysicsModifiers(
+                hasRdSpec,
                 1.0 + clPct / 100.0, 1.0 + cdPct / 100.0, 1.0 + brkPct / 100.0, 1.0 + wearPct / 100.0,
                 massKg, 1.0 + yawPct / 100.0, balShift, floorInstab, scrubHeatMult, centeringMult
             );
@@ -266,9 +315,12 @@ public final class ErsDeploymentProfile {
             rdRel = new RdReliability(ov, ch, pu, ec, dmg, wear);
         }
 
+        String rawSync = json.toString();
+        if (rawSync.length() > 32_768) rawSync = "";
+
         if (!hasProfile) {
             return new ErsDeploymentProfile(false, 0.0, new double[0], new ZoneStrategy[0],
-                speedRamp, perMode, timeRamp, deployEff, harvestEff, rdPhys, rdRel);
+                speedRamp, perMode, timeRamp, deployEff, harvestEff, rdPhys, rdRel, rawSync);
         }
 
         double surveyDist = json.has("surveyDistanceM") ? Math.clamp(json.get("surveyDistanceM").getAsDouble(), 100.0, 50000.0) : 4000.0;
@@ -298,7 +350,7 @@ public final class ErsDeploymentProfile {
                 parseCurve(z, "attack", 350, 310, 355, 260, -500, 500)
             );
         }
-        return new ErsDeploymentProfile(true, surveyDist, splitters, zones, speedRamp, perMode, timeRamp, deployEff, harvestEff, rdPhys, rdRel);
+        return new ErsDeploymentProfile(true, surveyDist, splitters, zones, speedRamp, perMode, timeRamp, deployEff, harvestEff, rdPhys, rdRel, rawSync);
     }
 
     private static ModeCurve parseCurve(JsonObject zone, String key, double defMax, double defStart, double defEnd, double defEndKw, double minKw, double maxKw) {

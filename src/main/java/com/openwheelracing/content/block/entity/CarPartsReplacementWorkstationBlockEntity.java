@@ -153,6 +153,7 @@ public class CarPartsReplacementWorkstationBlockEntity extends BlockEntity imple
             car.set(com.openwheelracing.registry.OWRDataComponents.TYRE_TYPE.get(), TyreItem.getType(newPart).id());
         }
         newPart.shrink(1);
+        CarHardware.enforceUnstackableIfRegistered(removed);
         setItem(SLOT_REMOVED_PART, removed);
         replacing = false;
         progress = 0;

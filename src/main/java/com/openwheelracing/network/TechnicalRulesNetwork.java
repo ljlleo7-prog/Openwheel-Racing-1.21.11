@@ -88,6 +88,13 @@ public final class TechnicalRulesNetwork {
             return;
         }
         SESSIONS.put(player.getUUID(), new Session(session.nonce, session.started, session.preset, true, custom));
+        // Force immediate car R&D performance & ERS profile refresh on login so client-authoritative physics starts in sync
+        if (player.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            com.openwheelracing.content.vault.PlayerErsDeployment.invalidateAll(serverLevel);
+            if (player.getVehicle() instanceof com.openwheelracing.content.entity.OpenwheelCarEntity car) {
+                car.updateErsDeploymentContext(serverLevel);
+            }
+        }
         PacketDistributor.sendToPlayer(player, new Result(session.nonce));
         player.sendSystemMessage(Component.translatable("technical.openwheelracing.passed"));
     }

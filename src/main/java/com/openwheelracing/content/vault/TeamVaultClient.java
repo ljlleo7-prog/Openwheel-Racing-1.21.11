@@ -79,10 +79,17 @@ public final class TeamVaultClient {
     }
 
     public static CompletableFuture<ErsDeploymentProfile> fetchErsProfile(String dimension, UUID carId, UUID playerId) {
+        return fetchErsProfile(dimension, carId, playerId, "");
+    }
+
+    public static CompletableFuture<ErsDeploymentProfile> fetchErsProfile(String dimension, UUID carId, UUID playerId, String partsCsv) {
         String dim = java.net.URLEncoder.encode(dimension, java.nio.charset.StandardCharsets.UTF_8);
         StringBuilder path = new StringBuilder("/api/game/ers-profile?dimension=").append(dim);
         if (carId != null) path.append("&car=").append(carId);
         if (playerId != null) path.append("&player=").append(playerId);
+        if (partsCsv != null && !partsCsv.isBlank()) {
+            path.append("&parts=").append(java.net.URLEncoder.encode(partsCsv, java.nio.charset.StandardCharsets.UTF_8));
+        }
         return request(path.toString(), null).thenApply(response -> {
             if (response == null || response.statusCode() != 200 || response.body().length() > 65_536) return null;
             return ErsDeploymentProfile.fromJson(JsonParser.parseString(response.body()).getAsJsonObject());
