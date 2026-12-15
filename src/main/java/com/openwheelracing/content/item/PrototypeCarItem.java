@@ -150,6 +150,19 @@ public class PrototypeCarItem extends Item {
         ItemStack stack = context.getItemInHand();
 
         if (!level.isClientSide() && player != null) {
+            boolean registered = CarHardware.isRegistered(stack);
+            UUID regId = CarHardware.chassisId(stack);
+            if (registered && regId != null && level.getServer() != null) {
+                for (net.minecraft.server.level.ServerLevel srvLevel : level.getServer().getAllLevels()) {
+                    for (net.minecraft.world.entity.Entity existing : srvLevel.getAllEntities()) {
+                        if (existing instanceof OpenwheelCarEntity existingCar && regId.equals(existingCar.getCarRegistryId())) {
+                            player.displayClientMessage(Component.literal("Registered car " + regId.toString().substring(0, 8) + " is already spawned in the world."), true);
+                            return InteractionResult.FAIL;
+                        }
+                    }
+                }
+            }
+
             // Spawn on top of the clicked face, entity origin at foot level
             Vec3 spawnPos = Vec3.atBottomCenterOf(context.getClickedPos().relative(context.getClickedFace()));
             // Raise by 0.02 so the bounding box clears the surface it was placed on
@@ -158,7 +171,7 @@ public class PrototypeCarItem extends Item {
             car.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
             car.setYRot(player.getYRot());
             car.setHardware(stack.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY));
-            car.setCarRegistryId(CarHardware.chassisId(stack));
+            car.setCarRegistryId(regId);
             car.setSetup(getSetup(stack));
             car.applyTyres(getSetup(stack).grip(), getTyreType(stack));
             car.setComponentDamage(getComponentDamage(stack));
@@ -171,7 +184,14 @@ public class PrototypeCarItem extends Item {
             car.setErsEnergyJoules(OpenwheelCarEntity.ersCapacityJoules() * getErsEnergyPercent(stack) / 100.0);
             if (!level.addFreshEntity(car)) return InteractionResult.FAIL;
 
-            if (!player.getAbilities().instabuild || CarHardware.isRegistered(stack)) {
+            if (registered && player.getAbilities().instabuild) {
+                // In Creative Mode, ServerPlayerGameMode.useItemOn restores stack.setCount(prev) on the
+                // original ItemStack reference after useOn() returns. Detach the hand slot directly so
+                // the registered car cannot be restored into the player's hand.
+                ItemStack remainder = stack.getCount() <= 1 ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - 1);
+                player.setItemInHand(context.getHand(), remainder);
+                player.inventoryMenu.broadcastChanges();
+            } else if (!player.getAbilities().instabuild) {
                 stack.shrink(1);
             }
         }

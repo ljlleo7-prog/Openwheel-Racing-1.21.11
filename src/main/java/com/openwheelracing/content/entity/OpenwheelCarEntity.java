@@ -3712,6 +3712,10 @@ public class OpenwheelCarEntity extends Entity {
         carRegistryId = chassis == null ? registryId : chassis.id();
     }
 
+    public @Nullable UUID getCarRegistryId() {
+        return carRegistryId;
+    }
+
     protected ItemStack createPickupItem() {
         ItemStack item = PrototypeCarItem.create(setup, getComponentDamage(), getTyreWearPercent(), getLivery(), getErsMode(), Math.round(getErsEnergyPercent()));
         item.set(com.openwheelracing.registry.OWRDataComponents.TYRE_TYPE.get(), getTyreType().id());
