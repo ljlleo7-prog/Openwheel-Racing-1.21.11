@@ -61,10 +61,23 @@ public class TyreItem extends Item {
 
     public static Component tyreName(TyreType type, int compound) {
         return switch (type) {
-            case SLICK -> Component.literal("C" + (clampCompound(compound) + 1));
+            case SLICK -> Component.translatable("tyre.openwheelracing.slick_compound", clampCompound(compound) + 1);
             case INTERMEDIATE -> Component.translatable("tyre.openwheelracing.intermediate");
             case WET -> Component.translatable("tyre.openwheelracing.wet");
         };
+    }
+
+    public static Component displayNameFromRecord(String record) {
+        if (record == null || record.isBlank()) return Component.translatable("tyre.openwheelracing.unknown");
+        String normalized = record.trim().toUpperCase(java.util.Locale.ROOT);
+        if (normalized.startsWith("SLICK")) {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("C([1-5])").matcher(normalized);
+            int compound = matcher.find() ? Integer.parseInt(matcher.group(1)) - 1 : 0;
+            return tyreName(TyreType.SLICK, compound);
+        }
+        if (normalized.startsWith("INTERMEDIATE")) return tyreName(TyreType.INTERMEDIATE, 0);
+        if (normalized.startsWith("WET")) return tyreName(TyreType.WET, 0);
+        return Component.translatable("tyre.openwheelracing.unknown");
     }
 
     public static Component tyreDescription(TyreType type, int compound) {

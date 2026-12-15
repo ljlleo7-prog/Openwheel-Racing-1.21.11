@@ -2,7 +2,6 @@ package com.openwheelracing.content.entity;
 
 import com.mojang.authlib.GameProfile;
 import com.openwheelracing.OpenwheelRacing;
-import com.openwheelracing.content.assist.KeyboardController;
 import com.openwheelracing.content.race.LapTimingDriver;
 import com.openwheelracing.content.race.OWRLapProfiles;
 import com.openwheelracing.content.race.OWRLapRecords;
@@ -14,10 +13,8 @@ import com.openwheelracing.content.track.survey.TrackSurveyData;
 import com.openwheelracing.network.TechnicalRulesNetwork;
 import com.openwheelracing.network.VehicleRollbackNetwork;
 import com.openwheelracing.registry.OWREntities;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
@@ -39,7 +36,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /** Real login admission, accepted client segments and server lap recording, including finish bursts. */
@@ -749,61 +745,16 @@ public final class ClientAuthorityGameTests {
         }
     }
 
-    private static void validateCustomControllerAdmission(GameTestHelper helper, Vec3 start) {
+    private static void validateCustomControllerAdmission(GameTestHelper helper) {
         Driver driver = new Driver(helper, "custom-assist");
-        var car = new OpenwheelCarEntity(OWREntities.PROTOTYPE_CAR.get(), helper.getLevel());
-        var directory = FMLPaths.CONFIGDIR.get().resolve("openwheelracing-assists");
-        String basename = driver.player.getUUID().toString();
-        var path = directory.resolve(basename + ".wasm");
         try {
-            Files.createDirectories(directory);
-            // A Wasm module that exports owr_step_v1 and returns its key mask argument.
-            Files.write(path, HexFormat.of().parseHex(
-                "0061736d01000000010b0160067c7c7c7c7c7f017f03020100070f010b6f77725f737465705f763100000a0601040020050b"));
-            var controller = KeyboardController.load(directory, basename);
             TechnicalRulesNetwork.begin(driver.player);
             TechnicalRulesNetwork.answer(driver.player, new TechnicalRulesNetwork.Answer(driver.challenge.nonce(),
-                PerformanceRules.fingerprint(), PerformanceRules.probe(driver.challenge.preset()),
-                controller.digest(), "different"));
+                PerformanceRules.fingerprint(), PerformanceRules.probe(driver.challenge.preset()), true, "", ""));
             helper.assertTrue(driver.rejected && !TechnicalRulesNetwork.customAssist(driver.player.getUUID()),
-                "Mismatched controller probe must reject admission");
-
-            driver.rejected = false;
-            TechnicalRulesNetwork.begin(driver.player);
-            TechnicalRulesNetwork.answer(driver.player, new TechnicalRulesNetwork.Answer(driver.challenge.nonce(),
-                PerformanceRules.fingerprint(), PerformanceRules.probe(driver.challenge.preset()),
-                controller.digest(), controller.probe(driver.challenge.nonce().getLeastSignificantBits())));
-            helper.assertTrue(!driver.rejected && TechnicalRulesNetwork.customAssist(driver.player.getUUID()),
-                "Approved custom controller must be admitted");
-
-            car.setPos(start);
-            car.setOnGround(true);
-            helper.assertTrue(driver.player.startRiding(car, true, false), "Approved driver can mount the car");
-            var ghost = car.replayVehicle(car.captureRollbackCheckpoint());
-            try {
-                for (var simulated : List.of(car, ghost)) {
-                    simulated.replayRollbackFrame(new VehicleRollbackNetwork.Frame(simulated.getId(), 0, 1, 1,
-                        simulated.position(), simulated.getYRot(), 0, 0, 1, false, false, simulated.getGear(), true, 0,
-                        simulated.getUUID(), simulated.level().dimension().identifier().toString(), simulated.captureRollbackMotion()));
-                    helper.assertTrue(simulated.getSteeringAngleRadians() > Math.toRadians(15),
-                        "Custom digital steering must reach full lock without rack shaping during live or replay simulation");
-                    simulated.replayRollbackFrame(physicsFrame(simulated, 2, 0, 0));
-                    helper.assertTrue(simulated.getSteeringAngleRadians() == 0,
-                        "Custom digital steering must immediately center on release");
-                }
-            } finally {
-                ghost.discard();
-            }
-        } catch (IOException exception) {
-            throw new IllegalStateException("Unable to prepare controller admission test", exception);
+                "Dedicated servers must reject custom assistance without an event approval");
         } finally {
             driver.close(helper);
-            car.discard();
-            try {
-                Files.deleteIfExists(path);
-            } catch (IOException exception) {
-                throw new IllegalStateException("Unable to remove controller admission fixture", exception);
-            }
         }
     }
 
@@ -817,7 +768,7 @@ public final class ClientAuthorityGameTests {
             level.setBlock(BlockPos.containing(origin.add(x, -1, z)), Blocks.STONE.defaultBlockState(), 3);
             for (int y = 0; y < 4; y++) level.removeBlock(BlockPos.containing(origin.add(x, y, z)), false);
         }
-        validateCustomControllerAdmission(helper, origin);
+        validateCustomControllerAdmission(helper);
         validateDelayedDrivingEchoes(helper, origin);
         validateTerrainAndClientEnergy(helper, origin);
         validateForwardClutchRecovery(helper, origin.add(-20, 0, 14));

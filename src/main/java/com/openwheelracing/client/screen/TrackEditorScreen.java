@@ -598,15 +598,22 @@ public class TrackEditorScreen extends Screen {
             List<LapSimulatorSection> sections = parseLapSimulatorSections(Files.readString(path, StandardCharsets.UTF_8));
             List<BlockPos> importedPoints = mapImportedPoints(sampleLapSimulatorCenterline(sections), sections.get(0));
             if (importedPoints.size() < 2) {
-                showNotice(Component.translatable("screen.openwheelracing.track_editor.import_failed", "not enough unique points"), 0xFFFF7777);
+                showNotice(Component.translatable("screen.openwheelracing.track_editor.import_failed",
+                    Component.translatable("screen.openwheelracing.track_editor.import_error.not_enough_points")), 0xFFFF7777);
                 return;
             }
             int chunks = queuePath(importedPoints, QueueReason.IMPORT);
             updatePendingQueueStatus(Component.translatable("screen.openwheelracing.track_editor.import_queued", sections.size(), importedPoints.size(), chunks));
         } catch (IOException e) {
             showNotice(Component.translatable("screen.openwheelracing.track_editor.import_failed", IMPORT_PATH), 0xFFFF7777);
-        } catch (IllegalArgumentException | JsonSyntaxException e) {
-            showNotice(Component.translatable("screen.openwheelracing.track_editor.import_failed", e.getMessage()), 0xFFFF7777);
+        } catch (ImportValidationException e) {
+            showNotice(Component.translatable("screen.openwheelracing.track_editor.import_failed", e.reason()), 0xFFFF7777);
+        } catch (JsonSyntaxException e) {
+            showNotice(Component.translatable("screen.openwheelracing.track_editor.import_failed",
+                Component.translatable("screen.openwheelracing.track_editor.import_error.invalid_json")), 0xFFFF7777);
+        } catch (IllegalArgumentException e) {
+            showNotice(Component.translatable("screen.openwheelracing.track_editor.import_failed",
+                Component.translatable("screen.openwheelracing.track_editor.import_error.invalid_data")), 0xFFFF7777);
         }
     }
 
@@ -618,16 +625,16 @@ public class TrackEditorScreen extends Screen {
         } else if (root.isJsonObject() && root.getAsJsonObject().get("sections") instanceof JsonArray sections) {
             rawSections = sections;
         } else {
-            throw new IllegalArgumentException("missing sections array");
+            throw importError("missing_sections");
         }
         if (rawSections.size() < 2) {
-            throw new IllegalArgumentException("track needs at least two sections");
+            throw importError("too_few_sections");
         }
         List<LapSimulatorSection> sections = new ArrayList<>(rawSections.size());
         for (int i = 0; i < rawSections.size(); i++) {
             JsonElement element = rawSections.get(i);
             if (!element.isJsonObject()) {
-                throw new IllegalArgumentException("section " + i + " is not an object");
+                throw importError("section_not_object", i + 1);
             }
             JsonObject section = element.getAsJsonObject();
             sections.add(new LapSimulatorSection(
@@ -644,7 +651,7 @@ public class TrackEditorScreen extends Screen {
     private String requiredString(JsonObject object, String key, int sectionIndex) {
         JsonElement value = object.get(key);
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString() || value.getAsString().isBlank()) {
-            throw new IllegalArgumentException("section " + sectionIndex + " missing " + key);
+            throw importError("section_missing_field", sectionIndex + 1, key);
         }
         return value.getAsString();
     }
@@ -652,7 +659,7 @@ public class TrackEditorScreen extends Screen {
     private double requiredPositiveDouble(JsonObject object, String key, int sectionIndex) {
         double value = requiredFiniteDouble(object, key, sectionIndex);
         if (value <= 0.0) {
-            throw new IllegalArgumentException("section " + sectionIndex + " " + key + " must be > 0");
+            throw importError("section_field_must_be_positive", sectionIndex + 1, key);
         }
         return value;
     }
@@ -660,13 +667,30 @@ public class TrackEditorScreen extends Screen {
     private double requiredFiniteDouble(JsonObject object, String key, int sectionIndex) {
         JsonElement value = object.get(key);
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
-            throw new IllegalArgumentException("section " + sectionIndex + " missing " + key);
+            throw importError("section_missing_field", sectionIndex + 1, key);
         }
         double number = value.getAsDouble();
         if (!Double.isFinite(number)) {
-            throw new IllegalArgumentException("section " + sectionIndex + " invalid " + key);
+            throw importError("section_invalid_field", sectionIndex + 1, key);
         }
         return number;
+    }
+
+    private static ImportValidationException importError(String key, Object... args) {
+        return new ImportValidationException(Component.translatable("screen.openwheelracing.track_editor.import_error." + key, args));
+    }
+
+    private static final class ImportValidationException extends IllegalArgumentException {
+        private final Component reason;
+
+        private ImportValidationException(Component reason) {
+            super("Invalid Lap Simulator track import");
+            this.reason = reason;
+        }
+
+        private Component reason() {
+            return reason;
+        }
     }
 
     private List<Vec2> sampleLapSimulatorCenterline(List<LapSimulatorSection> sections) {

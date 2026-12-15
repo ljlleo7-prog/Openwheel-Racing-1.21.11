@@ -156,7 +156,7 @@ public class PrototypeCarItem extends Item {
                 for (net.minecraft.server.level.ServerLevel srvLevel : level.getServer().getAllLevels()) {
                     for (net.minecraft.world.entity.Entity existing : srvLevel.getAllEntities()) {
                         if (existing instanceof OpenwheelCarEntity existingCar && regId.equals(existingCar.getCarRegistryId())) {
-                            player.displayClientMessage(Component.literal("Registered car " + regId.toString().substring(0, 8) + " is already spawned in the world."), true);
+                            player.displayClientMessage(Component.translatable("message.openwheelracing.prototype_car.already_spawned", regId.toString().substring(0, 8)), true);
                             return InteractionResult.FAIL;
                         }
                     }

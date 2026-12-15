@@ -141,7 +141,8 @@ public final class LapRecordsScreen extends Screen {
             line(g, t("session_row", row.sessionId(), row.sessionName()), x, y + 29, panelWidth, 0xFFC9D1D9);
             SectorTimingDisplay.drawTimes(g, font, row.sectors(), x + 6, y + 41, panelWidth - 12);
             if (expanded) {
-                String tyre = row.tyre().isBlank() ? t("unknown") : row.tyre();
+                String tyre = row.tyre().isBlank() ? t("unknown")
+                    : com.openwheelracing.content.item.TyreItem.displayNameFromRecord(row.tyre()).getString();
                 String bop = row.bopWeightPercent() == 0 ? t("unknown") : t("bop", row.bopWeightPercent(), row.bopPowerPercent());
                 String distance = row.traveledMeters() < 0 ? t("unknown") : String.format(java.util.Locale.ROOT, "%.1f m", row.traveledMeters());
                 line(g, t("tyre_row", tyre, row.tyreWearPercent(), distance), x, y + 53, panelWidth, 0xFFC9D1D9);

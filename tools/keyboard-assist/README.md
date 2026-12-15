@@ -1,59 +1,54 @@
 # Openwheel keyboard controller workspace
 
+[简体中文](README.zh_cn.md)
+
 Use the bundled mod with Minecraft 1.21.11, NeoForge 21.11.44 or later, and
-Java 21. The workspace commands also need Python 3 and a Wasm-capable Clang
-with `wasm-ld`. The WASI SDK supplies both compiler tools. Pass the path to
-its Clang executable with `--clang` or set `WASI_SDK_PATH` to the SDK directory.
-The examples use `python3`. On Windows use `py -3` if that is your Python launcher.
+Java 21. You also need Python 3 and Wasm-capable Clang and `wasm-ld`, both
+supplied by the WASI SDK. Pass its Clang executable with `--clang` or set
+`WASI_SDK_PATH` to the SDK directory. On Windows use `py -3` if that is
+your Python launcher.
 
-Edit [controller.c](controller.c) for the control logic and
-[controller_setup.h](controller_setup.h) for the throttle, steering, and
-braking keypoints and trail-braking settings. The controller keeps state
-between ticks and issues full or released digital commands.
+Edit `controller.c` for the logic and `controller_setup.h` for throttle,
+braking, steering, and trail-braking settings.
 
-## Build and check
+## Build and test in single-player
 
-```sh
-python3 workspace.py build --clang "/path/to/wasi-sdk/bin/clang"
-python3 workspace.py validate
-```
-
-Build writes `build/openwheelracing-assist.wasm` and runs validation.
-Validation uses the same controller runtime shipped in the bundled mod.
-It runs the login probe, exercises held inputs and trail braking at five wheel
-speeds, and prints the measured command duties and the module's SHA-256.
-You can pass `--java` if Java 21 is outside your normal executable path.
-
-## Test in single-player
-
-1. Install the JAR from `mod/` in the `mods/` folder of your NeoForge instance.
-   Use the included version of Openwheel Racing and keep only one copy of the mod.
-2. Open and save a single-player world once with the account you will use.
-   Close Minecraft before installing or updating the controller.
-3. From this workspace, run:
+1. Install the JAR from `mod/` in your NeoForge instance's `mods/` folder.
+   Keep one copy of Openwheel Racing.
+2. Close Minecraft and run these commands in the extracted workspace.
 
    ```sh
-   python3 workspace.py install --instance "/path/to/minecraft/game-directory"
+   python3 workspace.py build --clang "/path/to/wasi-sdk/bin/clang"
+   python3 workspace.py install --instance "/path/to/game-directory"
+   python3 workspace.py serve
    ```
 
-   Use the launcher instance's **game directory**, the folder containing
-   `mods/`, `config/`, and `saves/`. If the installer finds multiple profiles,
-   add `--player <UUID>` or use a username listed in that instance's
-   `usercache.json`. For a repository development client, use the repo's
-   `run/` directory as the instance.
-4. Relaunch Minecraft and open the world. Look for **Technical check passed**
-   and run `/owrinput status` to confirm that the custom keyboard controller is
-   active. Drive the same corner with throttle, brake, steering, and combined
-   brake and steering to evaluate your settings.
+   The last command starts the adapter on `127.0.0.1:28967`. Leave it running
+   while driving.
+3. Open your world. Look for **Technical check passed** and use
+   `/owrinput status` to confirm custom assistance is active. Single-player
+   owners can test before requesting a key.
 
-The installer validates the build, copies it to
-`config/openwheelracing-assist.wasm`, writes identical bytes to
-`config/openwheelracing-assists/<player UUID>.wasm` for the integrated server,
-and enables custom assistance in your input settings. Running it again
-updates those files after your next build. To return to stock assistance,
-run `/owrinput custom off` and re-enter the world.
+Rebuild and restart the adapter after changes. Use `/owrinput custom off`
+and re-enter to switch back to stock controls.
 
-The offline check verifies execution and output at sample inputs. Use the
-single-player run to evaluate handling. For an external server, give the
-operator the module, controller source, settings header, and compiler version
-so they can review and reproduce your build.
+## Submit and race
+
+Run `python3 workspace.py package` and submit the ZIP in `build/`. Keep the
+compiled `openwheelracing-assist.wasm` at its root. Save the
+director's key to a text file. With the approved ZIP still in `build/`, run
+`python3 workspace.py install --instance "/path/to/game-directory" --key-file "/path/to/approval.key"`.
+Keep the key outside submissions and source control. Minecraft runs the
+approved module from the ZIP during races. A changed ZIP requires a new key.
+
+For local development, teams can use another implementation language. Listen on `127.0.0.1:28967`
+and read one line per connection before replying.
+
+```text
+OWR1 <session-uuid> <frame> <FL> <FR> <RL> <RR> <chassis-slip> <keys>
+```
+
+Wheel speeds are signed rad/s and chassis slip is in signed radians. Key and
+command bits are throttle 1, brake 2, left 4, right 8. Reply with one
+hexadecimal digit and a newline. Reset state when the session UUID changes.
+Missing or late replies use raw keyboard input.

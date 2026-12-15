@@ -479,7 +479,8 @@ public class RaceDirectorScreen extends AbstractContainerScreen<RaceDirectorMenu
         graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.telemetry.speed_gear_rpm", String.format(java.util.Locale.ROOT, "%3.0f", car.speedKmh()), gearLabel(car.gear()), car.rpm()), x + 8, y + 37, 0xFFE8EDF2, false);
         drawPedal(graphics, x + 8, y + 53, 76, Component.translatable("screen.openwheelracing.race_director.telemetry.throttle").getString(), car.throttle(), 0xFF7EE787);
         drawPedal(graphics, x + 92, y + 53, 76, Component.translatable("screen.openwheelracing.race_director.telemetry.brake").getString(), car.brake(), 0xFFFF7777);
-        String tyre = car.tyre().isBlank() ? "—" : Component.translatable("screen.openwheelracing.race_director.telemetry.tyre", car.tyre(), String.format(java.util.Locale.ROOT, "%.0f", car.tyrePercent()), String.format(java.util.Locale.ROOT, "%.0f", car.tyreTemperatureC())).getString();
+        Component tyreName = com.openwheelracing.content.item.TyreItem.displayNameFromRecord(car.tyre());
+        String tyre = car.tyre().isBlank() ? "—" : Component.translatable("screen.openwheelracing.race_director.telemetry.tyre", tyreName, String.format(java.util.Locale.ROOT, "%.0f", car.tyrePercent()), String.format(java.util.Locale.ROOT, "%.0f", car.tyreTemperatureC())).getString();
         graphics.drawString(font, fit(tyre, width - 16), x + 8, y + 75, 0xFFFFD866, false);
         graphics.drawString(font, Component.translatable("screen.openwheelracing.race_director.telemetry.ers", String.format(java.util.Locale.ROOT, "%.0f", car.ersPercent()), String.format(java.util.Locale.ROOT, "%+.0f", car.ersPowerKw())), x + 8, y + 88, 0xFF99DDFF, false);
         String lapText = Component.translatable("screen.openwheelracing.race_director.telemetry.lap_times", telemetryLapTime(car.lastLapMillis()), telemetryLapTime(car.bestLapMillis())).getString();

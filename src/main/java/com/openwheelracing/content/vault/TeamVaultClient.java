@@ -96,6 +96,19 @@ public final class TeamVaultClient {
         }).exceptionally(error -> null);
     }
 
+    public static CompletableFuture<Boolean> validateKeyboardAssist(UUID player, UUID weekend, String digest, String key) {
+        JsonObject proof = new JsonObject();
+        proof.addProperty("player", player.toString());
+        proof.addProperty("weekend", weekend.toString());
+        proof.addProperty("digest", digest);
+        proof.addProperty("key", key);
+        return request("/api/game/keyboard-assist", proof).thenApply(response -> {
+            if (response == null || response.statusCode() != 200 || response.body().length() > 256) return false;
+            var valid = JsonParser.parseString(response.body()).getAsJsonObject().get("valid");
+            return valid != null && valid.isJsonPrimitive() && valid.getAsJsonPrimitive().isBoolean() && valid.getAsBoolean();
+        }).exceptionally(error -> false);
+    }
+
     private static final String SHARED_VAULT_FILE = "openwheelracing-vault.properties";
 
     private static Properties readSharedConfig() {

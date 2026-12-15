@@ -12,7 +12,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 final class WasmKeyboardController implements KeyboardController {
-    private static final int MAX_BYTES = 128 * 1024;
+    static final int MAX_BYTES = 128 * 1024;
     private static final int MAX_MEMORY_PAGES = 8;
     private static final int MAX_TABLE_ENTRIES = 256;
     private static final int TICK_BUDGET = 12000;

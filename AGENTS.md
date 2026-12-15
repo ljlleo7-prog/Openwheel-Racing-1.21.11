@@ -31,7 +31,14 @@ JUnit Jupiter 5.11.4 is configured. Name test classes `*Test` and test methods a
 
 ## Assets, Localization, and Configuration
 
-Keep `en_us.json` and `zh_cn.json` key sets aligned. Author directional textures north-facing and use blockstate rotations. Do not commit runtime noise from `run/` or `run-data/`. Never store credentials or machine-specific paths in tracked configuration.
+### Mandatory Bilingualization (English + Simplified Chinese)
+
+Every user-facing change MUST be fully bilingual (`en_us` / `zh_cn`) before completion — never ship English-only UI strings:
+- **Minecraft Mod:** Keep `src/main/resources/assets/openwheelracing/lang/en_us.json` and `zh_cn.json` key sets strictly aligned for all items, blocks, screens, tooltips, chat messages, and commands.
+- **Race Monitor Website (`private/race-monitor/`):** Wrap every static HTML label with `data-i18n` (or `data-i18n-title`/`data-i18n-placeholder`/`data-i18n-aria-label`) and every dynamic JS string/toast/badge/template with `T(...)` / `OWRI18n.t(...)`. Add matching Simplified Chinese entries to `private/race-monitor/src/main/resources/monitor/i18n.js`, bump the `?v=` cache-buster query string in `index.html`, and verify with `node --test private/race-monitor/tools/race-monitor/i18n.test.mjs`.
+- **Player/Engineer Guides:** Author user-facing guides (such as `docs/rd-engineer-guide.md`) in both English and Simplified Chinese.
+
+Author directional textures north-facing and use blockstate rotations. Do not commit runtime noise from `run/` or `run-data/`. Never store credentials or machine-specific paths in tracked configuration.
 
 ## Commit & Pull Request Guidelines
 

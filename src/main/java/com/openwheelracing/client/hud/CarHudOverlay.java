@@ -620,7 +620,7 @@ public final class CarHudOverlay {
         int py = 8;
         graphics.fill(px, py, px + panelWidth, py + panelHeight, 0xB8142638);
         graphics.fill(px, py, px + panelWidth, py + 1, 0xAA55718B);
-        String session = fit(font, snapshot.sessionName().isBlank() ? snapshot.sessionType() : snapshot.sessionName(), panelWidth - 12);
+        String session = fit(font, snapshot.sessionName().isBlank() ? sessionTypeLabel(snapshot.sessionType()) : snapshot.sessionName(), panelWidth - 12);
         String raceProgress = raceProgressLabel(allRows);
         if (snapshot.weekendName().isBlank()) {
             graphics.drawString(font, session, px + 6, py + 3, 0xFFE8E8E8, false);
@@ -630,8 +630,8 @@ public final class CarHudOverlay {
             String weekend = fit(font, snapshot.weekendName(), panelWidth - 16);
             drawScaledText(graphics, font, weekend, px + panelWidth / 2, py + 17, 0.82f, 0xFFAEBCCC, false);
             graphics.fill(px + 5, py + 29, px + panelWidth - 5, py + 30, 0x6655718B);
-        String type = snapshot.sessionType().replace('_', ' ')
-                + (snapshot.active() ? "" : " · " + snapshot.suspensionReason().replace('_', ' '));
+        String type = sessionTypeLabel(snapshot.sessionType())
+                + (snapshot.active() ? "" : " · " + suspensionReasonLabel(snapshot.suspensionReason()));
             if (snapshot.sessionType().equals("FORMATION_LAP") || snapshot.sessionType().equals("AWAITING_START")
                 || snapshot.sessionType().equals("RACE_COUNTDOWN")) type = "";
             type = fit(font, type, 94);
@@ -673,12 +673,12 @@ public final class CarHudOverlay {
         int py = 8;
         graphics.fill(px, py, px + panelWidth, py + panelHeight, 0xB8142638);
         graphics.fill(px, py, px + panelWidth, py + 1, 0xAA55718B);
-        String session = fit(font, snapshot.sessionName().isBlank() ? snapshot.sessionType() : snapshot.sessionName(), panelWidth - 12);
+        String session = fit(font, snapshot.sessionName().isBlank() ? sessionTypeLabel(snapshot.sessionType()) : snapshot.sessionName(), panelWidth - 12);
         drawScaledText(graphics, font, session, px + panelWidth / 2, py + 3, 1.25f, 0xFFFFFFFF, true);
         drawScaledText(graphics, font, fit(font, snapshot.weekendName(), panelWidth - 16), px + panelWidth / 2, py + 17,
             0.82f, 0xFFAEBCCC, false);
         graphics.fill(px + 5, py + 29, px + panelWidth - 5, py + 30, 0x6655718B);
-        String type = snapshot.sessionType().replace('_', ' ');
+        String type = sessionTypeLabel(snapshot.sessionType());
         graphics.drawString(font, type, px + 6, py + 30, 0xFF8394A7, false);
         String clock = snapshot.remainingRaceTicks() < 0L ? "--:--" : formatSessionClock(snapshot.remainingRaceTicks());
         graphics.drawString(font, clock, px + panelWidth - 6 - font.width(clock), py + 30, 0xFF7EE787, false);
@@ -705,6 +705,30 @@ public final class CarHudOverlay {
     private static String formatSessionClock(long ticks) {
         long seconds = Math.max(0L, ticks + 19L) / 20L;
         return String.format("%d:%02d", seconds / 60L, seconds % 60L);
+    }
+
+    private static String sessionTypeLabel(String sessionType) {
+        String key = switch (sessionType) {
+            case "PRACTICE" -> "practice";
+            case "QUALIFYING" -> "qualifying";
+            case "SPRINT" -> "sprint";
+            case "RACE" -> "race";
+            default -> null;
+        };
+        return key == null ? Component.translatable("hud.openwheelracing.race.session_type.unknown").getString()
+            : Component.translatable("hud.openwheelracing.race.session_type." + key).getString();
+    }
+
+    private static String suspensionReasonLabel(String reason) {
+        String key = switch (reason) {
+            case "SERVER_RECOVERY" -> "server_recovery";
+            case "EMPTY_SERVER" -> "empty_server";
+            case "STOPPED" -> "stopped";
+            case "ROUTE_CHANGED" -> "route_changed";
+            default -> null;
+        };
+        return key == null ? Component.translatable("hud.openwheelracing.race.suspension.unknown").getString()
+            : Component.translatable("hud.openwheelracing.race.suspension." + key).getString();
     }
 
     private static String raceProgressLabel(List<RaceTimingRow> rows) {

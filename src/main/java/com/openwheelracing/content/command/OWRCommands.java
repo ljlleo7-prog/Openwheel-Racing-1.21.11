@@ -571,7 +571,8 @@ public final class OWRCommands {
                 IntegerArgumentType.getInteger(context, "worldTime"), gridSource);
             registry.updateWeekend(gpName, weekend -> weekend.addSession(config, context.getSource().getLevel().getGameTime(),
                 actorId(context), actorName(context)));
-            send(context, Component.translatable("command.openwheelracing.gp.session_added", config.name(), type.displayName(),
+            send(context, Component.translatable("command.openwheelracing.gp.session_added", config.name(),
+                Component.translatable("command.openwheelracing.gp.type." + type.name().toLowerCase(java.util.Locale.ROOT)),
                 Component.translatable("command.openwheelracing.gp.format." + format.name().toLowerCase(java.util.Locale.ROOT)), gpName));
             return 1;
         } catch (IllegalArgumentException | IllegalStateException exception) {
@@ -831,6 +832,7 @@ public final class OWRCommands {
             send(context, Component.translatable("command.openwheelracing.gp.status_header", weekend.name(),
                 Component.translatable("command.openwheelracing.gp.event_state." + weekend.state().name().toLowerCase(java.util.Locale.ROOT)),
                 weekend.entries().size(), weekend.trackId(), weekend.dimensionId()));
+            send(context, Component.translatable("command.openwheelracing.gp.weekend_uuid", weekend.eventId().toString()));
             List<GrandPrixWeekend.SessionView> sessions = weekend.sessions(tick);
             for (int index = 0; index < sessions.size(); index++) {
                 GrandPrixWeekend.SessionView session = sessions.get(index);

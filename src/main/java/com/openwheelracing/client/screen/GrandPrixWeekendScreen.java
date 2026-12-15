@@ -329,7 +329,9 @@ public final class GrandPrixWeekendScreen extends Screen {
         graphics.drawCenteredString(font, title, left + WIDTH / 2, top + 11, 0xFFFFFFFF);
         if (info.present()) {
             graphics.drawCenteredString(font, info.eventName(), left + WIDTH / 2, top + 26, 0xFF79C0FF);
-            graphics.drawCenteredString(font, info.eventState() + "  •  " + info.entryCount() + " entries",
+            Component eventState = localizedEnum("screen.openwheelracing.gp_weekend.event_state.", info.eventState());
+            graphics.drawCenteredString(font, Component.translatable("screen.openwheelracing.gp_weekend.event_summary",
+                eventState, info.entryCount()),
                 left + WIDTH / 2, top + 39, 0xFFAEBCCC);
         }
         if (page == Page.SETUP) drawSetup(graphics, left, top);
@@ -355,8 +357,8 @@ public final class GrandPrixWeekendScreen extends Screen {
             int y = top + 98 + index * 17;
             if (index == selectedSession) graphics.fill(left + 14, y - 2, left + 370, y + 11, 0x663B82B8);
             graphics.drawString(font, (index + 1) + ". " + fit(session.name(), 125), left + 20, y, 0xFFFFFFFF, false);
-            graphics.drawString(font, session.type(), left + 158, y, 0xFF9FB1C4, false);
-            graphics.drawString(font, session.format(), left + 235, y, 0xFF9FB1C4, false);
+            graphics.drawString(font, localizedEnum("screen.openwheelracing.gp_weekend.type.", session.type()), left + 158, y, 0xFF9FB1C4, false);
+            graphics.drawString(font, localizedEnum("screen.openwheelracing.gp_weekend.format.", session.format()), left + 235, y, 0xFF9FB1C4, false);
         }
         graphics.drawString(font, Component.translatable("screen.openwheelracing.gp_weekend.roster"), left + 18, top + 300, 0xFFE8EDF2, false);
         graphics.drawCenteredString(font, (entryPage + 1) + "/" + (lastEntryPage() + 1), left + 330, top + 300, 0xFFC9D1D9);
@@ -398,14 +400,18 @@ public final class GrandPrixWeekendScreen extends Screen {
             boolean active = index == info.activeSessionIndex();
             if (active) graphics.fill(left + 14, y - 3, left + 370, y + 12, 0x663B82B8);
             graphics.drawString(font, (index + 1) + ". " + fit(session.name(), 145), left + 20, y, active ? 0xFFFFFFFF : 0xFFC9D1D9, false);
-            graphics.drawString(font, session.type(), left + 180, y, 0xFF9FB1C4, false);
-            graphics.drawString(font, session.state(), left + 268, y, session.official() ? 0xFF7EE787 : 0xFFC9D1D9, false);
+            graphics.drawString(font, localizedEnum("screen.openwheelracing.gp_weekend.type.", session.type()), left + 180, y, 0xFF9FB1C4, false);
+            graphics.drawString(font, localizedEnum("screen.openwheelracing.gp_weekend.session_state.", session.state()),
+                left + 268, y, session.official() ? 0xFF7EE787 : 0xFFC9D1D9, false);
         }
         graphics.drawString(font, Component.translatable("screen.openwheelracing.gp_weekend.controls"), left + 390, top + 87, 0xFFE8EDF2, false);
         int y = top + 101;
         graphics.drawString(font, Component.translatable("screen.openwheelracing.gp_weekend.active"), left + 390, y, 0xFF9FB1C4, false);
         graphics.drawString(font, fit(info.activeSessionName(), 210), left + 390, y + 14, 0xFFFFFFFF, false);
-        graphics.drawString(font, info.activeSessionType() + " / " + info.activeSessionState(), left + 390, y + 28, 0xFF79C0FF, false);
+        Component activeType = localizedEnum("screen.openwheelracing.gp_weekend.type.", info.activeSessionType());
+        Component activeState = localizedEnum("screen.openwheelracing.gp_weekend.session_state.", info.activeSessionState());
+        graphics.drawString(font, Component.translatable("screen.openwheelracing.gp_weekend.active_session_status",
+            activeType, activeState), left + 390, y + 28, 0xFF79C0FF, false);
         Component next = nextAction();
         graphics.drawString(font, fit(Component.translatable("screen.openwheelracing.gp_weekend.next", next).getString(), 210),
             left + 390, y + 42, 0xFFFFD76A, false);
@@ -421,6 +427,11 @@ public final class GrandPrixWeekendScreen extends Screen {
             graphics.drawString(font, Component.translatable("screen.openwheelracing.gp_weekend.remaining_display",
                 formatClock(info.remainingTicks())), left + 390, clockY + 14, 0xFFC9D1D9, false);
         }
+    }
+
+    private static Component localizedEnum(String keyPrefix, String value) {
+        if (value.isBlank()) return Component.empty();
+        return Component.translatable(keyPrefix + value.toLowerCase(java.util.Locale.ROOT));
     }
 
     private void drawFieldLabel(GuiGraphics graphics, String key, int x, int y, int maxWidth) {

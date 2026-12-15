@@ -1,10 +1,13 @@
 package com.openwheelracing.client.debug;
 
+import com.openwheelracing.client.input.LoopbackKeyboardController;
 import com.openwheelracing.client.input.WheelInputSettings;
 import com.openwheelracing.content.assist.KeyboardController;
+import com.openwheelracing.content.assist.ReviewedKeyboardController;
 import com.openwheelracing.content.entity.PerformanceRules;
 import com.openwheelracing.network.TechnicalRulesNetwork;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -19,7 +22,7 @@ public final class TechnicalClientState {
 
     private TechnicalClientState() {}
 
-    public static TechnicalRulesNetwork.Answer begin(UUID challenge, int preset) {
+    public static TechnicalRulesNetwork.Answer begin(UUID challenge, int preset, boolean localTesting) {
         connection = Minecraft.getInstance().getConnection();
         nonce = challenge;
         verified = false;
@@ -29,13 +32,26 @@ public final class TechnicalClientState {
         if (!WheelInputSettings.get().customKeyboardAssist) {
             return new TechnicalRulesNetwork.Answer(challenge, fingerprint, physicsProbe);
         }
+        if (localTesting) {
+            program = new LoopbackKeyboardController();
+            return new TechnicalRulesNetwork.Answer(challenge, fingerprint, physicsProbe, true, "", "");
+        }
         try {
-            program = KeyboardController.load(FMLPaths.CONFIGDIR.get(), "openwheelracing-assist");
-            return new TechnicalRulesNetwork.Answer(challenge, fingerprint, physicsProbe,
-                program.digest(), program.probe(challenge.getLeastSignificantBits()));
+            var directory = FMLPaths.CONFIGDIR.get();
+            String key;
+            try (var input = Files.newInputStream(directory.resolve("openwheelracing-assist.key"))) {
+                key = new String(input.readNBytes(128), java.nio.charset.StandardCharsets.US_ASCII).strip();
+            }
+            if (!key.matches("[A-Za-z0-9_-]{43}")) throw new IllegalArgumentException("Invalid approval key");
+            var reviewed = ReviewedKeyboardController.load(directory.resolve("openwheelracing-assist-package.zip"));
+            if (reviewed.program().probe(challenge.getLeastSignificantBits()).contains("x")) {
+                throw new IllegalArgumentException("Reviewed controller failed the login probe");
+            }
+            program = reviewed.program();
+            return new TechnicalRulesNetwork.Answer(challenge, fingerprint, physicsProbe, true, reviewed.archiveDigest(), key);
         } catch (IOException | IllegalArgumentException exception) {
             com.mojang.logging.LogUtils.getLogger().warn("Unable to load custom keyboard controller", exception);
-            return new TechnicalRulesNetwork.Answer(challenge, fingerprint, physicsProbe, "invalid", "");
+            return new TechnicalRulesNetwork.Answer(challenge, fingerprint, physicsProbe, true, "", "");
         }
     }
 

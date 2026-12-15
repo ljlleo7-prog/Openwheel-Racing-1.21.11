@@ -32,6 +32,7 @@ gradle-app.setting
 /docs/*
 !/docs/car-registry-and-parc-ferme.md
 !/docs/custom-keyboard-assistance.md
+!/docs/custom-keyboard-assistance.zh_cn.md
 *.mca
 net/*
 patches/*

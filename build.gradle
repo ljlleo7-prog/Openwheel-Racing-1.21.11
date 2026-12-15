@@ -212,8 +212,8 @@ tasks.register('keyboardAssistWorkspace', Zip) {
     destinationDirectory = layout.buildDirectory.dir('distributions')
     into('openwheel-keyboard-assist') {
         from('tools/keyboard-assist') {
-            include 'README.md', 'controller.c', 'controller_setup.h', 'workspace.py',
-                'ValidateController.java', 'pass-through.owra'
+            include 'README.md', 'README.zh_cn.md', 'controller.c', 'controller_setup.h', 'workspace.py',
+                'ValidateController.java', 'ServeController.java', 'pass-through.owra'
         }
         into('mod') {
             from(tasks.named('jar'))

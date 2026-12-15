@@ -5,32 +5,54 @@ Run `./gradlew keyboardAssistWorkspace` to produce a portable ZIP in
 commands, single-player installer, and matching mod JAR. See the
 [workspace instructions](../tools/keyboard-assist/README.md).
 
-Custom assistance is off by default. Use `/owrinput custom on` or
-`/owrinput custom off` and reconnect. The client reads the preference at
-technical admission and pins the approved controller for that connection.
-To change the preference without joining a world, close Minecraft and set
-`customKeyboardAssist` in `config/openwheelracing-wheel.json` to `true` or `false`.
+[简体中文](custom-keyboard-assistance.zh_cn.md)
 
-1. Start from the [C controller template](../tools/keyboard-assist/controller.c)
-   or implement the same export in another language that targets freestanding
-   WebAssembly, such as Rust. Publish the source, toolchain version, build flags,
-   and dependencies needed to reproduce the exact module.
-2. Install the compiled file as `config/openwheelracing-assist.wasm` in the
-   driver's Minecraft instance.
-3. After review, the server operator copies the exact same file to
-   `config/openwheelracing-assists/<player UUID>.wasm` on the server. A missing
-   approval file, a different SHA-256 hash, or a failed behavioral probe rejects
-   custom admission. Players can still connect with custom assistance off.
+Custom assistance is off by default. Toggle it with `/owrinput custom on` or
+`/owrinput custom off`, then reconnect. The single-player world owner can
+test with only a running local controller. LAN guests and dedicated-server
+players need a Race Monitor approval.
 
-Existing `.owra` controllers can use the same paths with the `.owra` extension.
-At each location a `.wasm` file takes precedence if both files exist.
+## Race approval
 
-The technical challenge compares the file hash and the results of sixteen
-controller invocations over nonce-derived frames. The server runs those
-invocations at entry. During driving the client executes the program and the
-server validates the digital command fields in the existing driving packets.
-Admission assumes a sanctioned client and provides no proof of the physical
-device behind a key event or of code execution after login.
+1. The team submits a ZIP with `openwheelracing-assist.wasm` at its root, plus
+   source, settings, dependencies, and reproducible build instructions. Keep
+   the same bytes after approval.
+2. In Minecraft run `/owr gp status "<weekend name>"` to find the weekend UUID.
+   In Race Monitor open **Championship → Edit results → Keyboard assistance
+   approval**. A board director selects the scheduled race, enters the Minecraft
+   weekend and driver UUIDs, and selects the reviewed ZIP. The browser computes
+   its SHA-256 locally. Send the generated key privately to the driver.
+3. The driver installs the ZIP as `config/openwheelracing-assist-package.zip`
+   and the key as `config/openwheelracing-assist.key`, then reconnects.
+   Minecraft runs the executable from inside the reviewed ZIP. The driver
+   must be registered in the open Minecraft weekend
+   and join in its dimension.
+
+The website stores a hash of the random 256-bit key. The key expires after seven
+days. Issuing again replaces it. The server validates through the existing
+authenticated vault bridge at login and rechecks active approvals about every
+30 seconds. Custom admission requires a working bridge. Rebuild with
+`node private/race-monitor/build.mjs` and deploy the updated site and mod.
+
+The client hashes and loads the exact same archive snapshot, then keeps that
+executable in memory for the connection. Edits to the ZIP require a new key.
+The race client only uses the loaded module for custom assistance. As with
+the other technical checks, this assumes drivers use the sanctioned mod.
+
+## Local development TCP protocol v1
+
+Minecraft connects to `127.0.0.1:28967` per sample, writes an ASCII line, and
+closes its write half.
+
+```text
+OWR1 <session-uuid> <frame> <FL> <FR> <RL> <RR> <chassis-slip> <keys>
+```
+
+Wheel speeds are signed rad/s and chassis slip is in signed radians. Use
+throttle 1, brake 2, left 4, right 8 for both masks. Reply with one hexadecimal
+digit and a newline. Reset state when the session UUID changes. Frame numbers
+increase and may skip. Minecraft uses the response on the following tick if
+it arrived in time and the keys match. Otherwise it uses raw keys.
 
 ## Driving behavior
 
@@ -44,9 +66,8 @@ right steering. OWR bypasses its keyboard curves, setup pedal and steering
 curves, ABS (including low-speed rear ABS), traction control, keyboard stability
 corrections, yaw assistance, automatic shifting, automatic lift-and-coast, and
 throttle override. Tyre and drivetrain physics, physical car setup, manual
-shifts, and race limits such as the pit speed limit still apply. A fault switches
-to raw keyboard input for that connection, with the same built-in assists
-bypassed.
+shifts, and race limits such as the pit speed limit still apply. A fault uses
+raw keyboard input for that tick with the built-in assists bypassed.
 
 ## WebAssembly controller ABI v1
 
@@ -61,8 +82,8 @@ unsigned owr_step_v1(double front_left, double front_right,
 Wheel angular speeds are signed rad/s and chassis slip is signed radians.
 The key mask and return mask use the same four bits, throttle 1, brake 2,
 left 4, and right 8. Use globals or linear memory for state across ticks.
-The sandbox resets the instance on the same boundaries as the register
-controller described below.
+The local adapter creates a fresh instance when the socket session UUID changes.
+Race mode runs the same ABI inside Minecraft.
 
 ### C reference controller and engineer settings
 
@@ -102,7 +123,7 @@ charging 256 per memory or table bulk operation or growth operation and one
 per other instruction. A trap, exhausted budget, or output outside 0–15
 triggers the raw-keyboard fallback.
 
-## Register controller format v1
+## Register controller format for offline tools
 
 The first line is `owr-assist 1`. Each subsequent line has one instruction.
 Blank lines and text following `#` are ignored. Registers contain IEEE 754
