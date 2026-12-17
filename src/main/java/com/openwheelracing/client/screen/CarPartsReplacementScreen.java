@@ -22,6 +22,9 @@ public class CarPartsReplacementScreen extends AbstractContainerScreen<CarPartsR
     private static final Identifier SCHEMATIC_TEXTURE =
         Identifier.fromNamespaceAndPath(OpenwheelRacing.MODID, "textures/gui/vault_car_schematic.png");
     private Button startButton;
+    private Button cycleSlotButton;
+    private Button uninstallButton;
+    private int selectedUninstallIndex;
 
     public CarPartsReplacementScreen(CarPartsReplacementMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -36,9 +39,32 @@ public class CarPartsReplacementScreen extends AbstractContainerScreen<CarPartsR
         startButton = addRenderableWidget(Button.builder(
             Component.translatable("screen.openwheelracing.car_parts_replacement.start"),
             button -> OWRNetwork.sendToServer(new OWRNetwork.StartPartReplacementMessage()))
-            .bounds(leftPos + 124, topPos + 92, 92, 18)
+            .bounds(leftPos + 124, topPos + 86, 92, 16)
+            .build());
+        cycleSlotButton = addRenderableWidget(Button.builder(
+            selectedSlotLabel(),
+            button -> {
+                selectedUninstallIndex = (selectedUninstallIndex + 1) % CarPartsReplacementMenu.UNINSTALLABLE_SLOTS.length;
+                button.setMessage(selectedSlotLabel());
+            })
+            .bounds(leftPos + 124, topPos + 106, 92, 15)
+            .build());
+        uninstallButton = addRenderableWidget(Button.builder(
+            Component.translatable("screen.openwheelracing.car_parts_replacement.uninstall"),
+            button -> {
+                if (minecraft != null && minecraft.gameMode != null) {
+                    minecraft.gameMode.handleInventoryButtonClick(menu.containerId,
+                        CarPartsReplacementMenu.UNINSTALL_BUTTON_BASE + selectedUninstallIndex);
+                }
+            })
+            .bounds(leftPos + 124, topPos + 124, 92, 15)
             .build());
         updateStartButton();
+    }
+
+    private Component selectedSlotLabel() {
+        CarHardware.Slot slot = CarPartsReplacementMenu.UNINSTALLABLE_SLOTS[selectedUninstallIndex];
+        return Component.translatable("screen.openwheelracing.car_parts_replacement.slot." + slot.getSerializedName());
     }
 
     @Override
@@ -49,6 +75,7 @@ public class CarPartsReplacementScreen extends AbstractContainerScreen<CarPartsR
 
     private void updateStartButton() {
         startButton.active = menu.canStartReplacement() && !menu.isReplacing();
+        if (uninstallButton != null) uninstallButton.active = menu.canUninstall();
     }
 
     @Override

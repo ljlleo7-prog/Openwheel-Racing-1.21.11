@@ -1251,5 +1251,12 @@
   "weather.openwheelracing.region_not_found": "Weather region not found.",
   "weather.openwheelracing.region_removed": "Weather region removed.",
   "hud.openwheelracing.race.session_type.unknown": "Unknown session",
-  "hud.openwheelracing.race.suspension.unknown": "Unknown reason"
+  "hud.openwheelracing.race.suspension.unknown": "Unknown reason",
+  "screen.openwheelracing.car_parts_replacement.uninstall": "Uninstall Part",
+  "screen.openwheelracing.car_parts_replacement.slot.front_wing": "Slot: Front Wing",
+  "screen.openwheelracing.car_parts_replacement.slot.rear_wing": "Slot: Rear Wing",
+  "screen.openwheelracing.car_parts_replacement.slot.engine": "Slot: Engine",
+  "screen.openwheelracing.car_parts_replacement.slot.gearbox": "Slot: Gearbox",
+  "screen.openwheelracing.car_parts_replacement.slot.steering": "Slot: Steering",
+  "screen.openwheelracing.car_parts_replacement.slot.electronics": "Slot: Electronics"
 }

@@ -48,8 +48,34 @@ public class CarPartsReplacementMenu extends AbstractContainerMenu {
         addDataSlots(data);
     }
 
+    public static final int UNINSTALL_BUTTON_BASE = 1;
+    public static final com.openwheelracing.content.car.CarHardware.Slot[] UNINSTALLABLE_SLOTS = {
+        com.openwheelracing.content.car.CarHardware.Slot.FRONT_WING,
+        com.openwheelracing.content.car.CarHardware.Slot.REAR_WING,
+        com.openwheelracing.content.car.CarHardware.Slot.ENGINE,
+        com.openwheelracing.content.car.CarHardware.Slot.GEARBOX,
+        com.openwheelracing.content.car.CarHardware.Slot.STEERING,
+        com.openwheelracing.content.car.CarHardware.Slot.ELECTRONICS
+    };
+
     public boolean queueReplacement() {
         return container instanceof CarPartsReplacementWorkstationBlockEntity station && station.queueReplacement();
+    }
+
+    public boolean canUninstall() {
+        return container instanceof CarPartsReplacementWorkstationBlockEntity station ? station.canUninstall() : !isReplacing()
+            && container.getItem(CarPartsReplacementWorkstationBlockEntity.SLOT_CAR).is(OWRItems.PROTOTYPE_CAR_SPAWN.get())
+            && container.getItem(CarPartsReplacementWorkstationBlockEntity.SLOT_REMOVED_PART).isEmpty();
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int id) {
+        int idx = id - UNINSTALL_BUTTON_BASE;
+        if (idx >= 0 && idx < UNINSTALLABLE_SLOTS.length
+                && container instanceof CarPartsReplacementWorkstationBlockEntity station) {
+            return station.uninstallSlot(UNINSTALLABLE_SLOTS[idx]);
+        }
+        return false;
     }
 
     public boolean canStartReplacement() {

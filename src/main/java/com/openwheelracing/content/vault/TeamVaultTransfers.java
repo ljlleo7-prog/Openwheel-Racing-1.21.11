@@ -223,10 +223,12 @@ public final class TeamVaultTransfers {
                     }
                 }
                 if (family.equals("car")) {
-                    CarHardware hardware = delivered.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY);
-                    if (hardware.parts().size() < CarHardware.Slot.values().length) {
-                        CarHardware.applyChassis(delivered, hardware.withBaselineDefaults(itemId));
+                    CarHardware hardware = delivered.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY)
+                        .withBaselineDefaults(itemId);
+                    if (reply.has("installedComponents") && reply.get("installedComponents").isJsonObject()) {
+                        hardware = applyServerInstalledComponents(hardware, reply.getAsJsonObject("installedComponents"), itemId);
                     }
+                    CarHardware.applyChassis(delivered, hardware);
                 }
                 delivered.set(DataComponents.MAX_STACK_SIZE, 1);
                 CarHardware.enforceUnstackableIfRegistered(delivered);
@@ -272,6 +274,34 @@ public final class TeamVaultTransfers {
             out.add(familyKey, entry);
         }
         return out;
+    }
+
+    private static CarHardware applyServerInstalledComponents(CarHardware base, JsonObject installed, UUID carId) {
+        CarHardware updated = base.withBaselineDefaults(carId);
+        for (CarHardware.Slot slot : CarHardware.Slot.values()) {
+            String key = switch (slot) {
+                case CHASSIS -> "chassis";
+                case ENGINE -> "engine";
+                case GEARBOX -> "gearbox";
+                case FRONT_WING -> "front_wing";
+                case REAR_WING -> "rear_wing";
+                case STEERING -> "steering_controls";
+                case ELECTRONICS -> "racing_electronics";
+            };
+            if (!installed.has(key) || !installed.get(key).isJsonObject()) continue;
+            JsonObject entry = installed.getAsJsonObject(key);
+            UUID partId = slot == CarHardware.Slot.CHASSIS ? carId : null;
+            if (partId == null && entry.has("id") && entry.get("id").isJsonPrimitive()) {
+                try { partId = UUID.fromString(entry.get("id").getAsString()); } catch (IllegalArgumentException ignored) {}
+            }
+            if (partId == null) partId = updated.parts().get(slot).id();
+            String model = entry.has("model") && entry.get("model").isJsonPrimitive() ? entry.get("model").getAsString() : "stock";
+            if (model.isBlank() || model.length() > 80) model = "stock";
+            int rating = entry.has("rating") && entry.get("rating").isJsonPrimitive()
+                ? Math.clamp(entry.get("rating").getAsInt(), 0, 125) : 100;
+            updated = updated.with(slot, new CarHardware.Part(partId, rating, model));
+        }
+        return updated;
     }
 
     private static CompoundTag operation(String action, String family) {

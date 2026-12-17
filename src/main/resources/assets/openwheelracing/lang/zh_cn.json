@@ -1251,5 +1251,12 @@
   "weather.openwheelracing.region_not_found": "未找到天气区域。",
   "weather.openwheelracing.region_removed": "天气区域已移除。",
   "hud.openwheelracing.race.session_type.unknown": "未知场次",
-  "hud.openwheelracing.race.suspension.unknown": "未知原因"
+  "hud.openwheelracing.race.suspension.unknown": "未知原因",
+  "screen.openwheelracing.car_parts_replacement.uninstall": "拆卸所选零件",
+  "screen.openwheelracing.car_parts_replacement.slot.front_wing": "槽位：前翼",
+  "screen.openwheelracing.car_parts_replacement.slot.rear_wing": "槽位：尾翼",
+  "screen.openwheelracing.car_parts_replacement.slot.engine": "槽位：引擎",
+  "screen.openwheelracing.car_parts_replacement.slot.gearbox": "槽位：变速箱",
+  "screen.openwheelracing.car_parts_replacement.slot.steering": "槽位：转向系统",
+  "screen.openwheelracing.car_parts_replacement.slot.electronics": "槽位：电控单元"
 }

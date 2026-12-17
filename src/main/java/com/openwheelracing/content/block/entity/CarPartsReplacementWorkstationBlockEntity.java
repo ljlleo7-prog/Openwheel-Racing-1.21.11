@@ -110,6 +110,45 @@ public class CarPartsReplacementWorkstationBlockEntity extends BlockEntity imple
             && replacementKind(part) != ReplacementKind.NONE && getItem(SLOT_REMOVED_PART).isEmpty();
     }
 
+    public boolean canUninstall() {
+        ItemStack car = getItem(SLOT_CAR);
+        return !replacing && car.is(OWRItems.PROTOTYPE_CAR_SPAWN.get()) && car.getCount() == 1
+            && getItem(SLOT_REMOVED_PART).isEmpty();
+    }
+
+    /**
+     * Uninstalls a single swappable component slot directly from the car into SLOT_REMOVED_PART
+     * without requiring a replacement part in SLOT_NEW_PART. Reverts that car slot to stock baseline.
+     */
+    public boolean uninstallSlot(Slot hardwareSlot) {
+        if (!canUninstall() || hardwareSlot == null || hardwareSlot == Slot.CHASSIS) {
+            return false;
+        }
+        ItemStack car = getItem(SLOT_CAR);
+        ReplacementKind kind = switch (hardwareSlot) {
+            case ENGINE -> ReplacementKind.ENGINE;
+            case GEARBOX -> ReplacementKind.GEARBOX;
+            case FRONT_WING -> ReplacementKind.FRONT_WING;
+            case REAR_WING -> ReplacementKind.REAR_WING;
+            case STEERING -> ReplacementKind.STEERING_CONTROLS;
+            case ELECTRONICS -> ReplacementKind.ELECTRONICS;
+            default -> ReplacementKind.NONE;
+        };
+        if (kind == ReplacementKind.NONE) return false;
+        ItemStack removed = removedPart(car, kind);
+        CarHardware hardware = car.getOrDefault(OWRDataComponents.CAR_HARDWARE.get(), CarHardware.LEGACY);
+        Part old = hardware.parts().get(hardwareSlot);
+        if (old != null) {
+            old.writeTo(removed, hardwareSlot);
+        }
+        Part baselineReplacement = new Part(java.util.UUID.randomUUID(), 100, "stock");
+        CarHardware.applyChassis(car, hardware.with(hardwareSlot, baselineReplacement));
+        CarHardware.enforceUnstackableIfRegistered(removed);
+        setItem(SLOT_REMOVED_PART, removed);
+        setChanged();
+        return true;
+    }
+
     public boolean isReplacementPart(ItemStack stack) {
         return replacementKind(stack) != ReplacementKind.NONE;
     }
